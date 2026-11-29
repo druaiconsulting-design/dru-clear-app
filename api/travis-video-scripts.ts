@@ -526,14 +526,7 @@ async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; resu
   const { brief: camilaBrief, theme } = await getLatestCamilaBrief();
   const dariusPost = await getTodaysDariusPost(todayCt);
 
-  if (!camilaBrief && !dariusPost) {
-    console.warn('[travis-video-scripts] Amelia found no weekly theme and no Darius post — nothing written');
-    return { approvalId: null, result: 'no_theme_or_post' };
-  }
-
-  const themeSection = camilaBrief
-    ? `This week's theme${theme ? `: ${theme}` : ''}\n\nCamila Flores' weekly content strategy:\n${camilaBrief}`
-    : '';
+  const themeSection = `This week's theme: ${theme}\n\nCamila Flores' weekly content strategy:\n${camilaBrief}`;
   const topicSection = dariusPost
     ? `Darius King's post for today:\n${dariusPost}\n\nThe script covers this topic and stays inside the weekly theme.`
     : `Darius King's post is not available today. The script covers this week's theme.`;
@@ -553,7 +546,7 @@ async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; resu
 
   return runAmeliaGate(
     `🎬 Amelia — Video Script and Captions | ${today}`,
-    `Video script and captions — ${theme || 'weekly theme'} | ${today}`,
+    `Video script and captions — ${theme} | ${today}`,
     (feedback = '') => callHaiku(buildPrompt(feedback), 2000),
   );
 }
