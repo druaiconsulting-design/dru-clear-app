@@ -14,19 +14,23 @@
 //   PASS  → approvals (category: video_script, status: pending) + SMS to DeAnna
 //   FAIL  → rejection logged to CSQ with both Isabella notes for agent training
 //
-// Rotation (10am CDT = 15:00 UTC):
+// Rotation (10am CDT = 15:00 UTC, which is 9am CST in winter):
 //   Monday    (job 212) — Darius King       viral hook / scroll-stopper
 //   Wednesday (job 213) — Nia Robinson      authority thought leadership
 //   Thursday  (job 214) — Chloe Dubois      CTA / conversion-focused
 //   Saturday  (job 215) — Zara Ahmed        launch / momentum energy
-//   Sunday    (job 216) — Amelia Santos     transformation storytelling
+//   Every day (job 216) — Amelia Santos     60-second script spoken as DeAnna by an agent,
+//                                           plus on-screen captions, from Camila's weekly
+//                                           theme and that day's Darius King post
+//                                           (starts Tuesday, Dec 1, 2026)
 //
-// Tuesday + Friday reserved for DeAnna's text+pic posts — no video cron fires.
+// Darius, Nia, Chloe and Zara each fire on their one day. Amelia fires every day.
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 export const config = { maxDuration: 300 };
 
-import { GENIUS_MODE, DIRECT_RESPONSE_PHILOSOPHY, fetchBrandCopy, FRAMEWORK_NAMES } from './_lib/agentKnowledge.js';
+import { GENIUS_MODE, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, fetchBrandCopy, FRAMEWORK_NAMES } from './_lib/agentKnowledge.js';
+import { getLatestCamilaBrief } from './_lib/camilaInputs.js';
 
 const FRAMEWORK_KNOWLEDGE = `
 ## THE DRU AI TRANSFORMATION PATHWAY
@@ -383,19 +387,174 @@ async function runZaraVideoScript(): Promise<{ approvalId: string | null; result
   );
 }
 
-// ── Agent: Amelia Santos — Transformation storytelling ───────────────────────
+// ── Agent: Amelia Santos — 60-second video script and captions ───────────────
+// Starts Tuesday, Dec 1, 2026 and runs every day. Each morning she reads Camila's weekly
+// theme and that day's Darius King post, writes the 60-second script an agent speaks as
+// DeAnna (first person), and writes the on-screen captions for it. DeAnna edits the card,
+// makes the video, and posts the same video on all three platforms. Darius's post is the
+// written text for each platform. The weekly theme title lands on the card through the
+// approvals_set_week_theme database trigger.
+const AMELIA_START_DATE = '2026-12-01';
+
+// Central-time calendar date as YYYY-MM-DD.
+function chicagoDate(d: Date): string {
+  return d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+}
+
+async function sbGetRows(path: string): Promise<any[]> {
+  const { url, headers } = sbHeaders();
+  const res = await fetch(`${url}/rest/v1/${path}`, { headers });
+  if (!res.ok) { console.error(`[sb GET ${path}] ${res.status} ${await res.text()}`); return []; }
+  return res.json();
+}
+
+// Darius's newest post from today (Central time) that has not been rejected.
+// Returns his hook plus the LinkedIn, Facebook and Instagram versions as text.
+async function getTodaysDariusPost(todayCt: string): Promise<string> {
+  const rows = await sbGetRows(
+    'chief_of_staff_queue?agent_id=eq.darius&task=eq.generate_daily_linkedin_post&status=neq.rejected&order=created_at.desc&limit=1&select=raw_output,created_at'
+  );
+  const row = rows[0];
+  if (!row || chicagoDate(new Date(row.created_at)) !== todayCt) return '';
+  const raw = String(row.raw_output ?? '');
+  try {
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start === -1 || end === -1) throw new Error('No JSON');
+    const p = JSON.parse(raw.slice(start, end + 1));
+    return [
+      p.hook ? `Hook: ${p.hook}` : '',
+      p.linkedin_content ? `LinkedIn version:\n${p.linkedin_content}` : '',
+      p.facebook_content ? `Facebook version:\n${p.facebook_content}` : '',
+      p.instagram_caption ? `Instagram version:\n${p.instagram_caption}` : '',
+    ].filter(Boolean).join('\n\n');
+  } catch {
+    return raw.slice(0, 4000);
+  }
+}
+
+function parseAmeliaOutput(raw: string): { script: string; captions: string[] } {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start === -1 || end === -1) throw new Error('Amelia output had no JSON');
+  const parsed = JSON.parse(raw.slice(start, end + 1));
+  const script = String(parsed.script ?? '').trim();
+  const captions: string[] = Array.isArray(parsed.captions)
+    ? parsed.captions.map((c: unknown) => String(c).trim()).filter(Boolean)
+    : String(parsed.captions ?? '').split('\n').map((c) => c.trim()).filter(Boolean);
+  if (!script || captions.length === 0) throw new Error('Amelia output was missing the script or the captions');
+  return { script, captions };
+}
+
+// The captions ride at the end of the card text in a JSON block, the same place the
+// treatment rides for the other studio agents. travis-render.ts cuts that block off before
+// anything is spoken (render_settings keeps the block recognized), so the captions stay
+// on-screen text. Each caption is its own line on the card, so DeAnna can edit line by line.
+async function writeAmeliaApproval(title: string, taskBrief: string, script: string, captions: string[]): Promise<string | null> {
+  const output = `${script}\n${JSON.stringify({ captions, render_settings: {} }, null, 2)}`;
+  const rows = await sbPost('approvals', {
+    agent_name: 'Amelia Santos',
+    agent_role: 'Client Delivery',
+    division: 'Client Delivery',
+    source: 'amelia_video_script',
+    trigger_type: 'video_script_daily',
+    task_brief: taskBrief,
+    output,
+    edited_output: null,
+    category: 'video_script',
+    platform: 'Video',
+    title,
+    status: 'pending',
+    priority: 'high',
+    notify_deanna: false,
+    archived: false,
+    linkedin_content: script,
+    facebook_content: '',
+    instagram_caption: '',
+  });
+  return Array.isArray(rows) && rows.length > 0 ? rows[0].id : null;
+}
+
+// Same 2-tries-through-Isabella flow as the other studio agents. Isabella reads the script
+// and the captions together.
+async function runAmeliaGate(
+  title: string, taskBrief: string,
+  generate: (feedback?: string) => Promise<string>,
+): Promise<{ approvalId: string | null; result: 'passed' | 'rejected' | 'error' }> {
+  const agentName = 'Amelia Santos';
+  const reviewText = (p: { script: string; captions: string[] }) =>
+    `${p.script}\n\nCaptions (on-screen text):\n${p.captions.join('\n')}`;
+  try {
+    const first = parseAmeliaOutput(await generate());
+    const review1 = await runIsabellaReview(reviewText(first), agentName, 1);
+    if (review1.pass) {
+      const approvalId = await writeAmeliaApproval(title, taskBrief, first.script, first.captions);
+      if (approvalId) await fireVideoScriptSMS(agentName, approvalId);
+      console.log(`[travis-video-scripts] ${agentName} passed Isabella (attempt 1) → approval ${approvalId}`);
+      return { approvalId, result: 'passed' };
+    }
+    console.log(`[travis-video-scripts] ${agentName} attempt 1 rejected: ${review1.reason}`);
+
+    const second = parseAmeliaOutput(await generate(review1.reason));
+    const review2 = await runIsabellaReview(reviewText(second), agentName, 2, review1.reason);
+    if (review2.pass) {
+      const approvalId = await writeAmeliaApproval(title, taskBrief, second.script, second.captions);
+      if (approvalId) await fireVideoScriptSMS(agentName, approvalId);
+      console.log(`[travis-video-scripts] ${agentName} passed Isabella (attempt 2) → approval ${approvalId}`);
+      return { approvalId, result: 'passed' };
+    }
+
+    console.warn(`[travis-video-scripts] ${agentName} hard rejected after 2 attempts`);
+    await logRejection('amelia', agentName, 'Client Delivery', reviewText(second), review1.reason, review2.reason);
+    return { approvalId: null, result: 'rejected' };
+  } catch (err: any) {
+    console.error(`[travis-video-scripts] ${agentName} error:`, err?.message ?? err);
+    return { approvalId: null, result: 'error' };
+  }
+}
+
 async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; result: string }> {
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
+  const now = new Date();
+  const todayCt = chicagoDate(now);
+  if (todayCt < AMELIA_START_DATE) {
+    console.log(`[travis-video-scripts] Amelia starts ${AMELIA_START_DATE}; nothing written on ${todayCt}`);
+    return { approvalId: null, result: 'waiting_for_start_date' };
+  }
+
+  const today = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
   const brandMarks = await fetchBrandMarks();
+  const { brief: camilaBrief, theme } = await getLatestCamilaBrief();
+  const dariusPost = await getTodaysDariusPost(todayCt);
 
-  const buildPrompt = (feedback = '') => `${GENIUS_MODE}\n\nYou are Amelia Santos, Training Video Producer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nTRADEMARK RULES: DRU CLEAR™ carries ™ and every other framework name is written plain. APPROVED FRAMEWORKS: ${brandMarks}\nSERVICE CLASS RULES: Classes 35, 41, 42 only.\n\nFRAMEWORK REFERENCE — use exact definitions, never paraphrase or invent:\n${FRAMEWORK_KNOWLEDGE}\n${feedback ? `\nISABELLA COMPLIANCE FEEDBACK — fix these issues before rewriting:\n${feedback}\n` : ''}\nToday: ${today}\n\nWrite a 60-second avatar video script for DeAnna R. Upshaw.\nAmelia's angle: transformation storytelling. A before state the viewer recognizes in themselves, a turning point built around one DRU framework or methodology, and an after state they can see themselves achieving. Educational, warm, credible — the viewer feels understood and sees a path forward. CTA: assessment.druaiconsulting.com.\n\nReturn ONLY valid JSON — no markdown fences, no preamble:\n{"script":"full word-for-word script DeAnna speaks to camera","treatment":"Amelia direction: storytelling pace, emotional arc, visual note","linkedin_caption":"60-90 word LinkedIn caption","facebook_caption":"60-90 word Facebook caption","instagram_caption":"50-70 word Instagram caption with 5-7 hashtags"}`;
+  if (!camilaBrief && !dariusPost) {
+    console.warn('[travis-video-scripts] Amelia found no weekly theme and no Darius post — nothing written');
+    return { approvalId: null, result: 'no_theme_or_post' };
+  }
 
-  return runWithIsabellaGate(
-    'amelia', 'Amelia Santos', 'Client Delivery',
-    `🎬 Amelia — Transformation Script | ${today}`,
-    `Transformation storytelling script — Amelia Santos | ${today}`,
-    () => callHaiku(buildPrompt()),
-    (reason) => callHaiku(buildPrompt(reason)),
+  const themeSection = camilaBrief
+    ? `This week's theme${theme ? `: ${theme}` : ''}\n\nCamila Flores' weekly content strategy:\n${camilaBrief}`
+    : '';
+  const topicSection = dariusPost
+    ? `Darius King's post for today:\n${dariusPost}\n\nThe script covers this topic and stays inside the weekly theme.`
+    : `Darius King's post is not available today. The script covers this week's theme.`;
+
+  const buildPrompt = (feedback = '') => [
+    GENIUS_MODE,
+    VOICE_DNA,
+    `You are Amelia Santos, Training Video Producer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}.`,
+    `Trademark rules: DRU CLEAR™ carries ™ and every other framework name is written plain. Approved frameworks: ${brandMarks}\nContent stays within service Classes 35, 41 and 42.`,
+    `Framework reference — use the exact definitions:\n${FRAMEWORK_KNOWLEDGE}`,
+    feedback ? `Isabella's compliance feedback — apply these fixes in the rewrite:\n${feedback}` : '',
+    themeSection,
+    topicSection,
+    `Your job today is a 60-second video script and its captions.\n\nThe script is spoken by an agent in first person as DeAnna R. Upshaw, so "I" is DeAnna. It closes with a call to action to assessment.druaiconsulting.com.\n\nCaptions are on-screen text that represents the spoken dialogue, sound cues, and speaker changes. They run as long as the video and match what is said.`,
+    `Return valid JSON that starts with { and ends with }, in this shape:\n{"script":"full word-for-word script the agent speaks as DeAnna","captions":["caption lines in the order they appear on screen"]}`,
+  ].filter(Boolean).join('\n\n');
+
+  return runAmeliaGate(
+    `🎬 Amelia — Video Script and Captions | ${today}`,
+    `Video script and captions — ${theme || 'weekly theme'} | ${today}`,
+    (feedback = '') => callHaiku(buildPrompt(feedback), 2000),
   );
 }
 
