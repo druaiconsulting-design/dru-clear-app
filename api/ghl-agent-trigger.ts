@@ -13,7 +13,7 @@ import { waitUntil } from '@vercel/functions';
 import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getAgentCorrections, fetchBrandCopy, FRAMEWORK_NAMES } from './_lib/agentKnowledge.js';
 import { subscribeLink, NIA_SUBSCRIBE_NOTE } from './_lib/subscribeLinks.js';
 import { prepareCamilaWeek, getLatestCamilaBrief } from './_lib/camilaInputs.js';
-import { getWeekChapters } from './_lib/weekChapters.js';
+import { getWeekPosts } from './_lib/weekPosts.js';
 import { SIMONE_CODE, COURSE_LESSON_MAX_TOKENS, SIMONE_MODEL, fetchCourse, pickNextLesson, fetchLessonSource, buildCourseReading, lessonTask } from './_lib/simoneCourse.js';
 import { fetchApprovedLessons, approvedLessonText, pickNextVideoLesson, buildVideoReading, videoTask, AMELIA_CODE, AMELIA_COURSE_MAX_TOKENS, AMELIA_MODEL } from './_lib/ameliaCourse.js';
 import { THEO_CODE, THEO_COURSE_MAX_TOKENS, THEO_MODEL, deckTask, fetchApprovedDecks, approvedDeckText, pickNextDeckLesson, buildDeckReading } from './_lib/theoCourse.js';
@@ -599,18 +599,18 @@ async function runDarius(): Promise<string|null> {
   // Now reads Camila's weekly Content Strategy Brief (same cross-read Nia already uses)
   // plus (Dec 2, 2026) the full text of the week's earlier posts, so today's post is grounded in what's real.
   const { brief: camilaBrief } = await getLatestCamilaBrief();
-  // Dec 2, 2026: each day's post is the next chapter of the week's story. Darius reads the full text of
+  // Dec 2, 2026: the weekly theme is a story told a little more each day. Darius reads the full text of
   // the week's earlier posts (his and Nia's, since Camila's brief was saved) from the shared reader.
-  const weekChapters = await getWeekChapters({ excludeTodayFor: ['darius'] });
+  const weekPosts = await getWeekPosts({ excludeTodayFor: ['darius'] });
   const weeklyContext = camilaBrief
     ? `\nWEEKLY CONTENT STRATEGY (from Camila Flores, Social Media Strategist) — align today's post with this week's direction:\n${camilaBrief}`
     : '';
-  const logContext = weekChapters
-    ? `\nThe week's chapters so far (Darius King's and Nia Robinson's posts, oldest first):\n${weekChapters}`
+  const logContext = weekPosts
+    ? `\nThe week's posts so far (Darius King's and Nia Robinson's posts, oldest first):\n${weekPosts}`
     : '';
   const topicContext = `Generate a thought leadership topic on ${positioning} using one of these frameworks: ${brandMarks}.${weeklyContext}${logContext}`;
   const structuredOutput=await callAnthropic(
-    `${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}${agentCorrections}\n\nYou are Darius King, Copy Writer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Her positioning is "${positioning}."\n\nTODAY'S TOPIC BRIEF: ${topicContext}\n\nEach day's post is the next chapter of the week's story in Camila's brief. Read the chapters already written this week, then write the chapter that moves the story forward and gives the reader a reason to come back tomorrow. Open with a question that is new to this week. On the first day of the week, open the story.\n\nWrite 3 platform-native versions of this topic. Same core message, 3 different audience voices:\n\nLINKEDIN (VP+ executives, authority, framework-forward): 150-300 words, opening line MUST be a standalone punch line under 8 words — a direct question about the reader's own specific situation, not a statement claiming what they do, feel, or struggle with — one framework reference, CTA to assessment.druaiconsulting.com with the LinkedIn subscribe link ${subscribeLink('linkedin')} beside it, 3-5 hashtags.\nFACEBOOK (warm community tone, outcome-focused, relatable): 100-200 words, CTA to assessment.druaiconsulting.com with the Facebook subscribe link ${subscribeLink('facebook')} beside it. Make it relatable by opening with a direct question about the reader's own specific situation — 'Where is your team...', 'What happens when you...' — not a statement claiming what they do, feel, or struggle with.\nINSTAGRAM (visual-first, punchy, short): 50-80 words, 5-8 hashtags, ends with assessment.druaiconsulting.com and the Instagram subscribe link ${subscribeLink('instagram')} beside it. Make it punchy with a direct question about the reader's own specific situation — not a statement claiming what they do, feel, or struggle with.\n\nThe brand hashtag on the LinkedIn and Instagram posts is #DRUAIConsulting.\n\nCount the words in your opening line before writing the rest. Follow the HOOK/QUESTION RULE above for the hook and every opening line — open-ended and declarative, never yes/no, never "X or Y."\n\nReturn ONLY valid JSON — no markdown fences, no preamble, no explanation:\n{"linkedin_content":"...","facebook_content":"...","instagram_caption":"...","hook":"single strongest opening line","content_type":"thought_leadership"}`,
+    `${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}${agentCorrections}\n\nYou are Darius King, Copy Writer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Her positioning is "${positioning}."\n\nTODAY'S TOPIC BRIEF: ${topicContext}\n\nEach day's post moves the week's story in Camila's brief forward. Read the posts already written this week, then write the post that moves the story forward and gives the audience a reason to come back tomorrow. Open with a question that is new to this week. On the first day of the week, open the story.\n\nWrite 3 platform-native versions of this topic. Same core message, 3 different audience voices:\n\nLINKEDIN (VP+ executives, authority, framework-forward): 150-300 words, opening line MUST be a standalone punch line under 8 words — a direct question about the reader's own specific situation, not a statement claiming what they do, feel, or struggle with — one framework reference, CTA to assessment.druaiconsulting.com with the LinkedIn subscribe link ${subscribeLink('linkedin')} beside it, 3-5 hashtags.\nFACEBOOK (warm community tone, outcome-focused, relatable): 100-200 words, CTA to assessment.druaiconsulting.com with the Facebook subscribe link ${subscribeLink('facebook')} beside it. Make it relatable by opening with a direct question about the reader's own specific situation — 'Where is your team...', 'What happens when you...' — not a statement claiming what they do, feel, or struggle with.\nINSTAGRAM (visual-first, punchy, short): 50-80 words, 5-8 hashtags, ends with assessment.druaiconsulting.com and the Instagram subscribe link ${subscribeLink('instagram')} beside it. Make it punchy with a direct question about the reader's own specific situation — not a statement claiming what they do, feel, or struggle with.\n\nThe brand hashtag on the LinkedIn and Instagram posts is #DRUAIConsulting.\n\nCount the words in your opening line before writing the rest. Follow the HOOK/QUESTION RULE above for the hook and every opening line — open-ended and declarative, never yes/no, never "X or Y."\n\nReturn ONLY valid JSON — no markdown fences, no preamble, no explanation:\n{"linkedin_content":"...","facebook_content":"...","instagram_caption":"...","hook":"single strongest opening line","content_type":"thought_leadership"}`,
     2500
   );
   const csqId=await writeToCSQ({agent_id:'darius',agent_name:'Darius King',division:'Content & Brand',task:'generate_daily_linkedin_post',category:'linkedin_post',raw_output:structuredOutput,priority:'normal',status:'pending',retry_count:0});
@@ -651,12 +651,12 @@ async function runRavi(): Promise<string|null> {
   // Week context: the same weekly content strategy Darius and Nia read, the week's published pieces,
   // and Ravi's own designs from the last seven days, so each day's design is the next scene of the theme week.
   const { brief: camilaBrief } = await getLatestCamilaBrief();
-  // Dec 2, 2026: the week's chapters come from the same shared reader Darius uses (today's Darius post is handed over above).
-  const weekChapters = await getWeekChapters({ excludeTodayFor: ['darius'] });
+  // Dec 2, 2026: the week's posts come from the same shared helper Darius uses (today's Darius post is handed over above).
+  const weekPosts = await getWeekPosts({ excludeTodayFor: ['darius'] });
   const ownDesigns = await getCrossRead(['ravi'], 7, 'design_brief', 1100);
   const weekContext = [
     camilaBrief ? `WEEKLY CONTENT STRATEGY (from Camila Flores, Social Media Strategist) — the week's theme and the audience angle for each day:\n${camilaBrief}` : '',
-    weekChapters ? `PUBLISHED THIS WEEK (Darius King's and Nia Robinson's posts, oldest first):\n${weekChapters}` : '',
+    weekPosts ? `PUBLISHED THIS WEEK (Darius King's and Nia Robinson's posts, oldest first):\n${weekPosts}` : '',
     ownDesigns ? `YOUR DESIGNS FROM THE LAST SEVEN DAYS — today's design takes the story a step further:\n${ownDesigns}` : '',
   ].filter(Boolean).join('\n\n');
 

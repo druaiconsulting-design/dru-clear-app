@@ -1,6 +1,6 @@
-// The week's chapters (Dec 2, 2026) -- one shared reader for Darius and Ravi.
+// The week's posts so far (Dec 2, 2026) -- one shared helper for Darius and Ravi.
 //
-// Each day's post is the next chapter of the week's story. This returns the full text of every
+// The weekly theme is a story told a little more each day. This returns the full text of every
 // LinkedIn post and article that Darius King and Nia Robinson have written since Camila's current
 // weekly brief was saved, oldest first, so Darius and Ravi both read the same week in the same way.
 // The text comes from chief_of_staff_queue, which holds what each agent wrote the moment they wrote it.
@@ -11,7 +11,7 @@ const COMPLIANCE_CUTOFFS = ['## COMPLIANCE AUDIT', 'COMPLIANCE AUDIT', '## Isabe
 
 // Darius saves his three versions as JSON, often wrapped in ```json marks. Nia saves plain text with a
 // title line, a date line and a divider on top. This returns just the LinkedIn text a reader would see.
-export function cleanChapterText(raw: string): string {
+export function cleanPostText(raw: string): string {
   let text = String(raw ?? '');
 
   const unwrapped = text.replace(/```json|```/g, '').trim();
@@ -49,13 +49,13 @@ const chicagoWeekday = (d: Date): string =>
 
 // excludeTodayFor: agent ids whose post from today is left out (Darius reads this before writing
 // today's post, and Ravi is handed today's Darius post separately).
-export async function getWeekChapters(opts: { excludeTodayFor?: string[]; maxCharsPerChapter?: number } = {}): Promise<string> {
+export async function getWeekPosts(opts: { excludeTodayFor?: string[]; maxCharsPerPost?: number } = {}): Promise<string> {
   const url = process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return '';
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
   const excludeTodayFor = opts.excludeTodayFor ?? [];
-  const maxChars = opts.maxCharsPerChapter ?? 2500;
+  const maxChars = opts.maxCharsPerPost ?? 2500;
 
   try {
     const now = new Date();
@@ -78,17 +78,17 @@ export async function getWeekChapters(opts: { excludeTodayFor?: string[]; maxCha
     if (!Array.isArray(rows) || rows.length === 0) return '';
 
     const today = chicagoDate(now);
-    const chapters: string[] = [];
+    const posts: string[] = [];
     for (const row of rows as Record<string, string>[]) {
       if (row.status === 'rejected') continue;
       const wroteAt = new Date(row.created_at);
       if (excludeTodayFor.includes(row.agent_id) && chicagoDate(wroteAt) === today) continue;
-      const text = cleanChapterText(row.raw_output);
+      const text = cleanPostText(row.raw_output);
       if (!text) continue;
       const kind = row.category === 'linkedin_article' ? ' — LinkedIn article' : '';
-      chapters.push(`[${chicagoWeekday(wroteAt)} — ${row.agent_name}${kind}]\n${text.slice(0, maxChars)}`);
+      posts.push(`[${chicagoWeekday(wroteAt)} — ${row.agent_name}${kind}]\n${text.slice(0, maxChars)}`);
     }
-    return chapters.join('\n\n---\n\n');
+    return posts.join('\n\n---\n\n');
   } catch {
     return '';
   }
