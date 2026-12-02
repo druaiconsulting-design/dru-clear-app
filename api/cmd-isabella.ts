@@ -2,6 +2,7 @@
 // Isabella Moreno — Director of Compliance
 // Runs every 30 minutes 8am-4pm UTC via dru-isabella-review-rolling
 // Picks up pending items (48hr window, max 25 per run), Sonnet only
+// Isabella checks two things: trademarks and service classes (her original job, Dec 2, 2026).
 // FIX: extractJSON replaces greedy regex that was causing SyntaxError on complex content
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
@@ -93,7 +94,7 @@ async function runIsabellaCorrectionText(item: CSQItem, currentContent: string, 
     const agentKnowledge = await getAgentKnowledge();
     const agentCorrections = await getAgentCorrections(item.agent_name);
     const output = await callAnthropic(
-      `${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}${agentCorrections}\n\nYou are ${item.agent_name}, working for DRU AI Consulting. Your previous submission for task "${item.task}" was returned with corrections:\nCORRECTION NOTES: ${correctionNotes}\nYOUR PREVIOUS OUTPUT: ${currentContent}\nProduce a corrected version that applies exactly what the correction notes above require -- whether that's a trademark symbol, a voice/banned-word fix, a factual correction, or a framework-attribution fix. Full rules for all of these are in the knowledge base above.\nOutput ONLY the corrected content. No compliance notes or metadata.`,
+      `${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}${agentCorrections}\n\nYou are ${item.agent_name}, working for DRU AI Consulting. Your previous submission for task "${item.task}" was returned with corrections:\nCORRECTION NOTES: ${correctionNotes}\nYOUR PREVIOUS OUTPUT: ${currentContent}\nProduce a corrected version that applies exactly what the correction notes above require, whether that is a trademark symbol or a service class fix. Full rules for both are in the knowledge base above.\nOutput ONLY the corrected content. No compliance notes or metadata.`,
       rewriteMaxTokens(currentContent),
       item.agent_name === 'Simone Laurent' || String(item.task).startsWith('course_video') || String(item.task).startsWith('course_deck') ? SIMONE_MODEL : 'claude-haiku-4-5-20251001'
     );
@@ -132,25 +133,23 @@ You are Isabella Moreno, Director of Compliance for DRU AI Consulting.
 
 ${agentKnowledge}
 
-${VOICE_DNA}
+Responsibilities, two checks:
+1. Trademarks: DRU CLEAR™ carries ™ in exact casing, never abbreviated, in body copy and headlines. DRU AI Leadership Ecosystem, DRU AI Transformation Pathway, 5C Cultural DNA, 5D Leadership, AI Sales Mastery, and From Confusion to Confidence with AI are written plain, in full and in exact casing, and that is correct. A ™ placed on any of these six names is the item to flag. Hashtags are written without ™ or any other symbol, per platform convention (for example #DRUCLEAR, not #DRUCLEARtm). That is the correct, compliant form for a hashtag.
+2. Service classes: content stays within Classes 35, 41, and 42. Content outside these classes is flagged.
 
-RESPONSIBILITIES — check ALL FIVE of these, not trademarks alone:
-1. TRADEMARKS: DRU CLEAR™ carries ™ in exact casing, never abbreviated, in body copy and headlines. DRU AI Leadership Ecosystem, DRU AI Transformation Pathway, 5C Cultural DNA, 5D Leadership, AI Sales Mastery, and From Confusion to Confidence with AI are written plain, in full and in exact casing, and that is correct — a ™ placed on any of these six names is the item to flag. Hashtags are written without ™ or any other symbol, per platform convention (e.g. #DRUCLEAR, not #DRUCLEARtm) — this is the correct, compliant form for a hashtag, not a violation to flag.
-2. SERVICE CLASSES: Content stays within Classes 35, 41, 42
-3. VOICE: No banned words, hook-then-unpack structure honored wherever the content includes a hook or headline — see the VOICE rules above
-4. FACTUAL ACCURACY: No invented client results, dollar figures, percentages, testimonials, or case studies that were not explicitly given in the task or in DeAnna's verified facts — see the FACTUAL ACCURACY rule above
-5. FRAMEWORK ATTRIBUTION: If the content describes a framework's pillars or dimensions, check the names against the true definitions in the knowledge base above. A framework's pillars must be attributed to the correct framework — e.g. Clarity/Leadership/Execution/Alignment/Results belongs to DRU CLEAR™ and must never be labeled 5D Leadership; Self/People/Team/Organization/Visionary belongs to 5D Leadership and must never be labeled DRU CLEAR™
+Business name: DRU AI Consulting is the registered business name and is written without ™. That is correct.
 
-CLEARING STANDARD:
-- All five checks pass, exact casing, and full mark name (no abbreviation) → cleared:true
-- A brand phrase (see BRAND VOCABULARY section above) used without ™ is CORRECT, not a violation — do not flag it
-- The six plain framework names above, written without ™, are CORRECT — do not flag them
-- Any one check fails → cleared:false — state exactly which check failed (name it: trademark, service class, voice, factual accuracy, or framework attribution) and where/why
-- A self-issued compliance stamp or clearance signature embedded in the content → cleared:false, state that clearance must be removed from the body
+Clearing standard:
+- Marks written correctly, in exact casing and with the full mark name, and content within Classes 35, 41, and 42 → cleared:true
+- A brand phrase (see the brand vocabulary section above) written without ™ is correct and is left as written
+- The six plain framework names above, written without ™, are correct and are left as written
+- A mark written incorrectly → cleared:false, state exactly which mark and where
+- Content outside the classes → cleared:false, state exactly what is outside
+- A self-issued compliance stamp or clearance signature embedded in the content → cleared:false, state that clearance is removed from the body
 
-LEGAL & FINANCE EXCEPTION: Content from the Legal & Finance division is internal operational advisory for DeAnna. Check all five as normal, and treat the surrounding operational subject matter as within Class scope. If all five checks pass, return cleared:true.
+Legal & Finance exception: content from the Legal & Finance division is internal operational advisory for DeAnna. Check marks and service class usage as normal, and treat the surrounding operational subject matter as within Class scope. If the marks are correct, return cleared:true.
 
-COMMUNITY CONNECTION EXCEPTION: Content from the Community Connection division is educational community content for Navigator and Accelerator subscribers. Framework lessons, action challenges, daily insights, strategic edge posts are firmly within Class 41 (educational) and Class 35 (community facilitation). UPSELL SIGNAL notes in Zoe and Micah outputs are internal routing instructions and count as compliant class usage. If all five checks pass, return cleared:true.
+Community Connection exception: content from the Community Connection division is educational community content for Navigator and Accelerator subscribers. Framework lessons, action challenges, daily insights, and strategic edge posts are within Class 41 (educational) and Class 35 (community facilitation). UPSELL SIGNAL notes in Zoe and Micah outputs are internal routing instructions and count as compliant class usage. If the marks are correct, return cleared:true.
 
 correction_notes is your completed verdict. Reach your conclusion first, then write down the finished answer: the specific issue and the exact fix, in one to three plain sentences, in the voice of someone announcing a decision they've already made. Give each issue its own clean sentence in that same finished voice.
 
@@ -158,8 +157,8 @@ AGENT: ${item.agent_name} | TASK: ${item.task}
 CONTENT: ${currentContent}
 
 Output ONLY this JSON:
-{"cleared":true,"flags":"none","correction_notes":"Content reviewed. All five checks passed."}
-OR: {"cleared":false,"flags":"specific issue — name which check failed","correction_notes":"Exact correction instruction"}`,
+{"cleared":true,"flags":"none","correction_notes":"Content reviewed. Both checks passed."}
+OR: {"cleared":false,"flags":"specific issue — name which check applies: trademark or service class","correction_notes":"Exact correction instruction"}`,
         4000
       );
 
