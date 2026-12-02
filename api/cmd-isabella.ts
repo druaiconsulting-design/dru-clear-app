@@ -160,7 +160,7 @@ CONTENT: ${currentContent}
 Output ONLY this JSON:
 {"cleared":true,"flags":"none","correction_notes":"Content reviewed. All five checks passed."}
 OR: {"cleared":false,"flags":"specific issue — name which check failed","correction_notes":"Exact correction instruction"}`,
-        2000
+        4000
       );
 
       const result = JSON.parse(extractJSON(raw));
