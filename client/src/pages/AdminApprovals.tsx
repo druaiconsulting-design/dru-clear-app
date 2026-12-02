@@ -268,11 +268,6 @@ function formatScheduledTime(iso: string): string {
 }
 
 function getOriginalColumn(approval: Approval): { heading: string; content: string | null } {
-  // Nia's cards (Aug 2026 fix) — internal reasoning split off in raymond.ts lands in
-  // original_content. Shown here, clearly labeled, never part of what's sent/posted.
-  if (approval.agent_name === "Nia Robinson" && approval.original_content) {
-    return { heading: "Internal Notes — Not Sent", content: approval.original_content };
-  }
   if (approval.category === "social") return { heading: "Contributors", content: approval.task_brief || null };
   if (approval.category === "community_post") {
     const raw = approval.task_brief || '';
