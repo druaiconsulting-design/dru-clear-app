@@ -180,7 +180,7 @@ export default function AdminOrg() {
         {/* Header */}
         <div style={{ marginBottom: "1.5rem", display: "flex", flexDirection: isMobile ? "column" as const : "row" as const, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" as const, gap: "1rem" }}>
           <div style={{ flex: isMobile ? "none" : 1, width: isMobile ? "100%" : undefined, textAlign: "center" as const }}>
-            <h1 style={{ fontFamily: "'Playfair Display', serif", color: "#0A2342", fontSize: "1.75rem", fontWeight: 700, lineHeight: 1.2, marginBottom: "0.2rem" }}>{top.header?.title}</h1>
+            <h1 style={{ fontFamily: "'Playfair Display', serif", color: "#0A2342", fontSize: isMobile ? "1.25rem" : "1.75rem", fontWeight: 700, lineHeight: 1.2, marginBottom: "0.2rem" }}>{/* Title is stored on two lines: two lines on the phone, one line (joined by a space) on a computer */}{isMobile ? (top.header?.title ?? "").split("\n").map((l, i) => <span key={i} style={{ display: "block" }}>{l}</span>) : (top.header?.title ?? "").replace(/\n/g, " ")}</h1>
             {/* Counts: the agent total is typed in the header row of org_chart_top (if empty, the agents table plus Raymond, Priya, Travis and the AI Twin); divisions plus the Video Production Team box */}
             <p style={{ color: "#D4AF37", fontFamily: "'Inter', sans-serif", fontSize: "0.85rem", fontWeight: 600, letterSpacing: "0.02em" }}>{top.header?.agent_count ?? (agentCount ? agentCount + 4 : 60)} agents · {divisions.length ? divisions.length + 1 : 12} divisions · {top.header?.line1}</p>
           </div>
