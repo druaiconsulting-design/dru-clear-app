@@ -19,6 +19,7 @@ import {
 import type { SupportLanguage } from "./yaraEmailReply.js";
 import { sendSupportEmail } from "./ghlSupportSend.js";
 import { checkAndReserveSpend } from "./onDemandGuards.js";
+import { callClaude, ClaudeApiError } from "./claude.js";
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -71,29 +72,14 @@ export function ticketFromRow(row: Record<string, unknown>): SupportTicket {
   };
 }
 
-async function logUsage(model: string, inputTokens: number, outputTokens: number, durationMs: number): Promise<void> {
-  const rate = model.startsWith("claude-sonnet-5") ? { in: 2, out: 10 } : model.startsWith("claude-sonnet") ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await sb("model_usage_log", { method: "POST", body: JSON.stringify({ source_file: "support-email-inbound", model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd, duration_ms: durationMs }) }).catch(() => {});
-}
-
 export async function callIsaiah(prompt: string, maxTokens: number): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY not set");
-  const model = "claude-haiku-4-5-20251001";
-  const startedAt = Date.now();
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] }),
-  });
-  if (!res.ok) {
-    const detail = (await res.text().catch(() => "")).slice(0, 300);
-    throw new Error(`Anthropic error ${res.status}: ${detail}`);
+  try {
+    const reply = await callClaude({ sourceFile: "support-email-inbound", model: "claude-haiku-4-5-20251001", maxTokens, messages: [{ role: "user", content: prompt }] });
+    return reply.text.trim();
+  } catch (err) {
+    if (err instanceof ClaudeApiError) throw new Error(`Anthropic error ${err.status}: ${err.body.slice(0, 300)}`);
+    throw err;
   }
-  const data = await res.json();
-  await logUsage(model, data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0, Date.now() - startedAt);
-  return String(data.content?.[0]?.text ?? "").trim();
 }
 
 // ── Yara's translation steps ──────────────────────────────────────────────────

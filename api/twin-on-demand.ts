@@ -17,6 +17,7 @@ import { SIMONE_CODE, COURSE_LESSON_MAX_TOKENS, SIMONE_MODEL, fetchCourse, findN
 import type { CourseLesson } from './_lib/simoneCourse.js';
 import { fetchApprovedLessons, approvedLessonText, buildVideoReading, videoTask, AMELIA_CODE, AMELIA_COURSE_MAX_TOKENS } from './_lib/ameliaCourse.js';
 import { THEO_CODE, THEO_COURSE_MAX_TOKENS, THEO_MODEL, deckTask, fetchApprovedDecks, approvedDeckText, buildDeckReading } from './_lib/theoCourse.js';
+import { callClaude } from './_lib/claude.js';
 
 const AGENT_SYSTEM_PROMPTS: Record<string, string> = {
   raymond:     `You are Raymond Holloway, sole Chief of Staff for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You run the entire command layer in a single consolidated review: executive-level strategic oversight, priority assessment, packaging for the daily briefing, time-sensitive flags for DeAnna, and operations command.`,
@@ -132,28 +133,8 @@ type ContentBlockItem = { type: string; text?: string; [key: string]: unknown };
 const SONNET_AGENTS = new Set(["sasha", "tariq", "marcus", "renata", "serena", "zara", "simone", "amelia"]);
 
 async function callAnthropic(content: string | ContentBlockItem[], maxTokens = 2000, model = "claude-haiku-4-5-20251001"): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY not set");
-  const startedAt = Date.now();
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: "user", content }] }),
-  });
-  if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
-  const data = await res.json();
-  await logModelUsage(model, data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0, Date.now() - startedAt).catch(() => {});
-  return data.content?.[0]?.text ?? "";
-}
-
-// Logs every real API call's actual token usage and cost to Supabase so spend
-// is visible in the Intelligence Hub instead of estimated by hand.
-async function logModelUsage(model: string, inputTokens: number, outputTokens: number, durationMs: number): Promise<void> {
-  const url = process.env.VITE_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
-  const rate = model.startsWith("claude-sonnet-5") ? { in: 2, out: 10 } : model.startsWith("claude-sonnet") ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await fetch(`${url}/rest/v1/model_usage_log`, { method: "POST", headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` }, body: JSON.stringify({ source_file: "twin-on-demand", model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd, duration_ms: durationMs }) });
+  const reply = await callClaude({ sourceFile: 'twin-on-demand', model, maxTokens, messages: [{ role: 'user', content }] });
+  return reply.text;
 }
 
 // ─── Concurrency lock — prevents fan-out / repeat-fire cascades ──────────────

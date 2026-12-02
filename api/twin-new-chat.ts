@@ -7,6 +7,7 @@
 //      who DeAnna is and what's ongoing, without replaying the raw transcript
 //      into every future conversation forever.
 
+import { callClaude } from "./_lib/claude.js";
 export const config = { runtime: "edge" };
 
 const CORS = {
@@ -14,16 +15,6 @@ const CORS = {
   "Access-Control-Allow-Headers": "content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-
-// Logs every real API call's actual token usage and cost to Supabase so spend
-// is visible in the Intelligence Hub instead of estimated by hand.
-async function logModelUsage(model: string, inputTokens: number, outputTokens: number): Promise<void> {
-  const url = process.env.VITE_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
-  const rate = model.startsWith("claude-sonnet-5") ? { in: 2, out: 10 } : model.startsWith("claude-sonnet") ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await fetch(`${url}/rest/v1/model_usage_log`, { method: "POST", headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` }, body: JSON.stringify({ source_file: "twin-new-chat", model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd }) });
-}
 
 const MEMORY_DISTILL_PROMPT = `You maintain durable long-term memory for DeAnna R. Upshaw's AI Twin — a command interface for her DRU AI Consulting business.
 
@@ -83,25 +74,15 @@ export default async function handler(req: Request): Promise<Response> {
       .replace("{EXISTING_MEMORY}", existingMemory)
       .replace("{TRANSCRIPT}", transcriptText);
 
-    const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({
-        model: "claude-haiku-4-5-20251001",
-        max_tokens: 1200,
-        messages: [{ role: "user", content: prompt }],
-      }),
-    });
-
-    if (!anthropicRes.ok) {
+    let updatedMemory: string = existingMemory;
+    try {
+      const memoryReply = await callClaude({ sourceFile: "twin-new-chat", model: "claude-haiku-4-5-20251001", maxTokens: 1200, messages: [{ role: "user", content: prompt }] });
+      updatedMemory = memoryReply.text.trim() || existingMemory;
+    } catch (memoryErr) {
       // Archive still succeeded even if memory distillation fails — not fatal
-      console.error("[twin-new-chat] Memory distillation failed:", await anthropicRes.text());
+      console.error("[twin-new-chat] Memory distillation failed:", memoryErr);
       return new Response(JSON.stringify({ success: true, archived: true, memory_updated: false }), { status: 200, headers: { ...CORS, "Content-Type": "application/json" } });
     }
-
-    const anthropicData = await anthropicRes.json();
-    await logModelUsage("claude-haiku-4-5-20251001", anthropicData.usage?.input_tokens ?? 0, anthropicData.usage?.output_tokens ?? 0).catch(() => {});
-    const updatedMemory: string = anthropicData.content?.[0]?.text?.trim() ?? existingMemory;
 
     await fetch(`${supabaseUrl}/rest/v1/twin_memory?id=eq.1`, {
       method: "PATCH",

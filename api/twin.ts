@@ -15,6 +15,7 @@
 //   without claiming it's already cleared through compliance when it hasn't been yet.
 
 import { VOICE_DNA } from './_lib/agentKnowledge.js';
+import { callClaude, assertUnderDailyCap, recordUsage } from "./_lib/claude.js";
 
 export const config = { runtime: "edge" };
 
@@ -130,11 +131,7 @@ type CommandDetection =
 // Logs every real API call's actual token usage and cost to Supabase so spend
 // is visible in the Intelligence Hub instead of estimated by hand.
 async function logModelUsage(model: string, inputTokens: number, outputTokens: number): Promise<void> {
-  const url = process.env.VITE_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
-  const rate = model.startsWith("claude-sonnet-5") ? { in: 2, out: 10 } : model.startsWith("claude-sonnet") ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await fetch(`${url}/rest/v1/model_usage_log`, { method: "POST", headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` }, body: JSON.stringify({ source_file: "twin", model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd }) });
+  await recordUsage({ sourceFile: "twin", model, inputTokens, outputTokens });
 }
 
 // Twin's replies stream directly to the client, so usage can't be read from a
@@ -171,19 +168,8 @@ async function logStreamUsage(stream: ReadableStream<Uint8Array>, model: string)
 
 async function detectCommand(lastMessage: string, apiKey: string): Promise<CommandDetection> {
   try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({
-        model: "claude-haiku-4-5-20251001",
-        max_tokens: 200,
-        messages: [{ role: "user", content: CLASSIFY_PROMPT.replace("{MESSAGE}", lastMessage.replace(/"/g, '\\"')) }],
-      }),
-    });
-    if (!res.ok) return { is_command: false };
-    const data = await res.json();
-    await logModelUsage("claude-haiku-4-5-20251001", data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0).catch(() => {});
-    const text: string = data.content?.[0]?.text ?? '{"is_command":false}';
+    const reply = await callClaude({ sourceFile: "twin", model: "claude-haiku-4-5-20251001", maxTokens: 200, messages: [{ role: "user", content: CLASSIFY_PROMPT.replace("{MESSAGE}", lastMessage.replace(/"/g, '\\"')) }] });
+    const text: string = reply.text || '{"is_command":false}';
     const match = text.match(/\{[\s\S]*\}/);
     if (!match) return { is_command: false };
     return JSON.parse(match[0]);
@@ -347,6 +333,7 @@ DeAnna just asked for work, but there isn't enough detail yet to route it to an 
 
 Keep it short — 1-2 sentences, warm and direct, just the question.`;
 
+      await assertUnderDailyCap();
       const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
@@ -430,6 +417,7 @@ FORMATTING RULES — strictly enforced:
         { role: "user", content: `DeAnna just commanded: "${task}" — routed to ${agent_name}. Respond honestly, in your own voice, based on what ${agent_name} actually sent back — not on an assumption about what should have happened.` },
       ];
 
+      await assertUnderDailyCap();
       const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
@@ -446,6 +434,7 @@ FORMATTING RULES — strictly enforced:
       return new Response(clientStream2, { headers: { ...CORS, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no" } });
     }
 
+    await assertUnderDailyCap();
     const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },

@@ -5,6 +5,7 @@
 // to model_usage_log (the same record every other agent in the app writes to).
 // Files that start with an underscore are not served as routes.
 
+import { assertUnderDailyCap } from './claude.js'
 import { GENIUS_MODE, getAgentCorrections, fetchBrandCopy } from './agentKnowledge.js'
 import { findEnv, logActivity, providerMessage, sbHeaders } from './hubShared.js'
 
@@ -110,6 +111,7 @@ export async function callWriter(
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return { ok: false, error: 'The Claude key is not available to the app.' }
   const model = opts.tidy ? CLAUDE_TIDY_MODEL : CLAUDE_WRITING_MODEL
+  try { await assertUnderDailyCap() } catch (capErr: any) { return { ok: false, error: capErr?.message || 'The daily spend cap could not be checked.' } }
   let r: Response
   try {
     r = await fetch('https://api.anthropic.com/v1/messages', {

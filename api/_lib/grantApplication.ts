@@ -13,6 +13,7 @@
 //      Kwame's answer or a "Needs your feedback" ask under each funder question.
 
 
+import { askClaude } from './claude.js';
 const SUPABASE_URL  = process.env.VITE_SUPABASE_URL!;
 const SUPABASE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY!;
@@ -45,25 +46,8 @@ function extractJSON(text: string): Record<string, unknown> | null {
   return null;
 }
 
-async function logModelUsage(inputTokens: number, outputTokens: number): Promise<void> {
-  const cost_usd = (inputTokens / 1_000_000) * 1 + (outputTokens / 1_000_000) * 5;
-  await fetch(`${SUPABASE_URL}/rest/v1/model_usage_log`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
-    body: JSON.stringify({ source_file: 'grant-application-questions', model: 'claude-haiku-4-5-20251001', input_tokens: inputTokens, output_tokens: outputTokens, cost_usd }),
-  }).catch(() => {});
-}
-
 async function callHaiku(prompt: string, maxTokens: number): Promise<string> {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }),
-  });
-  if (!res.ok) throw new Error(`Anthropic Haiku error ${res.status}`);
-  const data = await res.json();
-  await logModelUsage(data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0);
-  return data.content?.[0]?.text ?? '';
+  return askClaude('grant-application-questions', prompt, maxTokens, 'claude-haiku-4-5-20251001');
 }
 
 // ─── Reading what is saved on a grant row ────────────────────────────────────

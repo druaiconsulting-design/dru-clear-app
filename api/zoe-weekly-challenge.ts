@@ -6,6 +6,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { randomUUID } from 'crypto';
+import { callClaude, ClaudeApiError, type ClaudeResult } from './_lib/claude.js';
 
 const SUPABASE_URL          = process.env.VITE_SUPABASE_URL!;
 const SUPABASE_SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -13,15 +14,6 @@ const ANTHROPIC_API_KEY     = process.env.ANTHROPIC_API_KEY!;
 const CRON_SECRET           = process.env.CRON_SECRET!;
 
 export const config = { maxDuration: 60 };
-
-// Logs every real API call's actual token usage and cost to Supabase so spend
-// is visible in the Intelligence Hub instead of estimated by hand.
-async function logModelUsage(model: string, inputTokens: number, outputTokens: number): Promise<void> {
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) return;
-  const rate = model.startsWith('claude-sonnet-5') ? { in: 2, out: 10 } : model.startsWith('claude-sonnet') ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await fetch(`${SUPABASE_URL}/rest/v1/model_usage_log`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_KEY}` }, body: JSON.stringify({ source_file: 'zoe-weekly-challenge', model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd }) });
-}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Auth: only pg_cron (with secret header) may call this
@@ -32,16 +24,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     // ── 1. Generate challenge content via Zoe (Anthropic) ──────────────────
-    const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
+    let claudeReply: ClaudeResult;
+    try {
+    claudeReply = await callClaude({
+        sourceFile: 'zoe-weekly-challenge',
         model: 'claude-sonnet-5-5',
-        max_tokens: 600,
+        maxTokens: 600,
         system: `You are Zoe Beaumont, Community Connection Division Leader at DRU AI Consulting. You facilitate Community Connection, a space for leaders navigating the AI era with clarity, confidence, and measurable results.
 
 DeAnna R. Upshaw's brand: Leadership Clarity, AI Mastery, Measurable Results.
@@ -60,18 +48,15 @@ The post:
           role: 'user',
           content: `Generate this week's Weekly Leadership Challenge post. Make it specific, actionable, and tied to something leaders are wrestling with right now in the AI era. The challenge creates a moment of honest reflection and a clear action they can complete before next Monday.`,
         }],
-      }),
     });
-
-    if (!anthropicRes.ok) {
-      const errText = await anthropicRes.text();
-      console.error('[zoe-challenge] Anthropic error:', errText);
-      return res.status(500).json({ error: 'Anthropic API failed', detail: errText });
+    } catch (claudeErr) {
+      if (claudeErr instanceof ClaudeApiError) {
+        console.error('[zoe-challenge] Anthropic error:', claudeErr.body);
+        return res.status(500).json({ error: 'Anthropic API failed', detail: claudeErr.body });
+      }
+      throw claudeErr;
     }
-
-    const anthropicData = await anthropicRes.json();
-    await logModelUsage('claude-sonnet-5-5', anthropicData.usage?.input_tokens ?? 0, anthropicData.usage?.output_tokens ?? 0).catch(() => {});
-    const content: string = anthropicData.content?.[0]?.text?.trim() ?? '';
+    const content: string = claudeReply.text.trim();
 
     if (!content) {
       return res.status(500).json({ error: 'No content generated from Anthropic' });

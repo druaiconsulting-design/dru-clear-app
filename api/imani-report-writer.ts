@@ -23,6 +23,7 @@ import {
   IMANI_JOB_DESCRIPTION, IMANI_ED_JOB_DESCRIPTION, IMANI_OUTPUT_FORMAT, JOB_DESCRIPTION_VERSION, ED_JOB_DESCRIPTION_VERSION,
 } from './_lib/imaniJobDescription.js';
 import { getAgentCorrections } from './_lib/agentKnowledge.js';
+import { assertUnderDailyCap, recordUsage } from './_lib/claude.js';
 
 export const config = { maxDuration: 300 };
 
@@ -143,6 +144,8 @@ async function askImani(system: string, clientData: unknown, spots: Spot[], usag
     JSON.stringify(spots.map(s => ({ spot_key: s.spot_key, page: s.page, group: s.grp, asks_for: s.label }))),
   ].join('\n');
 
+  try { await assertUnderDailyCap(); } catch (capErr) { throw new StepError('spend cap', capErr instanceof Error ? capErr.message : String(capErr)); }
+  const startedAt = Date.now();
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
@@ -152,6 +155,7 @@ async function askImani(system: string, clientData: unknown, spots: Spot[], usag
   const body: any = await res.json();
   usage.input += body.usage?.input_tokens ?? 0;
   usage.output += body.usage?.output_tokens ?? 0;
+  await recordUsage({ sourceFile: 'imani-report-writer', model: MODEL, inputTokens: body.usage?.input_tokens ?? 0, outputTokens: body.usage?.output_tokens ?? 0, durationMs: Date.now() - startedAt }).catch(() => {});
 
   const text = (body.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
   const start = text.indexOf('{'), end = text.lastIndexOf('}');

@@ -9,22 +9,13 @@
 // ================================================================
 
 import { RYAN_JOB_DESCRIPTION } from './_lib/ryanJob.js';
+import { callClaude, ClaudeApiError, type ClaudeResult, type ClaudeMessage } from './_lib/claude.js';
 
 export const config = { maxDuration: 30 };
 
 interface ConversationMessage {
   role: 'user' | 'agent';
   text: string;
-}
-
-// Logs every real API call's actual token usage and cost to Supabase so spend
-// is visible in the Intelligence Hub instead of estimated by hand.
-async function logModelUsage(model: string, inputTokens: number, outputTokens: number): Promise<void> {
-  const url = process.env.VITE_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
-  const rate = model.startsWith('claude-sonnet-5') ? { in: 2, out: 10 } : model.startsWith('claude-sonnet') ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await fetch(`${url}/rest/v1/model_usage_log`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` }, body: JSON.stringify({ source_file: 'ask-agent', model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd }) });
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -175,31 +166,18 @@ Answer DeAnna\'s question directly. If she asks you to expand on something you i
   }
 
   try {
-    const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 1000,
-        system: systemPrompt,
-        messages,
-      }),
-    });
-
-    if (!anthropicRes.ok) {
-      const err = await anthropicRes.text();
-      console.error('[ask-agent] Anthropic error:', err);
-      res.status(500).json({ error: `Anthropic error: ${anthropicRes.status}` });
-      return;
+    let claudeReply: ClaudeResult;
+    try {
+      claudeReply = await callClaude({ sourceFile: 'ask-agent', model, maxTokens: 1000, system: systemPrompt, messages: messages as ClaudeMessage[] });
+    } catch (claudeErr) {
+      if (claudeErr instanceof ClaudeApiError) {
+        console.error('[ask-agent] Anthropic error:', claudeErr.body);
+        res.status(500).json({ error: `Anthropic error: ${claudeErr.status}` });
+        return;
+      }
+      throw claudeErr;
     }
-
-    const data     = await anthropicRes.json();
-    const response = data.content?.[0]?.text ?? 'I was unable to generate a response. Please try again.';
-    await logModelUsage(model, data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0).catch(() => {});
+    const response = claudeReply.text || 'I was unable to generate a response. Please try again.';
 
     console.log(`[ask-agent] ✅ ${agent_name} responded to DeAnna's question`);
     await writeAgentCorrection(question);

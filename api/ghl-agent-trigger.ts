@@ -17,6 +17,7 @@ import { SIMONE_CODE, COURSE_LESSON_MAX_TOKENS, SIMONE_MODEL, fetchCourse, pickN
 import { fetchApprovedLessons, approvedLessonText, pickNextVideoLesson, buildVideoReading, videoTask, AMELIA_CODE, AMELIA_COURSE_MAX_TOKENS, AMELIA_MODEL } from './_lib/ameliaCourse.js';
 import { THEO_CODE, THEO_COURSE_MAX_TOKENS, THEO_MODEL, deckTask, fetchApprovedDecks, approvedDeckText, pickNextDeckLesson, buildDeckReading } from './_lib/theoCourse.js';
 import crypto from 'crypto';
+import { callClaude, askClaude } from './_lib/claude.js';
 
 interface AgentRoute { agent_id: string; agent_name: string; division: string; task: string; pipeline?: string; }
 interface TriggerPayload { trigger_type: string; source?: string; [key: string]: unknown; }
@@ -73,38 +74,16 @@ const AALIYAH_CC_ROUTING: Record<string, string> = {
 };
 
 async function callAnthropic(prompt: string, maxTokens = 2000, model = 'claude-haiku-4-5-20251001'): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set');
-  const startedAt = Date.now();
-  const res = await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01'},body:JSON.stringify({model,max_tokens:maxTokens,messages:[{role:'user',content:prompt}]})});
-  if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
-  const data = await res.json();
-  console.log(`[${model}] stop_reason: ${data.stop_reason ?? 'unknown'}`);
-  await logModelUsage(model, data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0, Date.now() - startedAt).catch(() => {});
-  return data.content?.[0]?.text ?? '';
+  return askClaude('ghl-agent-trigger', prompt, maxTokens, model);
 }
 
-// Logs every real API call's actual token usage and cost to Supabase so spend
-// is visible in the Intelligence Hub instead of estimated by hand.
-async function logModelUsage(model: string, inputTokens: number, outputTokens: number, durationMs: number): Promise<void> {
-  const url = process.env.VITE_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
-  const rate = model.startsWith('claude-sonnet-5') ? { in: 2, out: 10 } : model.startsWith('claude-sonnet') ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await fetch(`${url}/rest/v1/model_usage_log`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` }, body: JSON.stringify({ source_file: 'ghl-agent-trigger', model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd, duration_ms: durationMs }) });
-}
 // Web-search-enabled Anthropic call — used only by Adaeze's weekly grant scout.
 // max_uses hard-caps search calls per run (cost control after the July on-demand
 // cascade incident); Anthropic bills web search at $10/1,000 searches, so a cap
 // of 6 keeps a weekly run to a few cents regardless of what Claude tries to do.
 async function callAnthropicWithWebSearch(prompt: string, maxTokens = 3000, maxSearches = 6, label = 'web_search'): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set');
-  const res = await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:'claude-haiku-4-5-20251001',max_tokens:maxTokens,messages:[{role:'user',content:prompt}],tools:[{type:'web_search_20250305',name:'web_search',max_uses:maxSearches}]})});
-  if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
-  const data = await res.json();
-  console.log(`[${label}] stop_reason: ${data.stop_reason ?? 'unknown'}`);
-  const blocks = (data.content ?? []) as Array<{type:string;text?:string;name?:string;input?:{query?:string};content?:Array<{url?:string;title?:string}>}>;
+  const result = await callClaude({ sourceFile: 'ghl-agent-trigger', label, model: 'claude-haiku-4-5-20251001', maxTokens, messages: [{ role: 'user', content: prompt }], tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxSearches }] });
+  const blocks = result.blocks as Array<{type:string;text?:string;name?:string;input?:{query?:string};content?:Array<{url?:string;title?:string}>}>;
 
   // Previously discarded entirely -- only text blocks were kept, so there was
   // no way to see what was actually searched. Logs every query issued and how
@@ -118,7 +97,9 @@ async function callAnthropicWithWebSearch(prompt: string, maxTokens = 3000, maxS
       // Diagnostic (Aug 25, 2026): log each result's title so we can see WHAT was
       // found, not just how many — needed to tell "genuinely nothing out there"
       // apart from "results came back but didn't name a specific person/org."
-      const titles = (resultBlocks[i]?.content ?? []).map(r => r.title ?? '(no title)');
+      // When a search fails, Anthropic sends an error object here instead of a list of results, so only a real list is read.
+      const found = resultBlocks[i]?.content;
+      const titles = (Array.isArray(found) ? found : []).map(r => r.title ?? '(no title)');
       titles.forEach(t => console.log(`[${label}]   - ${t}`));
     });
   } else {
@@ -480,6 +461,8 @@ async function writeApprovalDirect(record: Record<string, unknown>): Promise<str
 async function writeToCSQ(record: Record<string,unknown>): Promise<string|null> {
   const url = process.env.VITE_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url||!key) return null;
+  // Kwame's grant draft is queued as an empty placeholder on purpose (process-on-demand.ts writes it). Every other row needs text.
+  if (!String(record.raw_output ?? '').trim() && record.task !== 'grant_application_draft') { console.error(`[csq] Not saved: ${String(record.agent_name ?? 'an agent')} returned no text for ${String(record.task ?? 'a task')}.`); return null; }
   const res = await fetch(`${url}/rest/v1/chief_of_staff_queue`,{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:`Bearer ${key}`,Prefer:'return=representation'},body:JSON.stringify(record)});
   if (!res.ok){console.error(`[csq] Write failed: ${await res.text()}`);return null;}
   const data = await res.json(); return data?.[0]?.id ?? null;

@@ -11,6 +11,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { courseCardLabel } from "./_lib/simoneCourse.js";
 export const config = { maxDuration: 300 };
 import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getGoverningDocuments, getAgentCorrections, REAL_STANDARD, REAL_FUNDED_EXAMPLE, DEANNA_MARKER_FOR_KWAME, DEANNA_MARKER_FOR_REVIEWERS, GRANT_CONTENT_MAX_TOKENS, GRANT_MODEL, rewriteMaxTokens } from './_lib/agentKnowledge.js';
+import { callClaude, askClaude } from './_lib/claude.js';
 import {
   findFunderQuestions, withFunderQuestions, getFunderQuestions, funderQuestionsForKwame, funderQuestionsReviewerNote, funderQuestionsChloeScope, chloeHitsRealMeaning,
   DEANNA_MARKER_FOR_FUNDER_QUESTIONS, assembleApplicationDraft, parseApplicationDraft, parseAnswersJson,
@@ -152,42 +153,13 @@ async function findApprovalByTitle(category: string, title: string): Promise<str
 
 // ─── Anthropic helpers ────────────────────────────────────────────────────────
 
-// Logs every real API call's actual token usage and cost to Supabase so spend
-// is visible in the Intelligence Hub instead of estimated by hand.
-async function logModelUsage(model: string, inputTokens: number, outputTokens: number): Promise<void> {
-  const url = process.env.VITE_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
-  const rate = model.startsWith("claude-sonnet-5") ? { in: 2, out: 10 } : model.startsWith("claude-sonnet") ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await fetch(`${url}/rest/v1/model_usage_log`, { method: "POST", headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` }, body: JSON.stringify({ source_file: "process-on-demand", model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd }) });
-}
-
 async function callAnthropic(prompt: string, maxTokens = 800, model = "claude-haiku-4-5-20251001"): Promise<string> {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
-    // Sonnet 5.5 thinks up front by default and the thinking counts against max_tokens; "between_tools" turns the up-front thinking off so the whole allowance goes to the written answer.
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }], ...(model === "claude-sonnet-5-5" ? { thinking: { type: "between_tools" } } : {}) }),
-  });
-  if (!res.ok) throw new Error(`Anthropic ${model} error ${res.status}`);
-  const data = await res.json();
-  console.log(`[${model}] stop_reason: ${data.stop_reason ?? 'unknown'}`);
-  await logModelUsage(model, data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0).catch(() => {});
-  return ((data.content ?? []) as Array<{ type: string; text?: string }>).filter(b => b.type === "text").map(b => b.text ?? "").join("");
+  return askClaude('process-on-demand', prompt, maxTokens, model);
 }
 
 // Sonnet — Isabella and Twin synthesis only
 async function callTwin(prompt: string, maxTokens = 1000): Promise<string> {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] }),
-  });
-  if (!res.ok) throw new Error(`Anthropic Sonnet error ${res.status}`);
-  const data = await res.json();
-  console.log(`[sonnet] stop_reason: ${data.stop_reason ?? 'unknown'}`);
-  await logModelUsage("claude-sonnet-5-5", data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0).catch(() => {});
-  return data.content?.[0]?.text ?? "";
+  return askClaude('process-on-demand', prompt, maxTokens, 'claude-sonnet-5-5');
 }
 
 // Web-search-enabled call, for Kwame's grant research step (moved here from
@@ -195,16 +167,8 @@ async function callTwin(prompt: string, maxTokens = 1000): Promise<string> {
 // hold a research call plus a writing call in sequence, no matter how the
 // token budget was split between them. This file's 300s budget can.
 async function callAnthropicWithWebSearch(prompt: string, maxTokens = 4000, maxSearches = 4, label = 'kwame-research'): Promise<string> {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: "claude-haiku-4-5-20251001", max_tokens: maxTokens, messages: [{ role: "user", content: prompt }], tools: [{ type: "web_search_20250305", name: "web_search", max_uses: maxSearches }] }),
-  });
-  if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
-  const data = await res.json();
-  console.log(`[${label}] stop_reason: ${data.stop_reason ?? 'unknown'}`);
-  await logModelUsage("claude-haiku-4-5-20251001", data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0).catch(() => {});
-  const blocks = (data.content ?? []) as Array<{type:string;text?:string;name?:string;input?:{query?:string};content?:Array<{url?:string;title?:string}>}>;
+  const result = await callClaude({ sourceFile: 'process-on-demand', label, model: 'claude-haiku-4-5-20251001', maxTokens, messages: [{ role: 'user', content: prompt }], tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxSearches }] });
+  const blocks = result.blocks as Array<{type:string;text?:string;name?:string;input?:{query?:string};content?:Array<{url?:string;title?:string}>}>;
   const queries = blocks.filter(b => b.type === 'server_tool_use' && b.name === 'web_search').map(b => b.input?.query ?? '(no query)');
   const resultBlocks = blocks.filter(b => b.type === 'web_search_tool_result');
   const resultCounts = resultBlocks.map(b => Array.isArray(b.content) ? b.content.length : 0);

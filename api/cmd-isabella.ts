@@ -8,6 +8,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 export const config = { maxDuration: 300 };
 import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getAgentCorrections, rewriteMaxTokens } from './_lib/agentKnowledge.js';
 import { SIMONE_MODEL } from './_lib/simoneCourse.js';
+import { askClaude } from './_lib/claude.js';
 
 
 interface CSQItem {
@@ -32,44 +33,14 @@ function extractJSON(text: string): string {
   throw new Error('Unterminated JSON object in response');
 }
 
-// Logs every real API call's actual token usage and cost to Supabase so spend
-// is visible in the Intelligence Hub instead of estimated by hand.
-async function logModelUsage(model: string, inputTokens: number, outputTokens: number): Promise<void> {
-  const url = process.env.VITE_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
-  const rate = model.startsWith('claude-sonnet-5') ? { in: 2, out: 10 } : model.startsWith('claude-sonnet') ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await fetch(`${url}/rest/v1/model_usage_log`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` }, body: JSON.stringify({ source_file: 'cmd-isabella', model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd }) });
-}
-
 // Sonnet — Isabella only
 async function callTwin(prompt: string, maxTokens = 2000): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set');
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }),
-  });
-  if (!res.ok) throw new Error(`Twin error ${res.status}`);
-  const data = await res.json();
-  await logModelUsage('claude-sonnet-5-5', data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0).catch(() => {});
-  return data.content?.[0]?.text ?? '';
+  return askClaude('cmd-isabella', prompt, maxTokens, 'claude-sonnet-5-5');
 }
 
 // Haiku — correction agent (Simone's lessons are rewritten on her own model, Claude Sonnet 5.5)
 async function callAnthropic(prompt: string, maxTokens = 2000, model = 'claude-haiku-4-5-20251001'): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set');
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }),
-  });
-  if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
-  const data = await res.json();
-  await logModelUsage(model, data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0).catch(() => {});
-  return data.content?.[0]?.text ?? '';
+  return askClaude('cmd-isabella', prompt, maxTokens, model);
 }
 
 async function getCSQItems(status: string, limit?: number, afterDate?: string): Promise<CSQItem[]> {
@@ -234,7 +205,11 @@ OR: {"cleared":false,"flags":"specific issue — name which check failed","corre
 
 async function runIsabella(): Promise<{ reviewed: number; cleared: number; sent_back: number; rejected: number }> {
   const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-  const pending = await getCSQItems('pending', 25, cutoff);
+  // An item with no written text has nothing to review. It is left pending, makes no model call, and does not use one of the 25 places in this run.
+  const waiting = await getCSQItems('pending', 100, cutoff);
+  const pending = waiting.filter(i => String(i.raw_output ?? '').trim() !== '').slice(0, 25);
+  const blankSkipped = waiting.filter(i => String(i.raw_output ?? '').trim() === '').length;
+  if (blankSkipped > 0) console.log(`[isabella] Left ${blankSkipped} blank item(s) pending, nothing to review.`);
   console.log(`[isabella] Reviewing ${pending.length} pending items (max 25, 48hr window, concurrent batches of 5)...`);
   if (pending.length === 0) return { reviewed: 0, cleared: 0, sent_back: 0, rejected: 0 };
   let cleared = 0; let rejected = 0;

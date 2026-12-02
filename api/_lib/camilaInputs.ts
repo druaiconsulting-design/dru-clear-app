@@ -12,6 +12,7 @@
 // Step 1 is a forced tool call whose source numbers can only be numbers that exist in the
 // catalog, so her pick always reads cleanly.
 
+import { assertUnderDailyCap } from './claude.js';
 const IP_BUCKET = 'social-media-ip-content';
 const EXTRACT_URL = 'https://app.druaiconsulting.com/api/extract-docx';
 const MODEL = 'claude-haiku-4-5-20251001';
@@ -214,6 +215,7 @@ async function chooseWeek(prompt: string, catalogSize: number): Promise<{ theme:
   }
   const startedAt = Date.now();
   try {
+    await assertUnderDailyCap();
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },

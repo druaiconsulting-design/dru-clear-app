@@ -10,6 +10,7 @@
 export const config = { maxDuration: 60 };
 
 import { GENIUS_MODE, VOICE_DNA, getAgentCorrections } from './_lib/agentKnowledge.js';
+import { askClaude } from './_lib/claude.js';
 
 // Added after VOICE_DNA for Accelerator Circle writing. The anchor-word line in VOICE_DNA belongs to
 // DeAnna's marketing copy; community posts and replies carry her voice through sentence craft.
@@ -34,28 +35,7 @@ function enforceTM(content: string): string {
 
 // Accelerator Circle agents (Matthew, Petra, Renata) run on Sonnet — this file serves only Accelerator Circle content.
 async function callAnthropic(prompt: string, maxTokens = 1500, model = 'claude-sonnet-5-5'): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set');
-  const startedAt = Date.now();
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }),
-  });
-  if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
-  const data = await res.json();
-  await logModelUsage(model, data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0, Date.now() - startedAt).catch(() => {});
-  return data.content?.[0]?.text ?? '';
-}
-
-// Logs every real API call's actual token usage and cost to Supabase so spend
-// is visible in the Intelligence Hub instead of estimated by hand.
-async function logModelUsage(model: string, inputTokens: number, outputTokens: number, durationMs: number): Promise<void> {
-  const url = process.env.VITE_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
-  const rate = model.startsWith('claude-sonnet-5') ? { in: 2, out: 10 } : model.startsWith('claude-sonnet') ? { in: 3, out: 15 } : { in: 1, out: 5 };
-  const cost_usd = (inputTokens / 1_000_000) * rate.in + (outputTokens / 1_000_000) * rate.out;
-  await fetch(`${url}/rest/v1/model_usage_log`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` }, body: JSON.stringify({ source_file: 'ac-agent-trigger', model, input_tokens: inputTokens, output_tokens: outputTokens, cost_usd, duration_ms: durationMs }) });
+  return askClaude('ac-agent-trigger', prompt, maxTokens, model);
 }
 
 async function writeToCommunityPosts(record: Record<string, unknown>): Promise<string | null> {
