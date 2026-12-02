@@ -2505,7 +2505,6 @@ export default function AdminApprovals() {
                               type="text"
                               value={currentMedia.image_url}
                               onChange={e => setMediaUrl(approval.id, 'image_url', e.target.value)}
-                              placeholder="https://vz-65fe52c5-439.b-cdn.net/[image-guid]/thumbnail.jpg"
                               style={{ flex:1, background:"#FFFFFF", border:`1px solid ${currentMedia.image_url ? "rgba(76,175,80,0.4)" : "rgba(10,35,66,0.15)"}`, borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", padding:"0.35rem 0.625rem", outline:"none" }}
                             />
                           </div>
