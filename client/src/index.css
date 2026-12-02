@@ -48,7 +48,7 @@
   --gold-dark: #B8960C;
   --magenta: #C2185B;
   --magenta-hover: #AD1457;
-  --soft-white: #E6E6E6;
+  --soft-white: #FAFAF8;
   --pure-white: #FFFFFF;
 
   /* Theme tokens — dark by default */
@@ -89,7 +89,7 @@
 
   body {
     background-color: #0A2342;
-    color: #E6E6E6;
+    color: #FAFAF8;
     font-family: 'Inter', sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -150,7 +150,7 @@
     border-radius: 50%;
     border: 1.5px solid rgba(212, 175, 55, 0.4);
     background: transparent;
-    color: #E6E6E6;
+    color: #FAFAF8;
     font-family: 'Inter', sans-serif;
     font-size: 0.9rem;
     font-weight: 500;
@@ -236,7 +236,7 @@
     border: 1px solid rgba(212, 175, 55, 0.25);
     border-radius: 4px;
     padding: 0.875rem 1rem;
-    color: #E6E6E6;
+    color: #FAFAF8;
     font-family: 'Inter', sans-serif;
     font-size: 0.95rem;
     transition: border-color 0.2s ease;

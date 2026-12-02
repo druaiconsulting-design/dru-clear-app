@@ -113,7 +113,7 @@ export default function LeadCapture({ onContinue }: { onContinue: (data: LeadDat
     <div className="screen-enter flex flex-col" style={{ minHeight: "100dvh", background: "#0A2342", padding: "2.5rem 1.5rem 2rem", maxWidth: 480, margin: "0 auto", width: "100%" }}>
       <div className="mb-8">
         <h2 className="text-2xl font-bold mb-2" style={{ fontFamily: "'Playfair Display', serif", color: "#D4AF37" }}>Before we begin —</h2>
-        <p className="text-sm leading-relaxed" style={{ color: "#E6E6E6" }}>Enter your details to receive your personalized results and AI readiness insights.</p>
+        <p className="text-sm leading-relaxed" style={{ color: "#FAFAF8" }}>Enter your details to receive your personalized results and AI readiness insights.</p>
       </div>
       <div className="flex flex-col gap-4 mb-6">
         <div className="grid grid-cols-2 gap-3">

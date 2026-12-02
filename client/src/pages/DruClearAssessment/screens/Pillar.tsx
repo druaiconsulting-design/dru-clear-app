@@ -31,7 +31,7 @@ export default function Pillar({
       </div>
       <div className="mb-6">
         <h2 className="text-2xl font-bold mb-1" style={{ fontFamily: "'Playfair Display', serif", color: "#D4AF37" }}>{pillarLetter} — {pillarName}</h2>
-        <p className="text-sm" style={{ color: "#E6E6E6" }}>{subtitle}</p>
+        <p className="text-sm" style={{ color: "#FAFAF8" }}>{subtitle}</p>
       </div>
       <div className="gold-divider mb-6" />
       <div className="flex-1">

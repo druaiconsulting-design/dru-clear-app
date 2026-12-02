@@ -293,7 +293,7 @@ const LIKERT_LABELS = ["Strongly\nDisagree", "Disagree", "Neutral", "Agree", "St
 function ScoreRow({ questionNum, question, value, onChange }: { questionNum: number; question: string; value: number; onChange: (v: number) => void }) {
   return (
     <div className="mb-5">
-      <p className="text-sm font-medium mb-3" style={{ color: "#E6E6E6", lineHeight: 1.5 }}>
+      <p className="text-sm font-medium mb-3" style={{ color: "#FAFAF8", lineHeight: 1.5 }}>
         <span style={{ color: "#D4AF37", marginRight: "0.4em" }}>{questionNum}.</span>{question}
       </p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "6px" }}>
@@ -317,7 +317,7 @@ function SplashScreen({ onDone }: { onDone: () => void }) {
       <div />
       <div className="flex flex-col items-center gap-6">
         <DruLogo height={140} />
-        <p className="text-base font-medium tracking-wide text-center" style={{ color: "#E6E6E6", fontFamily: "'Inter', sans-serif" }}>DRU AI Consulting</p>
+        <p className="text-base font-medium tracking-wide text-center" style={{ color: "#FAFAF8", fontFamily: "'Inter', sans-serif" }}>DRU AI Consulting</p>
       </div>
       <p className="text-sm text-center tracking-widest uppercase" style={{ color: "rgba(230,230,230,0.55)", letterSpacing: "0.12em" }}>Leading with Intelligence and Impact</p>
     </div>
@@ -336,11 +336,11 @@ function WelcomeScreen({ onStart }: { onStart: () => void }) {
         </div>
         <h1 className="text-3xl font-bold text-center mb-1" style={{ fontFamily: "'Playfair Display', serif", color: "#D4AF37" }}>DeAnna R. Upshaw</h1>
         <p className="text-lg font-medium text-center mb-1" style={{ color: "#FFFFFF" }}>AI Authority</p>
-        <p className="text-sm text-center" style={{ color: "#E6E6E6" }}>CEO DRU AI Consulting</p>
+        <p className="text-sm text-center" style={{ color: "#FAFAF8" }}>CEO DRU AI Consulting</p>
       </div>
       <div className="gold-divider mb-6" />
-      <p className="text-center text-sm mb-6 italic" style={{ color: "#E6E6E6", fontFamily: "'Playfair Display', serif" }}>Your Trusted Strategist &amp; Partner</p>
-      <p className="text-sm leading-relaxed mb-8" style={{ color: "#E6E6E6" }}>
+      <p className="text-center text-sm mb-6 italic" style={{ color: "#FAFAF8", fontFamily: "'Playfair Display', serif" }}>Your Trusted Strategist &amp; Partner</p>
+      <p className="text-sm leading-relaxed mb-8" style={{ color: "#FAFAF8" }}>
         How ready is your organization for the AI era? Take the free{" "}
         <strong style={{ color: "#D4AF37" }}>DRU CLEAR™ AI Readiness Assessment</strong> and find out in 3 minutes.
       </p>
@@ -604,7 +604,7 @@ function LeadCaptureScreen({ onContinue }: { onContinue: (data: LeadData) => voi
     <div className="screen-enter flex flex-col" style={{ minHeight: "100dvh", background: "#0A2342", padding: "2.5rem 1.5rem 2rem", maxWidth: 480, margin: "0 auto", width: "100%" }}>
       <div className="mb-8">
         <h2 className="text-2xl font-bold mb-2" style={{ fontFamily: "'Playfair Display', serif", color: "#D4AF37" }}>Before we begin —</h2>
-        <p className="text-sm leading-relaxed" style={{ color: "#E6E6E6" }}>Enter your details to receive your personalized results and AI readiness insights.</p>
+        <p className="text-sm leading-relaxed" style={{ color: "#FAFAF8" }}>Enter your details to receive your personalized results and AI readiness insights.</p>
       </div>
       <div className="flex flex-col gap-4 mb-6">
         <div className="grid grid-cols-2 gap-3">
@@ -684,7 +684,7 @@ function PillarScreen({ pillarLetter, pillarName, subtitle, progress, progressLa
       </div>
       <div className="mb-6">
         <h2 className="text-2xl font-bold mb-1" style={{ fontFamily: "'Playfair Display', serif", color: "#D4AF37" }}>{pillarLetter} — {pillarName}</h2>
-        <p className="text-sm" style={{ color: "#E6E6E6" }}>{subtitle}</p>
+        <p className="text-sm" style={{ color: "#FAFAF8" }}>{subtitle}</p>
       </div>
       <div className="gold-divider mb-6" />
       <div className="flex-1">{questions.map((q, i) => <ScoreRow key={i} questionNum={questionStartIndex + i + 1} question={q} value={scores[questionStartIndex + i] || 0} onChange={(v) => onScoreChange(questionStartIndex + i, v)} />)}</div>
@@ -718,12 +718,12 @@ function ResultsTransitionBlock({ onContinue }: { onContinue: () => void }) {
     <div style={{ width: "100%" }}>
       <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(212,175,55,0.18)", borderRadius: 8, padding: "1rem", marginBottom: "1rem" }}>
         <p style={{ color: "#D4AF37", fontSize: "0.72rem", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700, marginBottom: "0.5rem", fontFamily: "'Montserrat', sans-serif" }}>What This Means For You</p>
-        <p style={{ color: "#E6E6E6", fontSize: "0.78rem", lineHeight: 1.7 }}>Your results highlight key areas across leadership, alignment, execution, and AI readiness. This gives you visibility into where gaps may exist — but not why they exist or how to fix them.</p>
+        <p style={{ color: "#FAFAF8", fontSize: "0.78rem", lineHeight: 1.7 }}>Your results highlight key areas across leadership, alignment, execution, and AI readiness. This gives you visibility into where gaps may exist — but not why they exist or how to fix them.</p>
         <p style={{ color: "rgba(230,230,230,0.6)", fontSize: "0.75rem", lineHeight: 1.6, marginTop: "0.5rem", fontStyle: "italic" }}>Most leaders stay at this stage — aware of the challenges, but without a clear path forward.</p>
       </div>
       <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(212,175,55,0.18)", borderRadius: 8, padding: "1rem", marginBottom: "1.25rem" }}>
         <p style={{ color: "#D4AF37", fontSize: "0.72rem", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700, marginBottom: "0.5rem", fontFamily: "'Montserrat', sans-serif" }}>Your Next Step</p>
-        <p style={{ color: "#E6E6E6", fontSize: "0.78rem", lineHeight: 1.7 }}>To move forward, the next step is to go deeper — identify root causes, prioritize what matters most, and gain clarity on what actions to take.</p>
+        <p style={{ color: "#FAFAF8", fontSize: "0.78rem", lineHeight: 1.7 }}>To move forward, the next step is to go deeper — identify root causes, prioritize what matters most, and gain clarity on what actions to take.</p>
       </div>
       <p style={{ color: "rgba(212,175,55,0.6)", fontSize: "0.68rem", textAlign: "center", fontStyle: "italic", marginBottom: "1rem", lineHeight: 1.5 }}>Your results are available for a limited time to ensure accuracy and relevance.</p>
       <button className="btn-magenta" onClick={onContinue} style={{ marginBottom: "0.75rem" }}>Continue to Diagnostic Options →</button>
@@ -740,7 +740,7 @@ function ExpiredScreen({ onRetake }: { onRetake: () => void }) {
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="11" stroke="#D4AF37" strokeWidth="2" strokeOpacity="0.6"/><path d="M16 9v8l4 4" stroke="#D4AF37" strokeWidth="2" strokeLinecap="round" strokeOpacity="0.8"/></svg>
       </div>
       <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: "1.75rem", fontWeight: 700, color: "#D4AF37", marginBottom: "1rem", lineHeight: 1.2 }}>Your Results Have Expired</h2>
-      <p style={{ color: "#E6E6E6", fontSize: "0.85rem", lineHeight: 1.7, maxWidth: 320, marginBottom: "0.75rem" }}>Your AI Readiness score is only valid for 48 hours to ensure accuracy and relevance.</p>
+      <p style={{ color: "#FAFAF8", fontSize: "0.85rem", lineHeight: 1.7, maxWidth: 320, marginBottom: "0.75rem" }}>Your AI Readiness score is only valid for 48 hours to ensure accuracy and relevance.</p>
       <p style={{ color: "rgba(230,230,230,0.6)", fontSize: "0.78rem", lineHeight: 1.6, maxWidth: 300, marginBottom: "2rem", fontStyle: "italic" }}>To get your most accurate and current results, take the assessment again — it only takes 3 minutes.</p>
       <button className="btn-gold" onClick={onRetake} style={{ maxWidth: 320 }}>Retake My Assessment →</button>
       <div style={{ marginTop: "2rem" }}><DruLogo height={120} /></div>
@@ -1016,7 +1016,7 @@ function ResultsScreen({ lead, scores, onBookCall }: { lead: LeadData; scores: S
           {pillars.map((p, i) => (
             <div key={p.name}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.3rem", gap: "0.25rem" }}>
-                <span style={{ color: "#E6E6E6", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{p.name[0]} — {p.name}</span>
+                <span style={{ color: "#FAFAF8", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{p.name[0]} — {p.name}</span>
                 <span style={{ color: "#D4AF37", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0 }}>{p.score}/15</span>
               </div>
               <div className="pillar-bar-track" style={{ height: 5 }}>
@@ -1035,7 +1035,7 @@ function ResultsScreen({ lead, scores, onBookCall }: { lead: LeadData; scores: S
               <span style={{ color: "#43A047", fontSize: "0.85rem", marginTop: 1, flexShrink: 0 }}>★</span>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <p style={{ color: "#FFFFFF", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 600, marginBottom: "0.25rem" }}>{strongestPillar.name} — {strongestPillar.score}/15</p>
-                <p style={{ color: "#E6E6E6", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>{STRENGTH_MESSAGES[strongestPillar.name]}</p>
+                <p style={{ color: "#FAFAF8", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>{STRENGTH_MESSAGES[strongestPillar.name]}</p>
               </div>
             </div>
           </div>
@@ -1051,7 +1051,7 @@ function ResultsScreen({ lead, scores, onBookCall }: { lead: LeadData; scores: S
                   <span style={{ color: "#D4AF37", fontSize: "0.85rem", marginTop: 1, flexShrink: 0 }}>⚠</span>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <p style={{ color: "#FFFFFF", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 600, marginBottom: "0.25rem" }}>{g.name} Gap</p>
-                    <p style={{ color: "#E6E6E6", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>{GAP_MESSAGES[g.name]}</p>
+                    <p style={{ color: "#FAFAF8", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>{GAP_MESSAGES[g.name]}</p>
                   </div>
                 </div>
               </div>
@@ -1060,13 +1060,13 @@ function ResultsScreen({ lead, scores, onBookCall }: { lead: LeadData; scores: S
         </div>
       )}
       <div className="dru-card mb-4" style={{ padding: "0.75rem 0.875rem" }}>
-        <p style={{ color: "#E6E6E6", fontSize: "clamp(0.65rem, 2.8vw, 0.7rem)", lineHeight: 1.7 }}>{TIER_MESSAGES[tier.label]}</p>
+        <p style={{ color: "#FAFAF8", fontSize: "clamp(0.65rem, 2.8vw, 0.7rem)", lineHeight: 1.7 }}>{TIER_MESSAGES[tier.label]}</p>
       </div>
       <ResultsTransitionBlock onContinue={onBookCall} />
       <button onClick={handleCopyResultsLink} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", width: "100%", padding: "0.65rem 1rem", marginBottom: "1rem", background: resultsCopied ? "rgba(212,175,55,0.12)" : "transparent", color: resultsCopied ? "#D4AF37" : "rgba(212,175,55,0.7)", border: `1px solid ${resultsCopied ? "#D4AF37" : "rgba(212,175,55,0.3)"}`, borderRadius: 4, fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.8rem", letterSpacing: "0.06em", cursor: "pointer", transition: "all 0.2s" }}>
         {resultsCopied ? (<><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7L5.5 10.5L12 3.5" stroke="#D4AF37" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>LINK COPIED!</>) : (<><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9 1H13V5M13 1L7 7M6 3H2C1.44772 3 1 3.44772 1 4V12C1 12.5523 1.44772 13 2 13H10C10.5523 13 11 12.5523 11 12V8" stroke="rgba(212,175,55,0.7)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>COPY MY RESULTS LINK</>)}
       </button>
-      <p className="text-center mb-4" style={{ color: "#E6E6E6", fontSize: "0.65rem", lineHeight: 1.6, opacity: 0.6, maxWidth: 400, margin: "0 auto 1rem" }}>This assessment is for informational purposes only and does not constitute professional consulting advice. Results are based on your self-reported responses. For a personalized strategy, book a consultation with DRU AI Consulting.</p>
+      <p className="text-center mb-4" style={{ color: "#FAFAF8", fontSize: "0.65rem", lineHeight: 1.6, opacity: 0.6, maxWidth: 400, margin: "0 auto 1rem" }}>This assessment is for informational purposes only and does not constitute professional consulting advice. Results are based on your self-reported responses. For a personalized strategy, book a consultation with DRU AI Consulting.</p>
       <div className="flex items-center justify-center gap-3">
         <DruLogo height={120} />
         <div>
@@ -1126,7 +1126,7 @@ function DiagnoseScreen({ lead, scores, onSelectStrategic, onSelectExecutive, on
             {["Full executive diagnostic (25–35 additional deeper-level Qs)","Review of The DRU AI Leadership Ecosystem Four Frameworks","Executive AI Alignment Report (boardroom-ready)","Comprehensive gap analysis, including risk assessment","120-min Zoom executive briefing","Executive-level recommendations + sequencing"].map((item, i) => (
               <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem" }}>
                 <span style={{ color: "#D4AF37", fontSize: "0.7rem", marginTop: 1, flexShrink: 0 }}>✓</span>
-                <span style={{ color: "#E6E6E6", fontSize: "0.7rem", lineHeight: 1.5 }}>{item}</span>
+                <span style={{ color: "#FAFAF8", fontSize: "0.7rem", lineHeight: 1.5 }}>{item}</span>
               </div>
             ))}
           </div>
@@ -1214,7 +1214,7 @@ function ThankYouPurchaseScreen({ lead, tier, calendarUrl, onContinue }: { lead:
         </div>
       </div>
       <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: "1.6rem", fontWeight: 700, color: "#D4AF37", marginBottom: "0.75rem", lineHeight: 1.2, textAlign: "center" }}>Thank You, Payment Confirmed</h2>
-      <p style={{ color: "#E6E6E6", fontSize: "0.82rem", lineHeight: 1.7, maxWidth: 340, margin: "0 auto 1.5rem", textAlign: "center" }}>
+      <p style={{ color: "#FAFAF8", fontSize: "0.82rem", lineHeight: 1.7, maxWidth: 340, margin: "0 auto 1.5rem", textAlign: "center" }}>
         {isExecutive ? "You are one step closer towards your vision. Book your 120-minute executive briefing below and we'll begin to design your future." : "You are one step closer towards your vision. Book your 90-minute strategy session below and we'll begin to design your future."}
       </p>
       <div className="gold-divider" style={{ marginBottom: "1.25rem" }} />
@@ -1308,7 +1308,7 @@ function ShareYourExcitementScreen({ lead, scores, onRevisit }: { lead: LeadData
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none"><path d="M6 16L13 23L26 9" stroke="#D4AF37" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
       </div>
       <h2 className="text-3xl font-bold mb-3" style={{ fontFamily: "'Playfair Display', serif", color: "#D4AF37", lineHeight: 1.2, maxWidth: 340 }}>Lead the AI Conversation</h2>
-      <p className="text-base mb-2 max-w-xs" style={{ color: "#E6E6E6", lineHeight: 1.6 }}>Position yourself as an AI-forward leader. Share your results, invite others to assess their readiness, and expand the conversation.</p>
+      <p className="text-base mb-2 max-w-xs" style={{ color: "#FAFAF8", lineHeight: 1.6 }}>Position yourself as an AI-forward leader. Share your results, invite others to assess their readiness, and expand the conversation.</p>
       <p className="text-xs mb-6 max-w-xs" style={{ color: "rgba(212,175,55,0.7)", fontStyle: "italic", lineHeight: 1.6 }}>Leaders across industries are using this assessment to benchmark their AI readiness.</p>
       {badgeUrl && (
         <div className="flex flex-col items-center" style={{ gap: "0.4rem", marginBottom: "1.5rem", width: "100%", maxWidth: 340, position: "relative", zIndex: 1 }}>
@@ -1321,7 +1321,7 @@ function ShareYourExcitementScreen({ lead, scores, onRevisit }: { lead: LeadData
       <div className="gold-divider mb-5" style={{ width: "100%", maxWidth: 340 }} />
       <div style={{ width: "100%", maxWidth: 340, marginBottom: "1.5rem", textAlign: "left" }}>
         <p style={{ color: "#D4AF37", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.72rem", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "0.35rem" }}>SPREAD THE WORD</p>
-        <p style={{ color: "#E6E6E6", fontSize: "0.8rem", lineHeight: 1.6, marginBottom: "0.5rem" }}>Know a leader who should take this? Share your link or send it directly.</p>
+        <p style={{ color: "#FAFAF8", fontSize: "0.8rem", lineHeight: 1.6, marginBottom: "0.5rem" }}>Know a leader who should take this? Share your link or send it directly.</p>
         <p style={{ color: "rgba(212,175,55,0.65)", fontSize: "0.72rem", fontStyle: "italic", lineHeight: 1.5, marginBottom: "1rem" }}>Your unique referral link is automatically included in every share.</p>
         <div className="flex flex-col gap-2 mb-3">
           <a href={linkedInUrl} target="_blank" rel="noopener noreferrer" style={shareBtnStyle("#0A66C2")} onClick={() => fireShareWebhook("linkedin")}>
@@ -1352,7 +1352,7 @@ function ShareYourExcitementScreen({ lead, scores, onRevisit }: { lead: LeadData
         <p style={{ color: "rgba(230,230,230,0.6)", fontSize: "0.72rem", marginBottom: "0.75rem" }}>Use the captions below to quickly share your results across platforms.</p>
         {[{ id: "linkedin", label: "LinkedIn", color: "#0A66C2", caption: linkedInCaption }, { id: "whatsapp", label: "WhatsApp", color: "#25D366", caption: whatsAppCaption }].map((ch) => (
           <div key={ch.id} style={{ marginBottom: "0.65rem" }}>
-            <button onClick={() => setExpandedCaption(expandedCaption === ch.id ? null : ch.id)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "0.55rem 0.75rem", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(212,175,55,0.15)", borderRadius: expandedCaption === ch.id ? "6px 6px 0 0" : 6, color: "#E6E6E6", fontFamily: "'Montserrat', sans-serif", fontWeight: 600, fontSize: "0.75rem", cursor: "pointer" }}>
+            <button onClick={() => setExpandedCaption(expandedCaption === ch.id ? null : ch.id)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "0.55rem 0.75rem", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(212,175,55,0.15)", borderRadius: expandedCaption === ch.id ? "6px 6px 0 0" : 6, color: "#FAFAF8", fontFamily: "'Montserrat', sans-serif", fontWeight: 600, fontSize: "0.75rem", cursor: "pointer" }}>
               <span style={{ color: ch.color }}>{ch.label}</span>
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform: expandedCaption === ch.id ? "rotate(180deg)" : "rotate(0)", transition: "transform 0.2s" }}><path d="M2 4L6 8L10 4" stroke="#D4AF37" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
             </button>
@@ -1387,8 +1387,8 @@ function ShareYourExcitementScreen({ lead, scores, onRevisit }: { lead: LeadData
       <div style={{ width: "100%", maxWidth: 340, marginBottom: "1.5rem", textAlign: "center" }}>
         <p style={{ color: "rgba(230,230,230,0.7)", fontFamily: "'Montserrat', sans-serif", fontWeight: 600, fontSize: "0.8rem", marginBottom: "0.75rem" }}>Was this assessment helpful?</p>
         <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center" }}>
-          <button onClick={() => handleFeedback("up")} disabled={!!feedback} style={{ display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.55rem 1.25rem", background: feedback === "up" ? "rgba(67,160,71,0.15)" : "rgba(255,255,255,0.05)", border: `1.5px solid ${feedback === "up" ? "#43A047" : "rgba(255,255,255,0.15)"}`, borderRadius: 6, color: feedback === "up" ? "#43A047" : "#E6E6E6", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.8rem", cursor: feedback ? "default" : "pointer", transition: "all 0.2s" }}>👍 Yes</button>
-          <button onClick={() => handleFeedback("down")} disabled={!!feedback} style={{ display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.55rem 1.25rem", background: feedback === "down" ? "rgba(229,57,53,0.1)" : "rgba(255,255,255,0.05)", border: `1.5px solid ${feedback === "down" ? "#E53935" : "rgba(255,255,255,0.15)"}`, borderRadius: 6, color: feedback === "down" ? "#E53935" : "#E6E6E6", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.8rem", cursor: feedback ? "default" : "pointer", transition: "all 0.2s" }}>👎 Not Really</button>
+          <button onClick={() => handleFeedback("up")} disabled={!!feedback} style={{ display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.55rem 1.25rem", background: feedback === "up" ? "rgba(67,160,71,0.15)" : "rgba(255,255,255,0.05)", border: `1.5px solid ${feedback === "up" ? "#43A047" : "rgba(255,255,255,0.15)"}`, borderRadius: 6, color: feedback === "up" ? "#43A047" : "#FAFAF8", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.8rem", cursor: feedback ? "default" : "pointer", transition: "all 0.2s" }}>👍 Yes</button>
+          <button onClick={() => handleFeedback("down")} disabled={!!feedback} style={{ display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.55rem 1.25rem", background: feedback === "down" ? "rgba(229,57,53,0.1)" : "rgba(255,255,255,0.05)", border: `1.5px solid ${feedback === "down" ? "#E53935" : "rgba(255,255,255,0.15)"}`, borderRadius: 6, color: feedback === "down" ? "#E53935" : "#FAFAF8", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.8rem", cursor: feedback ? "default" : "pointer", transition: "all 0.2s" }}>👎 Not Really</button>
         </div>
         {feedback && <p style={{ color: "rgba(212,175,55,0.7)", fontSize: "0.72rem", marginTop: "0.5rem", fontStyle: "italic" }}>{feedback === "up" ? "Thank you! We're glad it was helpful." : "Thank you for your feedback — we'll keep improving."}</p>}
       </div>

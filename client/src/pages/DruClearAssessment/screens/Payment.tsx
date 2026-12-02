@@ -62,7 +62,7 @@ export function ThankYouPurchase({ lead, tier, calendarUrl, onContinue }: {
         </div>
       </div>
       <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: "1.6rem", fontWeight: 700, color: "#D4AF37", marginBottom: "0.75rem", lineHeight: 1.2, textAlign: "center" }}>Thank You, Payment Confirmed</h2>
-      <p style={{ color: "#E6E6E6", fontSize: "0.82rem", lineHeight: 1.7, maxWidth: 340, margin: "0 auto 1.5rem", textAlign: "center" }}>
+      <p style={{ color: "#FAFAF8", fontSize: "0.82rem", lineHeight: 1.7, maxWidth: 340, margin: "0 auto 1.5rem", textAlign: "center" }}>
         {isExecutive ? "You are one step closer towards your vision. Book your 120-minute executive briefing below and we'll begin to design your future." : "You are one step closer towards your vision. Book your 90-minute strategy session below and we'll begin to design your future."}
       </p>
       <div className="gold-divider" style={{ marginBottom: "1.25rem" }} />

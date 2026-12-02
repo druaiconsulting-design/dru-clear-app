@@ -54,7 +54,7 @@ export default function Diagnose({ lead, scores, onSelectStrategic, onSelectExec
             {["Full executive diagnostic (25–35 additional deeper-level Qs)","Review of The DRU AI Leadership Ecosystem Four Frameworks","Executive AI Alignment Report (boardroom-ready)","Comprehensive gap analysis, including risk assessment","120-min Zoom executive briefing","Executive-level recommendations + sequencing"].map((item, i) => (
               <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem" }}>
                 <span style={{ color: "#D4AF37", fontSize: "0.7rem", marginTop: 1, flexShrink: 0 }}>✓</span>
-                <span style={{ color: "#E6E6E6", fontSize: "0.7rem", lineHeight: 1.5 }}>{item}</span>
+                <span style={{ color: "#FAFAF8", fontSize: "0.7rem", lineHeight: 1.5 }}>{item}</span>
               </div>
             ))}
           </div>

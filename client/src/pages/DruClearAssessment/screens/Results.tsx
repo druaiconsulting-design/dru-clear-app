@@ -294,7 +294,7 @@ export default function Results({ lead, scores, onBookCall }: {
           {pillars.map((p, i) => (
             <div key={p.name}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.3rem", gap: "0.25rem" }}>
-                <span style={{ color: "#E6E6E6", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{p.name[0]} — {p.name}</span>
+                <span style={{ color: "#FAFAF8", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{p.name[0]} — {p.name}</span>
                 <span style={{ color: "#D4AF37", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0 }}>{p.score}/15</span>
               </div>
               <div className="pillar-bar-track" style={{ height: 5 }}>
@@ -316,7 +316,7 @@ export default function Results({ lead, scores, onBookCall }: {
               <span style={{ color: "#43A047", fontSize: "0.85rem", marginTop: 1, flexShrink: 0 }}>★</span>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <p style={{ color: "#FFFFFF", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 600, marginBottom: "0.25rem" }}>{strongestPillar.name} — {strongestPillar.score}/15</p>
-                <p style={{ color: "#E6E6E6", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>{STRENGTH_MESSAGES[strongestPillar.name]}</p>
+                <p style={{ color: "#FAFAF8", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>{STRENGTH_MESSAGES[strongestPillar.name]}</p>
               </div>
             </div>
           </div>
@@ -334,7 +334,7 @@ export default function Results({ lead, scores, onBookCall }: {
                   <span style={{ color: "#D4AF37", fontSize: "0.85rem", marginTop: 1, flexShrink: 0 }}>⚠</span>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <p style={{ color: "#FFFFFF", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 600, marginBottom: "0.25rem" }}>{g.name} Gap</p>
-                    <p style={{ color: "#E6E6E6", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>{GAP_MESSAGES[g.name]}</p>
+                    <p style={{ color: "#FAFAF8", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>{GAP_MESSAGES[g.name]}</p>
                   </div>
                 </div>
               </div>
@@ -345,7 +345,7 @@ export default function Results({ lead, scores, onBookCall }: {
 
       {/* Tier message */}
       <div className="dru-card mb-4" style={{ padding: "0.75rem 0.875rem" }}>
-        <p style={{ color: "#E6E6E6", fontSize: "clamp(0.65rem, 2.8vw, 0.7rem)", lineHeight: 1.7 }}>{TIER_MESSAGES[tier.label]}</p>
+        <p style={{ color: "#FAFAF8", fontSize: "clamp(0.65rem, 2.8vw, 0.7rem)", lineHeight: 1.7 }}>{TIER_MESSAGES[tier.label]}</p>
       </div>
 
       <ResultsTransitionBlock onContinue={onBookCall} />
@@ -356,7 +356,7 @@ export default function Results({ lead, scores, onBookCall }: {
       </button>
 
       {/* Disclaimer */}
-      <p className="text-center mb-4" style={{ color: "#E6E6E6", fontSize: "0.65rem", lineHeight: 1.6, opacity: 0.6, maxWidth: 400, margin: "0 auto 1rem" }}>This assessment is for informational purposes only and does not constitute professional consulting advice. Results are based on your self-reported responses. For a personalized strategy, book a consultation with DRU AI Consulting.</p>
+      <p className="text-center mb-4" style={{ color: "#FAFAF8", fontSize: "0.65rem", lineHeight: 1.6, opacity: 0.6, maxWidth: 400, margin: "0 auto 1rem" }}>This assessment is for informational purposes only and does not constitute professional consulting advice. Results are based on your self-reported responses. For a personalized strategy, book a consultation with DRU AI Consulting.</p>
 
       {/* Footer branding */}
       <div className="flex items-center justify-center gap-3">

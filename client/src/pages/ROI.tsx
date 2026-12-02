@@ -54,7 +54,7 @@ export default function Daily() {
               <span style={{ fontSize: "1.1rem" }}>{SAMPLE_DAILY.insight.icon}</span>
               <p style={{ fontFamily: "'Montserrat', sans-serif", color: SAMPLE_DAILY.insight.color, fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" }}>{SAMPLE_DAILY.insight.title}</p>
             </div>
-            <p style={{ color: "#E6E6E6", fontFamily: "'Inter', sans-serif", fontSize: "0.85rem", lineHeight: 1.75 }}>{SAMPLE_DAILY.insight.content}</p>
+            <p style={{ color: "#FAFAF8", fontFamily: "'Inter', sans-serif", fontSize: "0.85rem", lineHeight: 1.75 }}>{SAMPLE_DAILY.insight.content}</p>
           </div>
 
           {/* Framework lesson */}
@@ -76,7 +76,7 @@ export default function Daily() {
               padding: "0.18rem 0.5rem",
               marginBottom: "0.875rem",
             }}>{SAMPLE_DAILY.lesson.badge}</span>
-            <p style={{ color: "#E6E6E6", fontFamily: "'Inter', sans-serif", fontSize: "0.85rem", lineHeight: 1.75 }}>{SAMPLE_DAILY.lesson.content}</p>
+            <p style={{ color: "#FAFAF8", fontFamily: "'Inter', sans-serif", fontSize: "0.85rem", lineHeight: 1.75 }}>{SAMPLE_DAILY.lesson.content}</p>
           </div>
 
           {/* Action challenge */}
@@ -85,7 +85,7 @@ export default function Daily() {
               <span style={{ fontSize: "1.1rem" }}>{SAMPLE_DAILY.challenge.icon}</span>
               <p style={{ fontFamily: "'Montserrat', sans-serif", color: SAMPLE_DAILY.challenge.color, fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" }}>{SAMPLE_DAILY.challenge.title}</p>
             </div>
-            <p style={{ color: "#E6E6E6", fontFamily: "'Inter', sans-serif", fontSize: "0.85rem", lineHeight: 1.75, marginBottom: "1.25rem" }}>{SAMPLE_DAILY.challenge.content}</p>
+            <p style={{ color: "#FAFAF8", fontFamily: "'Inter', sans-serif", fontSize: "0.85rem", lineHeight: 1.75, marginBottom: "1.25rem" }}>{SAMPLE_DAILY.challenge.content}</p>
             <button
               onClick={() => setCompleted(true)}
               style={{

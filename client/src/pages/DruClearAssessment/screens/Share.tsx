@@ -77,7 +77,7 @@ export default function Share({ lead, scores, onRevisit }: {
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none"><path d="M6 16L13 23L26 9" stroke="#D4AF37" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
       </div>
       <h2 className="text-3xl font-bold mb-3" style={{ fontFamily: "'Playfair Display', serif", color: "#D4AF37", lineHeight: 1.2, maxWidth: 340 }}>Lead the AI Conversation</h2>
-      <p className="text-base mb-2 max-w-xs" style={{ color: "#E6E6E6", lineHeight: 1.6 }}>Position yourself as an AI-forward leader. Share your results, invite others to assess their readiness, and expand the conversation.</p>
+      <p className="text-base mb-2 max-w-xs" style={{ color: "#FAFAF8", lineHeight: 1.6 }}>Position yourself as an AI-forward leader. Share your results, invite others to assess their readiness, and expand the conversation.</p>
       <p className="text-xs mb-6 max-w-xs" style={{ color: "rgba(212,175,55,0.7)", fontStyle: "italic", lineHeight: 1.6 }}>Leaders across industries are using this assessment to benchmark their AI readiness.</p>
       {badgeUrl && (
         <div className="flex flex-col items-center" style={{ gap: "0.4rem", marginBottom: "1.5rem", width: "100%", maxWidth: 340, position: "relative", zIndex: 1 }}>
@@ -90,7 +90,7 @@ export default function Share({ lead, scores, onRevisit }: {
       <div className="gold-divider mb-5" style={{ width: "100%", maxWidth: 340 }} />
       <div style={{ width: "100%", maxWidth: 340, marginBottom: "1.5rem", textAlign: "left" }}>
         <p style={{ color: "#D4AF37", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.72rem", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "0.35rem" }}>SPREAD THE WORD</p>
-        <p style={{ color: "#E6E6E6", fontSize: "0.8rem", lineHeight: 1.6, marginBottom: "0.5rem" }}>Know a leader who should take this? Share your link or send it directly.</p>
+        <p style={{ color: "#FAFAF8", fontSize: "0.8rem", lineHeight: 1.6, marginBottom: "0.5rem" }}>Know a leader who should take this? Share your link or send it directly.</p>
         <p style={{ color: "rgba(212,175,55,0.65)", fontSize: "0.72rem", fontStyle: "italic", lineHeight: 1.5, marginBottom: "1rem" }}>Your unique referral link is automatically included in every share.</p>
         <div className="flex flex-col gap-2 mb-3">
           <a href={linkedInUrl} target="_blank" rel="noopener noreferrer" style={shareBtnStyle("#0A66C2")} onClick={() => fireShareWebhook("linkedin")}>
@@ -121,7 +121,7 @@ export default function Share({ lead, scores, onRevisit }: {
         <p style={{ color: "rgba(230,230,230,0.6)", fontSize: "0.72rem", marginBottom: "0.75rem" }}>Use the captions below to quickly share your results across platforms.</p>
         {[{ id: "linkedin", label: "LinkedIn", color: "#0A66C2", caption: linkedInCaption }, { id: "whatsapp", label: "WhatsApp", color: "#25D366", caption: whatsAppCaption }].map((ch) => (
           <div key={ch.id} style={{ marginBottom: "0.65rem" }}>
-            <button onClick={() => setExpandedCaption(expandedCaption === ch.id ? null : ch.id)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "0.55rem 0.75rem", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(212,175,55,0.15)", borderRadius: expandedCaption === ch.id ? "6px 6px 0 0" : 6, color: "#E6E6E6", fontFamily: "'Montserrat', sans-serif", fontWeight: 600, fontSize: "0.75rem", cursor: "pointer" }}>
+            <button onClick={() => setExpandedCaption(expandedCaption === ch.id ? null : ch.id)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "0.55rem 0.75rem", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(212,175,55,0.15)", borderRadius: expandedCaption === ch.id ? "6px 6px 0 0" : 6, color: "#FAFAF8", fontFamily: "'Montserrat', sans-serif", fontWeight: 600, fontSize: "0.75rem", cursor: "pointer" }}>
               <span style={{ color: ch.color }}>{ch.label}</span>
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform: expandedCaption === ch.id ? "rotate(180deg)" : "rotate(0)", transition: "transform 0.2s" }}><path d="M2 4L6 8L10 4" stroke="#D4AF37" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
             </button>
@@ -156,8 +156,8 @@ export default function Share({ lead, scores, onRevisit }: {
       <div style={{ width: "100%", maxWidth: 340, marginBottom: "1.5rem", textAlign: "center" }}>
         <p style={{ color: "rgba(230,230,230,0.7)", fontFamily: "'Montserrat', sans-serif", fontWeight: 600, fontSize: "0.8rem", marginBottom: "0.75rem" }}>Was this assessment helpful?</p>
         <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center" }}>
-          <button onClick={() => handleFeedback("up")} disabled={!!feedback} style={{ display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.55rem 1.25rem", background: feedback === "up" ? "rgba(67,160,71,0.15)" : "rgba(255,255,255,0.05)", border: `1.5px solid ${feedback === "up" ? "#43A047" : "rgba(255,255,255,0.15)"}`, borderRadius: 6, color: feedback === "up" ? "#43A047" : "#E6E6E6", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.8rem", cursor: feedback ? "default" : "pointer", transition: "all 0.2s" }}>👍 Yes</button>
-          <button onClick={() => handleFeedback("down")} disabled={!!feedback} style={{ display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.55rem 1.25rem", background: feedback === "down" ? "rgba(229,57,53,0.1)" : "rgba(255,255,255,0.05)", border: `1.5px solid ${feedback === "down" ? "#E53935" : "rgba(255,255,255,0.15)"}`, borderRadius: 6, color: feedback === "down" ? "#E53935" : "#E6E6E6", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.8rem", cursor: feedback ? "default" : "pointer", transition: "all 0.2s" }}>👎 Not Really</button>
+          <button onClick={() => handleFeedback("up")} disabled={!!feedback} style={{ display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.55rem 1.25rem", background: feedback === "up" ? "rgba(67,160,71,0.15)" : "rgba(255,255,255,0.05)", border: `1.5px solid ${feedback === "up" ? "#43A047" : "rgba(255,255,255,0.15)"}`, borderRadius: 6, color: feedback === "up" ? "#43A047" : "#FAFAF8", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.8rem", cursor: feedback ? "default" : "pointer", transition: "all 0.2s" }}>👍 Yes</button>
+          <button onClick={() => handleFeedback("down")} disabled={!!feedback} style={{ display: "flex", alignItems: "center", gap: "0.4rem", padding: "0.55rem 1.25rem", background: feedback === "down" ? "rgba(229,57,53,0.1)" : "rgba(255,255,255,0.05)", border: `1.5px solid ${feedback === "down" ? "#E53935" : "rgba(255,255,255,0.15)"}`, borderRadius: 6, color: feedback === "down" ? "#E53935" : "#FAFAF8", fontFamily: "'Montserrat', sans-serif", fontWeight: 700, fontSize: "0.8rem", cursor: feedback ? "default" : "pointer", transition: "all 0.2s" }}>👎 Not Really</button>
         </div>
         {feedback && <p style={{ color: "rgba(212,175,55,0.7)", fontSize: "0.72rem", marginTop: "0.5rem", fontStyle: "italic" }}>{feedback === "up" ? "Thank you! We're glad it was helpful." : "Thank you for your feedback — we'll keep improving."}</p>}
       </div>

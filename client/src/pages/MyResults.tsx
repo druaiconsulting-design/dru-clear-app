@@ -389,7 +389,7 @@ export default function MyResults() {
             {pillars.map((p, i) => (
               <div key={p.name}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.3rem", gap: "0.25rem" }}>
-                  <span style={{ fontFamily: "'Inter', sans-serif", color: "#E6E6E6", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
+                  <span style={{ fontFamily: "'Inter', sans-serif", color: "#FAFAF8", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
                     {p.name[0]} — {p.name}
                   </span>
                   <span style={{ fontFamily: "'Inter', sans-serif", color: "#D4AF37", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0 }}>
@@ -421,7 +421,7 @@ export default function MyResults() {
                   <p style={{ fontFamily: "'Montserrat', sans-serif", color: "#FFFFFF", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 600, marginBottom: "0.25rem" }}>
                     {strongestPillar.name} — {strongestPillar.score}/15
                   </p>
-                  <p style={{ fontFamily: "'Inter', sans-serif", color: "#E6E6E6", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>
+                  <p style={{ fontFamily: "'Inter', sans-serif", color: "#FAFAF8", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>
                     {STRENGTH_MESSAGES[strongestPillar.name]}
                   </p>
                 </div>
@@ -445,7 +445,7 @@ export default function MyResults() {
                       <p style={{ fontFamily: "'Montserrat', sans-serif", color: "#FFFFFF", fontSize: "clamp(0.68rem, 2.8vw, 0.75rem)", fontWeight: 600, marginBottom: "0.25rem" }}>
                         {g.name} Gap
                       </p>
-                      <p style={{ fontFamily: "'Inter', sans-serif", color: "#E6E6E6", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>
+                      <p style={{ fontFamily: "'Inter', sans-serif", color: "#FAFAF8", fontSize: "clamp(0.65rem, 2.6vw, 0.7rem)", lineHeight: 1.6, margin: 0 }}>
                         {GAP_MESSAGES[g.name]}
                       </p>
                     </div>
@@ -458,7 +458,7 @@ export default function MyResults() {
 
         {/* Tier message */}
         <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(212,175,55,0.12)", borderRadius: 8, padding: "0.75rem 0.875rem", marginBottom: "1rem" }}>
-          <p style={{ fontFamily: "'Inter', sans-serif", color: "#E6E6E6", fontSize: "clamp(0.65rem, 2.8vw, 0.7rem)", lineHeight: 1.7, margin: 0 }}>
+          <p style={{ fontFamily: "'Inter', sans-serif", color: "#FAFAF8", fontSize: "clamp(0.65rem, 2.8vw, 0.7rem)", lineHeight: 1.7, margin: 0 }}>
             {TIER_MESSAGES[result.tier]}
           </p>
         </div>
@@ -476,7 +476,7 @@ export default function MyResults() {
         </button>
 
         {/* Disclaimer */}
-        <p style={{ fontFamily: "'Inter', sans-serif", textAlign: "center", color: "#E6E6E6", fontSize: "0.65rem", lineHeight: 1.6, opacity: 0.6, maxWidth: 400, margin: "0 auto 1.5rem" }}>
+        <p style={{ fontFamily: "'Inter', sans-serif", textAlign: "center", color: "#FAFAF8", fontSize: "0.65rem", lineHeight: 1.6, opacity: 0.6, maxWidth: 400, margin: "0 auto 1.5rem" }}>
           This assessment is for informational purposes only and does not constitute professional consulting advice. Results are based on your self-reported responses. For a personalized strategy, book a consultation with DRU AI Consulting.
         </p>
 

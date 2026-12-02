@@ -40,7 +40,7 @@ export default function ThankYouSD() {
         </h1>
 
         {/* Warm message */}
-        <p style={{ fontFamily: "'Inter', sans-serif", color: "#E6E6E6", fontSize: "0.85rem", lineHeight: 1.75, maxWidth: 400, margin: "0 auto 1.75rem", textAlign: "center" }}>
+        <p style={{ fontFamily: "'Inter', sans-serif", color: "#FAFAF8", fontSize: "0.85rem", lineHeight: 1.75, maxWidth: 400, margin: "0 auto 1.75rem", textAlign: "center" }}>
           You are one step closer towards your vision. Book your 90-minute strategy session below and we'll begin to design your future.
         </p>
 
