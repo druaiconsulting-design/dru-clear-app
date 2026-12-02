@@ -31,6 +31,7 @@ export const config = { maxDuration: 300 };
 
 import { GENIUS_MODE, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, fetchBrandCopy, FRAMEWORK_NAMES } from './_lib/agentKnowledge.js';
 import { getLatestCamilaBrief } from './_lib/camilaInputs.js';
+import { getWeekPosts } from './_lib/weekPosts.js';
 import { askClaude } from './_lib/claude.js';
 
 const FRAMEWORK_KNOWLEDGE = `
@@ -496,11 +497,15 @@ async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; resu
   const brandMarks = await fetchBrandMarks();
   const { brief: camilaBrief, theme } = await getLatestCamilaBrief();
   const dariusPost = await getTodaysDariusPost(todayCt);
+  // Dec 2, 2026: the week's earlier posts (today's Darius post is handed over separately below).
+  const weekPosts = await getWeekPosts({ excludeTodayFor: ['darius'] });
 
   const themeSection = `This week's theme: ${theme}\n\nCamila Flores' weekly content strategy:\n${camilaBrief}`;
+  const weekPostsSection = weekPosts ? `The week's posts so far (Darius King's and Nia Robinson's posts, oldest first):\n${weekPosts}` : '';
+  const storyLine = `Today's video is the next step in the week's story, so the audience stays engaged and wants more. Pick the story up from the posts already written this week, following Camila's direction for today.`;
   const topicSection = dariusPost
-    ? `Darius King's post for today:\n${dariusPost}\n\nThe script covers this topic and stays inside the weekly theme.`
-    : `Darius King's post is not available today. The script covers this week's theme.`;
+    ? `Darius King's post for today:\n${dariusPost}\n\nThe script covers this topic and stays inside the weekly theme. ${storyLine}`
+    : `Darius King's post is not available today. The script covers this week's theme. ${storyLine}`;
 
   const buildPrompt = (feedback = '') => [
     GENIUS_MODE,
@@ -510,6 +515,7 @@ async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; resu
     `Framework reference — use the exact definitions:\n${FRAMEWORK_KNOWLEDGE}`,
     feedback ? `Isabella's compliance feedback — apply these fixes in the rewrite:\n${feedback}` : '',
     themeSection,
+    weekPostsSection,
     topicSection,
     `Your job today is a 60-second video script and its captions.\n\nThe script is spoken by an agent in first person as DeAnna R. Upshaw, so "I" is DeAnna. It closes with a call to action to assessment.druaiconsulting.com.\n\nCaptions are on-screen text that represents the spoken dialogue, sound cues, and speaker changes. They run as long as the video and match what is said.`,
     `Return valid JSON that starts with { and ends with }, in this shape:\n{"script":"full word-for-word script the agent speaks as DeAnna","captions":["caption lines in the order they appear on screen"]}`,

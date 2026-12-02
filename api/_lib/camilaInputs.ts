@@ -11,8 +11,13 @@
 // Supabase material, (2) the code pulls the text of those sources and she writes the brief.
 // Step 1 is a forced tool call whose source numbers can only be numbers that exist in the
 // catalog, so her pick always reads cleanly.
+// Dec 2, 2026: the weekly theme is a story told a little more each day. Her brief writes the story
+// day by day. When she runs after Monday and this week already has a brief, the week's story has
+// begun: the theme and sources saved with that brief stay, she reads the posts written so far this
+// week, and she writes the story from today through Sunday.
 
 import { assertUnderDailyCap } from './claude.js';
+import { chicagoWeekStart, chicagoWeekday, getWeekPosts } from './weekPosts.js';
 const IP_BUCKET = 'social-media-ip-content';
 const EXTRACT_URL = 'https://app.druaiconsulting.com/api/extract-docx';
 const MODEL = 'claude-haiku-4-5-20251001';
@@ -239,11 +244,35 @@ async function chooseWeek(prompt: string, catalogSize: number): Promise<{ theme:
   } catch (err) { console.error('[camila-inputs] choose_week error:', err); return null; }
 }
 
+// ─── A week that has already begun ────────────────────────────────────────────────────────
+
+const normalTitle = (s: string): string => s.toLowerCase().replace(/™/g, '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+
+// After Monday, if Camila already wrote a brief this week (Monday 12:00 am Central onward), the week's
+// story has begun. This returns the theme saved with that brief and the source titles on its SOURCES line.
+// On Monday it returns null, so a Monday run picks a new theme as it always has.
+async function findThisWeeksBrief(now: Date): Promise<{ theme: string; sourceTitles: string[] } | null> {
+  if (chicagoWeekday(now) === 'Monday') return null;
+  const since = encodeURIComponent(chicagoWeekStart(now).toISOString());
+  const rows = await rest(`chief_of_staff_queue?agent_id=eq.camila&created_at=gte.${since}&order=created_at.desc&limit=1&select=raw_output,context`);
+  const r = rows[0];
+  if (!r) return null;
+  const brief = String(r.raw_output ?? '').slice(0, 3000);
+  const themeLine = brief.match(/^\s*\**THEME:\**\s*(.+)$/mi)?.[1] ?? '';
+  const theme = String(r.context ?? '').trim() || themeLine.replace(/\*/g, '').trim();
+  if (!theme) return null;
+  const sourcesLine = (brief.match(/^\s*\**SOURCES:\**\s*(.+)$/mi)?.[1] ?? '').replace(/\*/g, '').trim();
+  const sourceTitles = !sourcesLine || normalTitle(sourcesLine) === 'none' ? [] : sourcesLine.split('|').map(s => s.trim()).filter(Boolean);
+  return { theme, sourceTitles };
+}
+
 // ─── Both steps, ending with the prompt for the brief ─────────────────────────────────────
 
 export async function prepareCamilaWeek(opts: { today: string; positioning: string; voiceDna: string }): Promise<{ prompt: string; theme: string; sources: string[] } | null> {
-  const [{ outside, own }, catalog] = await Promise.all([readOutsideWords(), buildCatalog()]);
-  if (!outside && !own && catalog.items.length === 0) { console.error('[camila-inputs] nothing to read and no catalog — no brief written'); return null; }
+  const now = new Date();
+  const [{ outside, own }, catalog, begun] = await Promise.all([readOutsideWords(), buildCatalog(), findThisWeeksBrief(now)]);
+  if (!outside && !own && catalog.items.length === 0 && !begun) { console.error('[camila-inputs] nothing to read and no catalog — no brief written'); return null; }
+  const weekday = chicagoWeekday(now);
 
   const intro = `You are Camila Flores, Social Media Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Her positioning is "${opts.positioning}." Today: ${opts.today}.`;
   const outsideBlock = outside || 'No outside words have been recorded yet. This week is led by the theme and source material you choose from the catalog.';
@@ -264,11 +293,21 @@ ${catalog.text || '(the catalog is empty)'}
 
 Call choose_week with this week's theme title and the numbers of the catalog sources it draws from.`;
 
-  const choice = await chooseWeek(pickPrompt, catalog.items.length);
-  if (!choice) return null;
-  const chosen = choice.picks.map(p => catalog.items[p - 1]).filter(Boolean);
-  const theme = choice.theme || chosen[0]?.title || '';
+  // A week that has begun keeps its theme and sources. Otherwise she picks them.
+  let chosen: CatalogItem[];
+  let theme: string;
+  if (begun) {
+    const wanted = begun.sourceTitles.map(normalTitle);
+    chosen = catalog.items.filter(it => wanted.includes(normalTitle(it.title)));
+    theme = begun.theme;
+  } else {
+    const choice = await chooseWeek(pickPrompt, catalog.items.length);
+    if (!choice) return null;
+    chosen = choice.picks.map(p => catalog.items[p - 1]).filter(Boolean);
+    theme = choice.theme || chosen[0]?.title || '';
+  }
   if (!theme) { console.error('[camila-inputs] no theme came back — no brief written'); return null; }
+  const postsSoFar = begun ? await getWeekPosts() : '';
 
   const texts = await Promise.all(chosen.map(async it => ({ title: it.title, text: (await sourceText(it)).slice(0, SOURCE_CHARS) })));
   const withText = texts.filter(t => t.text);
@@ -281,7 +320,12 @@ Call choose_week with this week's theme title and the numbers of the catalog sou
 
 ${intro}
 
-THIS WEEK'S THEME (your own choice): ${theme}${sourceBlock}
+THIS WEEK'S THEME${begun ? '' : ' (your own choice)'}: ${theme}${sourceBlock}${begun ? `
+
+This week's story has already begun. The posts written so far this week are listed below. Write the week's story, day by day, from today through Sunday, so the story moves forward from the posts already written.
+
+THE WEEK'S POSTS SO FAR (Darius King's and Nia Robinson's posts, oldest first):
+${postsSoFar || '(no posts found yet)'}` : ''}
 
 WHAT THE OUTSIDE WORLD IS SAYING — raw words from prospects, followers, members, support requests, website chat visitors and Nia's published pieces. Use them to choose which audience each day speaks to, the language that will land with them, and where urgency matters most this week:
 ${outsideBlock}
@@ -293,10 +337,13 @@ Begin the brief with these two lines, exactly as written:
 THEME: ${theme}
 SOURCES: ${sourceTitles.length ? sourceTitles.join(' | ') : 'none'}
 
-Write this week's FULL CONTENT STRATEGY BRIEF for Darius King and Nia Robinson, carrying the theme through every format as one cohesive story.
+Write this week's FULL CONTENT STRATEGY BRIEF for Darius King and Nia Robinson, carrying the theme through every format as one cohesive story. Each day's entry is direction in a few sentences. Darius King and Nia Robinson write the posts.
 
 ## THIS WEEK'S THROUGHLINE
 Write one or two sentences connecting all seven days into a single story, built from the theme and the source material's own language.
+
+## THE WEEK'S STORY, DAY BY DAY
+The weekly theme is a story told a little more each day, so the audience stays engaged and wants more. Write the progression from ${begun ? `${weekday} through Sunday` : 'Monday to Sunday'}. For each day, in two or three sentences, name how the story moves forward that day beyond the earlier days, and the hook that leaves the audience wanting tomorrow. ${begun ? '' : 'Monday opens the story and '}Sunday closes it. Darius King, Nia Robinson, Ravi Gupta and Amelia Santos follow the step for their day.
 
 ## DARIUS KING — Daily Social Posts (Mon/Tue/Thu/Fri)
 Day-by-day direction for Darius:

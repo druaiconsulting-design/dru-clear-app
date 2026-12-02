@@ -1,8 +1,9 @@
-// The week's posts so far (Dec 2, 2026) -- one shared helper for Darius and Ravi.
+// The week's posts so far (Dec 2, 2026) -- one shared helper for Camila, Darius, Ravi and Amelia.
 //
 // The weekly theme is a story told a little more each day. This returns the full text of every
-// LinkedIn post and article that Darius King and Nia Robinson have written since Camila's current
-// weekly brief was saved, oldest first, so Darius and Ravi both read the same week in the same way.
+// LinkedIn post and article that Darius King and Nia Robinson have written this week, oldest first,
+// so Camila, Darius, Ravi and Amelia all read the same week in the same way. The week runs from
+// Monday 12:00 am through Sunday, Central time.
 // The text comes from chief_of_staff_queue, which holds what each agent wrote the moment they wrote it.
 // Nia's internal notes are left out. Rejected pieces are left out.
 
@@ -44,8 +45,25 @@ export function cleanPostText(raw: string): string {
 const chicagoDate = (d: Date): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 
-const chicagoWeekday = (d: Date): string =>
+export const chicagoWeekday = (d: Date): string =>
   d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'America/Chicago' });
+
+const chicagoHour = (d: Date): number =>
+  Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' }).format(d));
+
+// The moment the week began: Monday 12:00 am Central, for the week that contains `now`.
+// Midnight Central is 06:00 UTC in winter and 05:00 UTC in summer, so the code takes the one that reads 12:00 am in Chicago.
+export function chicagoWeekStart(now: Date = new Date()): Date {
+  const [y, m, d] = chicagoDate(now).split('-').map(Number);
+  const daysSinceMonday = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+  const monday = new Date(Date.UTC(y, m - 1, d - daysSinceMonday));
+  const mondayDate = chicagoDate(new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate(), 12)));
+  for (const hour of [6, 5]) {
+    const candidate = new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate(), hour));
+    if (chicagoHour(candidate) === 0 && chicagoDate(candidate) === mondayDate) return candidate;
+  }
+  return new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate(), 6));
+}
 
 // excludeTodayFor: agent ids whose post from today is left out (Darius reads this before writing
 // today's post, and Ravi is handed today's Darius post separately).
@@ -59,18 +77,11 @@ export async function getWeekPosts(opts: { excludeTodayFor?: string[]; maxCharsP
 
   try {
     const now = new Date();
-    // The week starts when Camila's current brief was saved. If her brief is more than 8 days old
-    // (or missing), the week is the last 7 days.
-    let since = new Date(now.getTime() - 7 * 86400000);
-    const briefRes = await fetch(`${url}/rest/v1/chief_of_staff_queue?agent_id=eq.camila&order=created_at.desc&limit=1&select=created_at`, { headers });
-    if (briefRes.ok) {
-      const briefRows = await briefRes.json();
-      const savedAt = Array.isArray(briefRows) && briefRows[0]?.created_at ? new Date(briefRows[0].created_at) : null;
-      if (savedAt && !isNaN(savedAt.getTime()) && now.getTime() - savedAt.getTime() <= 8 * 86400000) since = savedAt;
-    }
+    // The week starts Monday at 12:00 am Central and runs through Sunday.
+    const since = chicagoWeekStart(now);
 
     const res = await fetch(
-      `${url}/rest/v1/chief_of_staff_queue?agent_id=in.(darius,nia)&category=in.(linkedin_post,linkedin_article)&created_at=gte.${encodeURIComponent(since.toISOString())}&order=created_at.asc&limit=20&select=agent_id,agent_name,category,status,raw_output,created_at`,
+      `${url}/rest/v1/chief_of_staff_queue?agent_id=in.(darius,nia)&category=in.(linkedin_post,linkedin_article)&created_at=gte.${encodeURIComponent(since.toISOString())}&order=created_at.asc&limit=40&select=agent_id,agent_name,category,status,raw_output,created_at`,
       { headers }
     );
     if (!res.ok) return '';
