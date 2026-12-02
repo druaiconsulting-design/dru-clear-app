@@ -18,6 +18,7 @@ import { fetchApprovedLessons, approvedLessonText, pickNextVideoLesson, buildVid
 import { THEO_CODE, THEO_COURSE_MAX_TOKENS, THEO_MODEL, deckTask, fetchApprovedDecks, approvedDeckText, pickNextDeckLesson, buildDeckReading } from './_lib/theoCourse.js';
 import crypto from 'crypto';
 import { callClaude, askClaude } from './_lib/claude.js';
+import { isDirectToDeanna } from './_lib/directToDeanna.js';
 
 interface AgentRoute { agent_id: string; agent_name: string; division: string; task: string; pipeline?: string; }
 interface TriggerPayload { trigger_type: string; source?: string; [key: string]: unknown; }
@@ -463,6 +464,10 @@ async function writeToCSQ(record: Record<string,unknown>): Promise<string|null> 
   if (!url||!key) return null;
   // Kwame's grant draft is queued as an empty placeholder on purpose (process-on-demand.ts writes it). Every other row needs text.
   if (!String(record.raw_output ?? '').trim() && record.task !== 'grant_application_draft') { console.error(`[csq] Not saved: ${String(record.agent_name ?? 'an agent')} returned no text for ${String(record.task ?? 'a task')}.`); return null; }
+  // DeAnna's finance and account team goes straight to her Hub card (api/_lib/directToDeanna.ts).
+  if (isDirectToDeanna(record.agent_name) && (record.status === undefined || record.status === 'pending')) {
+    record = { ...record, status: 'pipeline_approved', pipeline_approved_at: new Date().toISOString() };
+  }
   const res = await fetch(`${url}/rest/v1/chief_of_staff_queue`,{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:`Bearer ${key}`,Prefer:'return=representation'},body:JSON.stringify(record)});
   if (!res.ok){console.error(`[csq] Write failed: ${await res.text()}`);return null;}
   const data = await res.json(); return data?.[0]?.id ?? null;

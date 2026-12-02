@@ -9,6 +9,7 @@ export const config = { maxDuration: 300 };
 import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getAgentCorrections, rewriteMaxTokens } from './_lib/agentKnowledge.js';
 import { SIMONE_MODEL } from './_lib/simoneCourse.js';
 import { askClaude } from './_lib/claude.js';
+import { isDirectToDeanna } from './_lib/directToDeanna.js';
 
 
 interface CSQItem {
@@ -159,7 +160,7 @@ CONTENT: ${currentContent}
 Output ONLY this JSON:
 {"cleared":true,"flags":"none","correction_notes":"Content reviewed. All five checks passed."}
 OR: {"cleared":false,"flags":"specific issue — name which check failed","correction_notes":"Exact correction instruction"}`,
-        800
+        2000
       );
 
       const result = JSON.parse(extractJSON(raw));
@@ -207,7 +208,14 @@ async function runIsabella(): Promise<{ reviewed: number; cleared: number; sent_
   const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   // An item with no written text has nothing to review. It is left pending, makes no model call, and does not use one of the 25 places in this run.
   const waiting = await getCSQItems('pending', 100, cutoff);
-  const pending = waiting.filter(i => String(i.raw_output ?? '').trim() !== '').slice(0, 25);
+  const written = waiting.filter(i => String(i.raw_output ?? '').trim() !== '');
+  // DeAnna's finance and account team goes straight to her Hub card. If one of their items is waiting here, it moves on with no review and no model call.
+  const direct = written.filter(i => isDirectToDeanna(i.agent_name));
+  for (const d of direct) {
+    await updateCSQ(d.id, { status: 'pipeline_approved', pipeline_approved_at: new Date().toISOString() });
+  }
+  if (direct.length > 0) console.log(`[isabella] ${direct.length} item(s) from DeAnna's finance and account team moved straight to her card, not reviewed.`);
+  const pending = written.filter(i => !isDirectToDeanna(i.agent_name)).slice(0, 25);
   const blankSkipped = waiting.filter(i => String(i.raw_output ?? '').trim() === '').length;
   if (blankSkipped > 0) console.log(`[isabella] Left ${blankSkipped} blank item(s) pending, nothing to review.`);
   console.log(`[isabella] Reviewing ${pending.length} pending items (max 25, 48hr window, concurrent batches of 5)...`);
