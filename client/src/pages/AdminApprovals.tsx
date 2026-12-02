@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import AdminLayout from "../components/AdminLayout";
 import SdReportCard from "../components/SdReportCard";
 import { useIsMobile } from "../hooks/useMobile";
+import { ImageUploadButton, VideoUploadButton } from "../components/SocialUploadButtons";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -2465,7 +2466,10 @@ export default function AdminApprovals() {
                               style={{ flex:1, background:"#FFFFFF", border:`1px solid ${currentMedia.video_url ? "rgba(76,175,80,0.4)" : "rgba(10,35,66,0.15)"}`, borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", padding:"0.35rem 0.625rem", outline:"none" }}
                             />
                           </div>
-                          {isMulti && (
+                          <div style={{ marginBottom:"0.2rem" }}>
+                            <VideoUploadButton accent="#0A2342" title={(approval.agent_name || "Social") + " video " + new Date().toISOString().slice(0,10)} onUrl={url => setMediaUrl(approval.id, 'video_url', url)} />
+                          </div>
+                          {isMulti && (<>
                             <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
                               <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(194,24,91,0.7)", minWidth:100, flexShrink:0 }}>IG Reel URL (9:16)</span>
                               <input
@@ -2476,8 +2480,11 @@ export default function AdminApprovals() {
                                 style={{ flex:1, background:"#FFFFFF", border:`1px solid ${currentMedia.instagram_video_url ? "rgba(194,24,91,0.4)" : "rgba(10,35,66,0.15)"}`, borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", padding:"0.35rem 0.625rem", outline:"none" }}
                               />
                             </div>
-                          )}
-                          {(isMulti || approval.platform === 'Facebook') && (
+                          <div style={{ marginBottom:"0.2rem" }}>
+                            <VideoUploadButton accent="#C2185B" title={(approval.agent_name || "Social") + " video " + new Date().toISOString().slice(0,10)} onUrl={url => setMediaUrl(approval.id, 'instagram_video_url', url)} />
+                          </div>
+                          </>)}
+                          {(isMulti || approval.platform === 'Facebook') && (<>
                             <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
                               <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(24,119,242,0.8)", minWidth:100, flexShrink:0 }}>FB Reel · 9:16 vertical only · 1080×1920</span>
                               <input
@@ -2488,7 +2495,10 @@ export default function AdminApprovals() {
                                 style={{ flex:1, background:"#FFFFFF", border:`1px solid ${currentMedia.facebook_reel_url ? "rgba(24,119,242,0.4)" : "rgba(10,35,66,0.15)"}`, borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", padding:"0.35rem 0.625rem", outline:"none" }}
                               />
                             </div>
-                          )}
+                          <div style={{ marginBottom:"0.2rem" }}>
+                            <VideoUploadButton accent="#1877F2" title={(approval.agent_name || "Social") + " video " + new Date().toISOString().slice(0,10)} onUrl={url => setMediaUrl(approval.id, 'facebook_reel_url', url)} />
+                          </div>
+                          </>)}
                           <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
                             <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(10,35,66,0.45)", minWidth:100, flexShrink:0 }}>Image URL</span>
                             <input
@@ -2498,6 +2508,9 @@ export default function AdminApprovals() {
                               placeholder="https://vz-65fe52c5-439.b-cdn.net/[image-guid]/thumbnail.jpg"
                               style={{ flex:1, background:"#FFFFFF", border:`1px solid ${currentMedia.image_url ? "rgba(76,175,80,0.4)" : "rgba(10,35,66,0.15)"}`, borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", padding:"0.35rem 0.625rem", outline:"none" }}
                             />
+                          </div>
+                          <div style={{ marginBottom:"0.2rem" }}>
+                            <ImageUploadButton accent="#0A2342" onUrl={url => setMediaUrl(approval.id, 'image_url', url)} />
                           </div>
                         </div>
                         {currentMedia.image_url && (

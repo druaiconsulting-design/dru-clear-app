@@ -1,0 +1,179 @@
+// Upload buttons for the Media box on social post cards in Approvals.
+// ImageUploadButton: saves a photo in the public social-images bucket and returns its https address.
+// VideoUploadButton: uploads a video straight to the Social Bunny library, waits for Bunny to finish
+// preparing it, then returns the play_720p.mp4 address.
+import { useEffect, useRef, useState } from "react";
+import * as tus from "tus-js-client";
+import { supabase } from "../lib/supabase";
+
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+async function callUpload(body: Record<string, unknown>) {
+  const { data: sess } = await supabase.auth.getSession();
+  const res = await fetch("/api/social-upload", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${sess.session?.access_token ?? ""}` },
+    body: JSON.stringify(body),
+  });
+  let json: any = null;
+  try { json = await res.json(); } catch { /* not JSON */ }
+  if (!res.ok || !json?.ok) throw new Error(json?.error || `The upload step failed (${res.status}).`);
+  return json;
+}
+
+const buttonStyle = (accent: string, busy: boolean): React.CSSProperties => ({
+  fontFamily: "'Montserrat', sans-serif",
+  fontSize: "0.6rem",
+  fontWeight: 700,
+  letterSpacing: "0.06em",
+  color: accent,
+  background: "#FFFFFF",
+  border: `1px solid ${accent}`,
+  borderRadius: 6,
+  padding: "0.35rem 0.75rem",
+  cursor: busy ? "default" : "pointer",
+  opacity: busy ? 0.6 : 1,
+  flexShrink: 0,
+});
+
+const noteStyle = (color: string): React.CSSProperties => ({
+  fontFamily: "'Inter', sans-serif",
+  fontSize: "0.62rem",
+  lineHeight: 1.4,
+  color,
+  overflowWrap: "anywhere",
+  minWidth: 0,
+  flex: "1 1 160px",
+});
+
+export function ImageUploadButton({ onUrl, accent = "#0A2342" }: { onUrl: (url: string) => void; accent?: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    if (file.size > MAX_IMAGE_BYTES) { setNote({ text: "That image is over 10 MB. Choose a smaller one.", error: true }); return; }
+    setBusy(true);
+    setNote({ text: "Uploading image…", error: false });
+    try {
+      const up = await callUpload({ action: "image_url", filename: file.name, mime: file.type });
+      const put = await supabase.storage.from("social-images").uploadToSignedUrl(up.path, up.token, file, { contentType: file.type });
+      if (put.error) throw new Error(put.error.message || "The image could not be saved.");
+      onUrl(up.public_url);
+      setNote({ text: "Image uploaded. The link is in the box.", error: false });
+    } catch (e: any) {
+      setNote({ text: e?.message || "The image could not be uploaded.", error: true });
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" as const }}>
+      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" style={{ display: "none" }} onChange={e => pick(e.target.files?.[0])} />
+      <button type="button" disabled={busy} onClick={() => input.current?.click()} style={buttonStyle(accent, busy)}>
+        {busy ? "Uploading…" : "Upload image"}
+      </button>
+      {note && <span style={noteStyle(note.error ? "#C2185B" : "rgba(10,35,66,0.6)")}>{note.text}</span>}
+    </div>
+  );
+}
+
+type VideoPhase = "idle" | "uploading" | "preparing" | "no_mp4" | "ready" | "error";
+
+export function VideoUploadButton({ onUrl, title, accent = "#0A2342" }: { onUrl: (url: string) => void; title: string; accent?: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const alive = useRef(true);
+  const timer = useRef<number | null>(null);
+  const videoId = useRef<string>("");
+  const [phase, setPhase] = useState<VideoPhase>("idle");
+  const [pct, setPct] = useState(0);
+  const [note, setNote] = useState("");
+
+  useEffect(() => () => { alive.current = false; if (timer.current) window.clearTimeout(timer.current); }, []);
+
+  async function checkStatus(attempt = 0) {
+    if (!alive.current) return;
+    try {
+      const s = await callUpload({ action: "video_status", video_id: videoId.current });
+      if (!alive.current) return;
+      if (s.state === "ready") {
+        onUrl(s.url);
+        setPhase("ready");
+        setNote("Video is ready. The link is in the box.");
+        return;
+      }
+      if (s.state === "failed") { setPhase("error"); setNote(s.message || "Bunny could not process this video."); return; }
+      if (s.state === "no_mp4") { setPhase("no_mp4"); setNote(s.message || "The MP4 link does not open yet."); return; }
+      setPhase("preparing");
+      setNote(s.progress ? `Bunny is preparing this video… ${s.progress}%` : "Bunny is preparing this video…");
+      if (attempt > 240) { setPhase("error"); setNote("Bunny is taking longer than usual. Press Check again in a few minutes."); return; }
+      timer.current = window.setTimeout(() => checkStatus(attempt + 1), 5000);
+    } catch (e: any) {
+      if (!alive.current) return;
+      setPhase("error");
+      setNote(e?.message || "Could not check the video.");
+    }
+  }
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    if (timer.current) window.clearTimeout(timer.current);
+    setPhase("uploading");
+    setPct(0);
+    setNote("");
+    try {
+      const c = await callUpload({ action: "video_create", title: title || file.name });
+      videoId.current = c.video_id;
+      const upload = new tus.Upload(file, {
+        endpoint: "https://video.bunnycdn.com/tusupload",
+        retryDelays: [0, 3000, 5000, 10000, 20000, 60000],
+        headers: {
+          AuthorizationSignature: c.signature,
+          AuthorizationExpire: String(c.expire),
+          VideoId: c.video_id,
+          LibraryId: String(c.library_id),
+        },
+        metadata: { filetype: file.type, title: title || file.name },
+        onError: err => {
+          if (!alive.current) return;
+          setPhase("error");
+          setNote(`The upload stopped: ${err?.message || "connection problem"}. Choose the video again.`);
+        },
+        onProgress: (sent, total) => { if (alive.current) setPct(total ? Math.round((sent / total) * 100) : 0); },
+        onSuccess: () => { if (alive.current) { setPhase("preparing"); setNote("Upload finished. Bunny is preparing this video…"); checkStatus(0); } },
+      });
+      upload.start();
+    } catch (e: any) {
+      setPhase("error");
+      setNote(e?.message || "The video could not be uploaded.");
+    } finally {
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  const busy = phase === "uploading" || phase === "preparing";
+  const error = phase === "error" || phase === "no_mp4";
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column" as const, gap: "0.3rem" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" as const }}>
+        <input ref={input} type="file" accept="video/*" style={{ display: "none" }} onChange={e => pick(e.target.files?.[0])} />
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} style={buttonStyle(accent, busy)}>
+          {phase === "uploading" ? `Uploading… ${pct}%` : phase === "preparing" ? "Preparing…" : "Upload video"}
+        </button>
+        {phase === "no_mp4" && (
+          <button type="button" onClick={() => { setPhase("preparing"); setNote("Checking…"); checkStatus(0); }} style={buttonStyle(accent, false)}>Check again</button>
+        )}
+        {note && <span style={noteStyle(error ? "#C2185B" : "rgba(10,35,66,0.6)")}>{note}</span>}
+      </div>
+      {phase === "uploading" && (
+        <div style={{ height: 4, background: "rgba(10,35,66,0.08)", borderRadius: 2, overflow: "hidden" }}>
+          <div style={{ width: `${pct}%`, height: "100%", background: accent, transition: "width 0.3s" }} />
+        </div>
+      )}
+    </div>
+  );
+}
