@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useIsMobile } from "../hooks/useMobile";
 import { createClient } from "@supabase/supabase-js";
 import AdminLayout from "../components/AdminLayout";
 
@@ -64,6 +65,7 @@ export default function AdminOrg() {
   const [agentCount, setAgentCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [top, setTop] = useState<Record<string, TopRow>>({});
+  const isMobile = useIsMobile();
   const [photoErrors, setPhotoErrors] = useState<Record<string, boolean>>({});
   const [openCards, setOpenCards] = useState<Record<string, boolean>>({});
   const [deAnnaErr,  setDeAnnaErr]  = useState(false);
@@ -189,6 +191,41 @@ export default function AdminOrg() {
         <div style={{ display: "flex", flexDirection: "column" as const, alignItems: "center", marginBottom: "1.5rem", gap: 6 }}>
 
           {/* DeAnna with her AI Twin beside her and Priya directly under her */}
+          {isMobile ? (
+            /* Phone only: DeAnna full width, then the AI Twin and Priya side by side under her */
+            <div style={{ width: "100%", display: "flex", flexDirection: "column" as const, alignItems: "center" }}>
+              <div style={{ width: "100%", boxSizing: "border-box" as const, background: "#D4AF37", borderRadius: 12, padding: "0.75rem 1rem", display: "flex", alignItems: "center", gap: 12 }}>
+                {!deAnnaErr ? (top.deanna?.photo_url ? <img src={top.deanna.photo_url} alt={top.deanna.title ?? ""} onError={() => setDeAnnaErr(true)} style={circleStyle(56)} /> : null) : <div style={fallback("👑", 56, "#0A2342")}>👑</div>}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <p style={{ fontFamily: "'Playfair Display', serif", color: "#FFFFFF", fontSize: "0.95rem", fontWeight: 700, margin: 0 }}>{top.deanna?.title}</p>
+                  <p style={{ fontFamily: "'Montserrat', sans-serif", color: "rgba(255,255,255,0.85)", fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, margin: "2px 0 0" }}>{top.deanna?.label}</p>
+                  <p style={{ fontFamily: "'Montserrat', sans-serif", color: "rgba(255,255,255,0.85)", fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, margin: "1px 0 0" }}>{top.deanna?.line1}</p>
+                  {top.deanna?.pill && <span style={{ display: "inline-block", marginTop: 5, fontFamily: "'Montserrat', sans-serif", fontSize: "0.52rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, padding: "2px 8px", borderRadius: 20, background: "#0A2342", color: "#D4AF37" }}>{top.deanna.pill}</span>}
+                </div>
+              </div>
+
+              <div style={{ width: 2, height: 14, background: "rgba(212,175,55,0.5)" }} />
+
+              <div style={{ width: "100%", display: "flex", gap: 8, alignItems: "stretch" }}>
+                <div style={{ flex: "1 1 0", minWidth: 0, boxSizing: "border-box" as const, background: "#C2185B", border: "2px solid #0A2342", borderRadius: 12, padding: "0.6rem 0.5rem", display: "flex", flexDirection: "column" as const, alignItems: "center", textAlign: "center" as const, gap: 6 }}>
+                  {top.twin?.photo_url && <img src={top.twin.photo_url} alt={top.twin.title ?? ""} style={circleStyle(40)} />}
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontFamily: "'Playfair Display', serif", color: "#FFFFFF", fontSize: "0.8rem", fontWeight: 700, margin: 0, overflowWrap: "anywhere" as const }}>{top.twin?.title}</p>
+                    <p style={{ fontFamily: "'Montserrat', sans-serif", color: "rgba(255,255,255,0.85)", fontSize: "0.52rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, margin: "2px 0 0" }}>{top.twin?.label}</p>
+                  </div>
+                </div>
+
+                <div style={{ flex: "1 1 0", minWidth: 0, boxSizing: "border-box" as const, background: "#FAFAF8", border: "1px solid rgba(212,175,55,0.4)", borderRadius: 10, padding: "0.6rem 0.5rem", display: "flex", flexDirection: "column" as const, alignItems: "center", textAlign: "center" as const, gap: 6 }}>
+                  {!priyaErr ? (top.priya?.photo_url ? <img src={top.priya.photo_url} alt={top.priya.title ?? ""} onError={() => setPriyaErr(true)} style={{ ...circleStyle(40), border: "1px solid rgba(212,175,55,0.35)" }} /> : null) : <div style={fallback("PS", 40)}>PS</div>}
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontFamily: "'Montserrat', sans-serif", color: "#D4AF37", fontSize: "0.52rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, margin: "0 0 1px" }}>{top.priya?.label}</p>
+                    <p style={{ fontFamily: "'Playfair Display', serif", color: "#0A2342", fontSize: "0.78rem", fontWeight: 700, margin: 0 }}>{top.priya?.title}</p>
+                    <p style={{ fontFamily: "'Inter', sans-serif", color: "rgba(10,35,66,0.6)", fontSize: "0.55rem", margin: "1px 0 0" }}>{top.priya?.line1}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div style={{ display: "grid", gridTemplateColumns: "360px 20px 360px", justifyContent: "center" }}>
 
           <div style={{ gridColumn: 1, gridRow: 1, boxSizing: "border-box" as const, background: "#D4AF37", borderRadius: 12, padding: "0.75rem 2rem", display: "flex", alignItems: "center", gap: 12 }}>
@@ -236,6 +273,7 @@ export default function AdminOrg() {
             </div>
 
           </div>
+          )}
 
           <div style={{ width: 2, height: 14, background: "rgba(212,175,55,0.5)" }} />
 

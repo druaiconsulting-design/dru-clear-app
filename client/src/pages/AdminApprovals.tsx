@@ -4,6 +4,7 @@ import { Document, Packer, Paragraph as DocxParagraph, TextRun, ImageRun, Table 
 import { createClient } from "@supabase/supabase-js";
 import AdminLayout from "../components/AdminLayout";
 import SdReportCard from "../components/SdReportCard";
+import { useIsMobile } from "../hooks/useMobile";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -343,14 +344,29 @@ function renderInlineMarkdown(text: string) {
 
 // Renders agent output with full markdown support:
 // ## headings, **bold**, - bullet points, blank line spacing, --- dividers
-function renderDraft(text: string) {
+function renderDraft(text: string, phone = false) {
   if (!text) return null;
   const lines = text.split('\n');
   const elements = [];
   let key = 0;
+  // Phone only: long strings wrap inside the card instead of pushing it wider than the screen
+  const wrap: React.CSSProperties = phone ? { overflowWrap: 'anywhere', minWidth: 0 } : {};
+  const isBoxLine = (l: string) => /[\u2500-\u257F]/.test(l);
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+
+    // Phone only: box-drawn diagram lines keep their shape and slide sideways inside their own area
+    if (phone && isBoxLine(line)) {
+      const block = [line];
+      while (i + 1 < lines.length && isBoxLine(lines[i + 1])) { block.push(lines[i + 1]); i++; }
+      elements.push(
+        <div key={key++} style={{ overflowX: 'auto', maxWidth: '100%', margin: '0.35rem 0' }}>
+          <pre style={{ fontFamily: "ui-monospace, Menlo, Consolas, monospace", color: '#0A2342', fontSize: '0.65rem', lineHeight: 1.4, margin: 0, whiteSpace: 'pre', width: 'max-content' }}>{block.join('\n')}</pre>
+        </div>
+      );
+      continue;
+    }
 
     // Blank line or horizontal rule — breathing room
     if (line.trim() === '' || line.trim() === '---') {
@@ -362,7 +378,7 @@ function renderDraft(text: string) {
     if (/^#{1,3}\s/.test(line)) {
       const headText = line.replace(/^#{1,3}\s*/, '').replace(/\*\*(.*?)\*\*/g, '$1');
       elements.push(
-        <p key={key++} style={{ fontFamily: "'Montserrat', sans-serif", color: '#0A2342', fontSize: '0.78rem', fontWeight: 700, margin: '0.75rem 0 0.3rem', letterSpacing: '0.02em' }}>
+        <p key={key++} style={{ fontFamily: "'Montserrat', sans-serif", color: '#0A2342', fontSize: '0.78rem', fontWeight: 700, margin: '0.75rem 0 0.3rem', letterSpacing: '0.02em', ...wrap }}>
           {headText}
         </p>
       );
@@ -375,7 +391,7 @@ function renderDraft(text: string) {
       elements.push(
         <div key={key++} style={{ display: 'flex', gap: '0.5rem', margin: '0.15rem 0', paddingLeft: '0.25rem' }}>
           <span style={{ color: '#D4AF37', fontWeight: 700, flexShrink: 0, fontFamily: "'Inter', sans-serif", fontSize: '0.75rem' }}>•</span>
-          <span style={{ fontFamily: "'Inter', sans-serif", color: '#0A2342', fontSize: '0.75rem', lineHeight: 1.6 }}>{renderInlineMarkdown(bulletText)}</span>
+          <span style={{ fontFamily: "'Inter', sans-serif", color: '#0A2342', fontSize: '0.75rem', lineHeight: 1.6, ...wrap }}>{renderInlineMarkdown(bulletText)}</span>
         </div>
       );
       continue;
@@ -383,7 +399,7 @@ function renderDraft(text: string) {
 
     // Regular line
     elements.push(
-      <p key={key++} style={{ fontFamily: "'Inter', sans-serif", color: '#0A2342', fontSize: '0.75rem', lineHeight: 1.6, margin: '0 0 0.35rem' }}>
+      <p key={key++} style={{ fontFamily: "'Inter', sans-serif", color: '#0A2342', fontSize: '0.75rem', lineHeight: 1.6, margin: '0 0 0.35rem', ...wrap }}>
         {renderInlineMarkdown(line)}
       </p>
     );
@@ -732,6 +748,7 @@ function CrmReviewBody({ report, pending, checked, onToggle }: { report: CrmRepo
 }
 
 export default function AdminApprovals() {
+  const isMobile = useIsMobile();
   const [approvals, setApprovals]             = useState<Approval[]>([]);
   const [crmChecked, setCrmChecked]           = useState<Record<string, number[]>>({});
   const [loading, setLoading]                 = useState(true);
@@ -2266,7 +2283,7 @@ export default function AdminApprovals() {
                   )}
                   {crmReportCard && <CrmReviewBody key={approval.id} report={crmReportCard} pending={approval.status === "pending"} checked={crmCheckedJobs}
                     onToggle={job => setCrmChecked(prev => { const cur = prev[approval.id] ?? []; return { ...prev, [approval.id]: cur.includes(job) ? cur.filter(j => j !== job) : [...cur, job] }; })} />}
-                  {!isCorrections && !crmReportCard && <div style={{ padding:"1rem", display:"grid", gridTemplateColumns:isBriefing ? "1fr 2fr" : "1fr 1fr", gap:"1rem" }}>
+                  {!isCorrections && !crmReportCard && <div style={{ padding:"1rem", display:"grid", gridTemplateColumns:isMobile ? (isBriefing ? "minmax(0, 1fr) minmax(0, 2fr)" : "minmax(0, 1fr) minmax(0, 1fr)") : (isBriefing ? "1fr 2fr" : "1fr 1fr"), gap:"1rem" }}>
                     <div>
                       <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, marginBottom:"0.5rem" }}>{origCol.heading}</p>
                       <p style={{ fontFamily:"'Inter', sans-serif", color:"rgba(10,35,66,0.7)", fontSize:"0.75rem", lineHeight:1.6, margin:0 }}>{origCol.content ?? <em style={{ color:"rgba(10,35,66,0.3)" }}>No content</em>}</p>
@@ -2330,7 +2347,7 @@ export default function AdminApprovals() {
                             const matched = parsedName ? grantOpps.find(o => cleanDbName(o.opportunity_name, o.funder).toLowerCase() === parsedName.toLowerCase()) : undefined;
                             return (
                               <div key={idx} style={{ marginBottom: "1rem", paddingBottom: "1rem", borderBottom: idx < activeContent.split(/\n\n---\n\n/).length - 1 ? "1px solid rgba(10,35,66,0.08)" : "none" }}>
-                                {renderDraft(chunk)}
+                                {renderDraft(chunk, isMobile)}
                                 {matched && (
                                   <div style={{ marginTop: "0.5rem" }}>
                                     <a href={matched.source_url} target="_blank" rel="noopener noreferrer" style={{ display:"block", fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#D4AF37", textDecoration:"none", background:"rgba(212,175,55,0.08)", border:"1px solid rgba(212,175,55,0.25)", borderRadius:6, padding:"0.4rem 0.6rem", marginBottom:"0.5rem" }}>
@@ -2401,7 +2418,7 @@ export default function AdminApprovals() {
                           })}
                         </div>
                       ) : (
-                        <div>{renderDraft(isCCPost ? stripUpsellSignal(activeContent) : activeContent)}</div>
+                        <div>{renderDraft(isCCPost ? stripUpsellSignal(activeContent) : activeContent, isMobile)}</div>
                       )}
                     </div>
                   </div>}
