@@ -170,6 +170,19 @@ function cleanForCard(rawText: string): string {
   return paragraphs.filter(p => p.length > 0).join('\n\n');
 }
 
+// The hub lists the newest card first. Ravi's card is made just before Darius's, so Darius's card
+// shows first and Ravi's directly under it. Every other item keeps its place.
+function raviBeforeDarius(items: CSQItem[]): CSQItem[] {
+  const pendingRavi = items.filter(i => i.agent_id === 'ravi');
+  const out: CSQItem[] = [];
+  for (const item of items) {
+    if (item.agent_id === 'ravi') continue;
+    if (item.agent_id === 'darius' && pendingRavi.length > 0) out.push(pendingRavi.shift() as CSQItem);
+    out.push(item);
+  }
+  return out.concat(pendingRavi);
+}
+
 async function runRaymondSynthesis(): Promise<{ cards_created: number; items_synthesized: number }> {
   const items = await getCSQItems('pipeline_approved');
   console.log(`[raymond] Synthesizing ${items.length} pipeline-approved items...`);
@@ -337,7 +350,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
   // Social media approval cards
   // PHASE 2: Detect Darius multi-platform JSON → populate new columns
   // Backward compat: all other agents continue using single-platform string flow
-  for (const item of items) {
+  for (const item of raviBeforeDarius(items)) {
     if (SOCIAL_DIVISIONS.includes(item.division) && CLIENT_FACING_CATEGORIES.includes(item.category)) {
       try {
         const multiPlatform = tryParseMultiPlatform(item.raw_output);

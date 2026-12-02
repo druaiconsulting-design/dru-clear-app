@@ -644,6 +644,17 @@ async function runRavi(): Promise<string|null> {
     }
   }
 
+  // Week context: the same weekly content strategy Darius and Nia read, the week's published pieces,
+  // and Ravi's own designs from the last seven days, so each day's design is the next scene of the theme week.
+  const { brief: camilaBrief } = await getLatestCamilaBrief();
+  const themeLog = await getContentThemeLog();
+  const ownDesigns = await getCrossRead(['ravi'], 7, 'design_brief', 1100);
+  const weekContext = [
+    camilaBrief ? `WEEKLY CONTENT STRATEGY (from Camila Flores, Social Media Strategist) — the week's theme and the audience angle for each day:\n${camilaBrief}` : '',
+    themeLog ? `PUBLISHED THIS WEEK (Darius King's and Nia Robinson's pieces):\n${themeLog}` : '',
+    ownDesigns ? `YOUR DESIGNS FROM THE LAST SEVEN DAYS — today's design takes the story a step further:\n${ownDesigns}` : '',
+  ].filter(Boolean).join('\n\n');
+
   const postContext=dariusContent
     ? `TODAY\'S POST FROM DARIUS — your brief must visually support this exact message:\n\n${dariusContent}\n${dariusHook?`HOOK: ${dariusHook}`:''}`
     : 'No Darius post found today — generate a general DRU CLEAR™ diagnostic theme brief.';
@@ -651,7 +662,7 @@ async function runRavi(): Promise<string|null> {
   const agentKnowledge = await getAgentKnowledge();
   return await runAgentToCSQ(
     'ravi','Ravi Gupta','Content & Brand','generate_design_brief','design_brief',
-    `${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Ravi Gupta, Graphic Designer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Brand: Navy #0A2342, Gold #D4AF37, Magenta #C2185B. Fonts: Playfair Display (headlines), Inter (body). Today: ${today}. CTA destination: assessment.druaiconsulting.com.\n\n${postContext}\n\nGenerate a complete LinkedIn visual design brief (1200×627px) where the visual DIRECTLY SUPPORTS and VISUALLY REINFORCES today\'s post. The image and copy must tell the same story — not separate concepts.\n\nEvery day is a new design. Start from today\'s post: find the one concrete word, image or idea in it and build the whole visual from that. Choose the subject, setting, camera angle, scale and focal point that fit it, so today\'s design belongs to today\'s post and no other.\n\nInclude:\n- STRATEGIC INTENT (aligned to today\'s post theme and audience)\n- VISUAL CONCEPT (concept name + a metaphor taken from the specific word, image or idea in today\'s post)\n- LAYOUT ARCHITECTURE (canvas 1200×627px, be creative with the composition, bottom CTA strip)\n- COLOR PALETTE with application logic (Navy #0A2342, Gold #D4AF37, Magenta #C2185B)\n- TYPOGRAPHY HIERARCHY (headline pulled from or inspired by today\'s hook; subheadline; body copy; CTA button)\n- AI IMAGE GENERATION PROMPTS (combined scene, ready to paste into Creator Studio)\n- DESIGN SPECIFICATIONS (PNG 1200×627px @ 300DPI, RGB, optimized <500KB)`,
+    `${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Ravi Gupta, Graphic Designer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Brand: Navy #0A2342, Gold #D4AF37, Magenta #C2185B. Fonts: Playfair Display (headlines), Inter (body). Today: ${today}. CTA destination: assessment.druaiconsulting.com.\n\n${postContext}\n\n${weekContext}\n\nGenerate a complete LinkedIn visual design brief (1200×627px) where the visual DIRECTLY SUPPORTS and VISUALLY REINFORCES today\'s post. The image and copy must tell the same story — not separate concepts.\n\nThis week\'s theme is one story told across seven days, and today\'s design is the next scene in that story. Read Camila\'s weekly content strategy for the theme and today\'s audience angle, read the posts and designs already made this week, then build today\'s visual from a concrete word, image or idea in today\'s post, so it carries today\'s post and takes the week\'s story a step further than the earlier designs.\n\nInclude:\n- STRATEGIC INTENT (aligned to today\'s post theme and audience)\n- VISUAL CONCEPT (concept name + a metaphor taken from the specific word, image or idea in today\'s post)\n- LAYOUT ARCHITECTURE (canvas 1200×627px, be creative with the composition, bottom CTA strip)\n- COLOR PALETTE with application logic (Navy #0A2342, Gold #D4AF37, Magenta #C2185B)\n- TYPOGRAPHY HIERARCHY (headline pulled from or inspired by today\'s hook; subheadline; body copy; CTA button)\n- AI IMAGE GENERATION PROMPTS (combined scene, ready to paste into Creator Studio)\n- DESIGN SPECIFICATIONS (PNG 1200×627px @ 300DPI, RGB, optimized <500KB)`,
     'normal',0,null,2500,'claude-haiku-4-5-20251001'
   );
 }
