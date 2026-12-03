@@ -1767,21 +1767,31 @@ export default function AdminApprovals() {
     }
     target.setHours(slotDef.hour, slotDef.minute, 0, 0);
 
+    // Scheduling from inside Edit: the edited text for the tab being edited is
+    // saved with the schedule, and the correction note goes to the agent's
+    // training notes (same as Save). The correction note is required.
+    const isEditing = editingId === id;
+    const note = correctionNote.trim();
+    if (isEditing && !note) return;
+
     setScheduling(id);
     const media = getMediaUrls(id, approval);
     const isMulti = isMultiPlatformCard(approval);
+    const linkedinText  = isEditing && isMulti && editingPlatform === 'LinkedIn'  ? editText : (approval.linkedin_content ?? approval.output);
+    const facebookText  = isEditing && isMulti && editingPlatform === 'Facebook'  ? editText : (approval.facebook_content ?? "");
+    const instagramText = isEditing && isMulti && editingPlatform === 'Instagram' ? editText : (approval.instagram_caption ?? "");
     const payload = isMulti ? {
       approval_id: approval.id,
-      linkedin_content: approval.linkedin_content ?? approval.output,
-      facebook_content: approval.facebook_content ?? "",
-      instagram_caption: approval.instagram_caption ?? "",
+      linkedin_content: linkedinText,
+      facebook_content: facebookText,
+      instagram_caption: instagramText,
       video_url: media.video_url || null,
       instagram_video_url: media.instagram_video_url || null,
       image_url: media.image_url || null,
       facebook_reel_url: media.facebook_reel_url || null,
       platforms_selected: getSelectedPlatforms(id),
     } : {
-      content: approval.edited_output || approval.output,
+      content: isEditing ? editText : (approval.edited_output || approval.output),
       platform: approval.platform,
       approval_id: approval.id,
       video_url: media.video_url || null,
@@ -1789,14 +1799,28 @@ export default function AdminApprovals() {
       facebook_reel_url: media.facebook_reel_url || null,
     };
 
-    const { error } = await supabase.from("approvals").update({
+    const updatePayload: Record<string, any> = {
       status: "scheduled",
       scheduled_post_at: target.toISOString(),
       scheduled_payload: payload,
-    }).eq("id", id);
+    };
+    if (isEditing) {
+      updatePayload.edited_output = editText;
+      if (isMulti && editingPlatform === 'LinkedIn')  updatePayload.linkedin_content = editText;
+      if (isMulti && editingPlatform === 'Facebook')  updatePayload.facebook_content = editText;
+      if (isMulti && editingPlatform === 'Instagram') updatePayload.instagram_caption = editText;
+    }
+
+    const { error } = await supabase.from("approvals").update(updatePayload).eq("id", id);
 
     if (!error) {
-      setApprovals(prev => prev.map(a => a.id === id ? { ...a, status: "scheduled", scheduled_post_at: target.toISOString() } : a));
+      if (isEditing) {
+        await writeAgentCorrection(approval.agent_name, note, id, "edit");
+        setCorrectionNote("");
+        setEditingId(null);
+        setEditingPlatform(null);
+      }
+      setApprovals(prev => prev.map(a => a.id === id ? { ...a, ...updatePayload } : a));
       setSchedulerOpenId(null);
     }
     setScheduling(null);
@@ -2798,7 +2822,16 @@ export default function AdminApprovals() {
                       )}
                       {editingId === approval.id && (
                         <>
-                          <button onClick={() => { setEditingId(null); setEditingPlatform(null); setCorrectionNote(""); }} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.2)", background:"transparent", color:"rgba(10,35,66,0.5)", letterSpacing:"0.06em" }}>Cancel</button>
+                          <button onClick={() => { setEditingId(null); setEditingPlatform(null); setCorrectionNote(""); if (schedulerOpenId === approval.id) setSchedulerOpenId(null); }} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.2)", background:"transparent", color:"rgba(10,35,66,0.5)", letterSpacing:"0.06em" }}>Cancel</button>
+                          {/* Approve + Schedule while editing — same picker as the card, correction note required */}
+                          {isSocial && !isReadyToUse && approval.status === 'pending' && approval.category === 'social' && (
+                            <button
+                              onClick={() => setSchedulerOpenId(schedulerOpenId === approval.id ? null : approval.id)}
+                              disabled={!correctionNote.trim() || (isMulti && getSelectedPlatforms(approval.id).length === 0)}
+                              style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"1px solid #D4AF37", background: schedulerOpenId === approval.id ? "#D4AF37" : "transparent", color: schedulerOpenId === approval.id ? "#0A2342" : "#D4AF37", letterSpacing:"0.06em", opacity:(!correctionNote.trim() || (isMulti && getSelectedPlatforms(approval.id).length === 0)) ? 0.5 : 1 }}>
+                              Approve + Schedule {schedulerOpenId === approval.id ? "▲" : "▾"}
+                            </button>
+                          )}
                           <button onClick={() => handleEditSave(approval.id)} disabled={saving === approval.id || !correctionNote.trim()} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || !correctionNote.trim()) ? 0.5 : 1 }}>
                             {saving === approval.id ? "Saving..." : isMulti ? `Save ${editingPlatform} & Publish` : "Save & Approve"}
                           </button>
@@ -2894,8 +2927,8 @@ export default function AdminApprovals() {
                           ))}
                         </div>
                         <div style={{ display:"flex", gap:"0.5rem" }}>
-                          <button onClick={() => handleSchedule(approval.id)} disabled={scheduling === approval.id || !scheduleSlotChoice[approval.id]}
-                            style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(scheduling === approval.id || !scheduleSlotChoice[approval.id]) ? 0.5 : 1 }}>
+                          <button onClick={() => handleSchedule(approval.id)} disabled={scheduling === approval.id || !scheduleSlotChoice[approval.id] || (editingId === approval.id && !correctionNote.trim())}
+                            style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(scheduling === approval.id || !scheduleSlotChoice[approval.id] || (editingId === approval.id && !correctionNote.trim())) ? 0.5 : 1 }}>
                             {scheduling === approval.id ? "Scheduling..." : "Confirm Schedule"}
                           </button>
                           <button onClick={() => setSchedulerOpenId(null)}
