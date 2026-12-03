@@ -76,8 +76,8 @@ self.addEventListener("push", (event) => {
   const title   = data.title || "Community Connection";
   const options = {
     body:               data.body || "You have a new notification",
-    icon:               "/new-dru-clear-transparent-logo.png",
-    badge:              "/new-dru-clear-transparent-logo.png",
+    icon:               "/icon-192x192.png",
+    badge:              "/icon-192x192.png",
     data:               { url: data.url || "https://app.druaiconsulting.com/community" },
     vibrate:            [100, 50, 100],
     requireInteraction: false,

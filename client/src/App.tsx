@@ -167,7 +167,7 @@ function Router() {
         minHeight: "100dvh", background: "#0A2342",
         display: "flex", alignItems: "center", justifyContent: "center",
       }}>
-        <img src="/new-dru-clear-transparent-logo.png" alt="DRU CLEAR™"
+        <img src="/dru-ai-consulting-transparent-logo.png" alt="DRU AI Consulting"
           style={{ height: 56, width: "auto", opacity: 0.9 }} />
       </div>
     );

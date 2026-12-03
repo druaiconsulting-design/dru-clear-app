@@ -17,8 +17,8 @@ export default function TermsPage() {
         {/* Brand logo */}
         <div style={{ textAlign: "center", marginBottom: "2rem" }}>
           <img
-            src="/new-dru-clear-transparent-logo.png"
-            alt="DRU CLEAR™"
+            src="/dru-ai-consulting-transparent-logo.png"
+            alt="DRU AI Consulting"
             style={{ height: 120, width: "auto", display: "inline-block" }}
           />
         </div>

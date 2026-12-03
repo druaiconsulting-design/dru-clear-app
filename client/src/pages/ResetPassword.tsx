@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../lib/supabase";
 
-const LOGO_CDN = "/new-dru-clear-transparent-logo.png";
+const LOGO_CDN = "/dru-ai-consulting-transparent-logo.png";
 const MEMBERS_PORTAL = "https://members.druaiconsulting.com";
 
 // Detect whether this is a new member creating their password for the first time
@@ -134,7 +134,7 @@ export default function ResetPassword() {
 
       {/* Logo */}
       <div style={{ textAlign: "center", marginBottom: "2.5rem" }}>
-        <img src={LOGO_CDN} alt="DRU CLEAR™" style={{ height: 120, width: "auto", margin: "0 auto" }} />
+        <img src={LOGO_CDN} alt="DRU AI Consulting" style={{ height: 120, width: "auto", margin: "0 auto" }} />
       </div>
 
       <div style={{ width: "100%", maxWidth: 400 }}>

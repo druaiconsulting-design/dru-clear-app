@@ -1,5 +1,5 @@
-const LOGO_URL = "/new-dru-clear-transparent-logo.png";
-const LOGO_URL_LIGHT = "/new-dru-clear-navy-logo.png";
+const LOGO_URL = "/dru-ai-consulting-transparent-logo.png";
+const LOGO_URL_LIGHT = "/dru-ai-consulting-navy-transparent-logo.png";
 const WEBSITE_URL = "https://druaiconsulting.com";
 
 interface LogoProps {
@@ -20,7 +20,7 @@ export default function DruLogo({
   const img = (
     <img
       src={src}
-      alt="DRU CLEAR™ — AI Mastery. Leadership Clarity. Measurable Results."
+      alt="DRU AI Consulting — Leadership Clarity. AI Mastery. Measurable Results."
       style={{ height, width: "auto", display: "block" }}
     />
   );

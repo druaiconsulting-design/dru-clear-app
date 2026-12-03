@@ -70,7 +70,7 @@ export default function EmpireApp() {
         style={{ width: "100%", maxWidth: 380, background: "#0A2342", border: "1px solid rgba(212,175,55,0.5)", borderRadius: 12, padding: "2rem 1.75rem", display: "flex", flexDirection: "column", gap: 14 }}
       >
         <div style={{ textAlign: "center" }}>
-          <p style={{ fontFamily: "'Playfair Display', serif", color: "#D4AF37", fontSize: "1.35rem", fontWeight: 700 }}>DRU AI Consulting</p>
+          <img src="/dru-ai-consulting-transparent-logo.png" alt="DRU AI Consulting" style={{ height: 90, width: "auto", display: "block", margin: "0 auto" }} />
           <p style={{ fontFamily: "'Montserrat', sans-serif", color: "rgba(255,255,255,0.85)", fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", marginTop: 4 }}>Sign in</p>
         </div>
 

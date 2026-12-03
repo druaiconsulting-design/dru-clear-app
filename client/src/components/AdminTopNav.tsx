@@ -458,15 +458,15 @@ export default function AdminTopNav({ onToggleSidebar, currentPath }: AdminTopNa
           <a href="/portal" style={{ display: 'flex', alignItems: 'center', flexShrink: 0, textDecoration: 'none' }}>
             {/* Full logo — desktop */}
             <img
-              src="/new-dru-clear-transparent-logo.png"
-              alt="DRU CLEAR™"
+              src="/dru-ai-consulting-ribbon-transparent-logo.png"
+              alt="DRU AI Consulting"
               className="dru-logo-full"
-              style={{ height: 120, width: 'auto', objectFit: 'contain', display: 'block' }}
+              style={{ height: 104, width: 'auto', objectFit: 'contain', display: 'block' }}
             />
             {/* DC rounded-square badge — mobile */}
             <img
               src="/dru-shield-icon.png"
-              alt="DRU CLEAR™"
+              alt="DRU AI Consulting"
               className="dru-logo-shield"
               style={{ width: 52, height: 52, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }}
             />

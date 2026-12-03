@@ -49,7 +49,7 @@ const BENCHMARK_PERCENTILES: Record<string, number> = {
   LEADING: 93,
 };
 
-const LOGO_CDN = "/new-dru-clear-transparent-logo.png";
+const LOGO_CDN = "/dru-ai-consulting-transparent-logo.png";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -300,7 +300,7 @@ export default function MyResults() {
 
         {/* Logo row */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
-          <img src={LOGO_CDN} alt="DRU CLEAR™ Logo" style={{ height: 80, width: "auto", objectFit: "contain" }} />
+          <img src={LOGO_CDN} alt="DRU AI Consulting" style={{ height: 80, width: "auto", objectFit: "contain" }} />
         </div>
 
         {/* Score + tier + one-liner */}
@@ -482,7 +482,7 @@ export default function MyResults() {
 
         {/* Logo + branding */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.75rem", marginBottom: "0.75rem" }}>
-          <img src={LOGO_CDN} alt="DRU CLEAR™ Logo" style={{ height: 80, width: "auto", objectFit: "contain" }} />
+          <img src={LOGO_CDN} alt="DRU AI Consulting" style={{ height: 80, width: "auto", objectFit: "contain" }} />
           <div>
             <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.75rem", color: "rgba(230,230,230,0.5)", margin: 0 }}>DRU AI Consulting</p>
             <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.65rem", color: "rgba(230,230,230,0.35)", margin: 0 }}>DeAnna R. Upshaw — AI Authority</p>

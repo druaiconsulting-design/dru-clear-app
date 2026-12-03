@@ -117,9 +117,9 @@ export default function NavBar({ active }: { active?: string }) {
       {/* ── Logo ── */}
       <a href="/" style={{ textDecoration: "none", display: "flex", alignItems: "center" }}>
         <img
-          src="/new-dru-clear-transparent-logo.png"
-          alt="DRU CLEAR™"
-          style={{ height: 120, width: "auto" }}
+          src="/dru-ai-consulting-ribbon-transparent-logo.png"
+          alt="DRU AI Consulting"
+          style={{ height: 104, width: "auto" }}
         />
       </a>
 

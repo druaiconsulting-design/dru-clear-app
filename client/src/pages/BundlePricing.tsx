@@ -150,7 +150,7 @@ function TermsModal({ modal, onClose }: { modal: NonNullable<ModalConfig>; onClo
         {!showPayment ? (
           <div style={{ flex: 1, display: "flex", flexDirection: "column", overflowY: "auto" }}>
             <div style={{ padding: "1.25rem 1.5rem 0" }}>
-              <p style={{ fontFamily: "'Playfair Display', serif", fontSize: "1rem", color: "#D4AF37", fontWeight: 600, marginBottom: 4 }}>DRU AI Consulting</p>
+              <img src="/dru-ai-consulting-transparent-logo.png" alt="DRU AI Consulting" style={{ height: 64, width: "auto", display: "block", marginBottom: 4 }} />
               <p style={{ fontFamily: "'Montserrat', sans-serif", fontSize: "0.62rem", letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(230,230,230,0.4)", marginBottom: 16 }}>Terms of Engagement</p>
             </div>
             <div style={{ flex: 1, overflowY: "auto", padding: "0 1.5rem" }}>
