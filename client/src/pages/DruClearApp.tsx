@@ -272,14 +272,14 @@ function buildBookingUrl(lead: LeadData): string {
 
 // ─── Logo ─────────────────────────────────────────────────────────────────────
 
-const LOGO_CDN = "/new-dru-clear-transparent-logo.png";
+const LOGO_CDN = "/dru-ai-consulting-ribbon-transparent-logo.png";
 const HEADSHOT_CDN = "/deanna-avatar.jpg";
 
 function DruLogo({ height = 64, className = "" }: { height?: number; className?: string }) {
   return (
     <img
       src={LOGO_CDN}
-      alt="DRU CLEAR™ Logo"
+      alt="DRU AI Consulting"
       className={className}
       style={{ height, width: "auto", maxWidth: "100%", objectFit: "contain", flexShrink: 0, display: "block" }}
     />
@@ -317,7 +317,6 @@ function SplashScreen({ onDone }: { onDone: () => void }) {
       <div />
       <div className="flex flex-col items-center gap-6">
         <DruLogo height={140} />
-        <p className="text-base font-medium tracking-wide text-center" style={{ color: "#FAFAF8", fontFamily: "'Inter', sans-serif" }}>DRU AI Consulting</p>
       </div>
       <p className="text-sm text-center tracking-widest uppercase" style={{ color: "rgba(230,230,230,0.55)", letterSpacing: "0.12em" }}>Leading with Intelligence and Impact</p>
     </div>
