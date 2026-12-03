@@ -8,7 +8,7 @@ const supabase = createClient(
   import.meta.env.VITE_SUPABASE_ANON_KEY
 );
 
-type ApprovalStatus = "pending" | "approved" | "rejected" | "edited" | "ready_to_use" | "read";
+type ApprovalStatus = "pending" | "approved" | "rejected" | "edited" | "ready_to_use" | "read" | "scheduled" | "posted";
 type Priority       = "URGENT" | "HIGH" | "NORMAL";
 
 interface Approval {
@@ -16,6 +16,7 @@ interface Approval {
   division: string; task_brief: string; output: string; edited_output: string | null;
   status: ApprovalStatus; priority: Priority; category: string;
   platform: string | null; source: string; archived: boolean; context: string | null;
+  scheduled_post_at?: string | null;
 }
 
 const DIVISION_COLORS: Record<string, string> = {
@@ -90,6 +91,7 @@ export default function AdminArchived() {
   const [rejectedOpen, setRejectedOpen]   = useState(false);
   const [grantsOpen, setGrantsOpen]       = useState(false);
   const [readyToUseOpen, setReadyToUseOpen] = useState(false);
+  const [scheduledOpen, setScheduledOpen]   = useState(true);
   const [reportsOpen, setReportsOpen]     = useState(false);
   const [ticketsOpen, setTicketsOpen]     = useState(false);
   const [closedTickets, setClosedTickets] = useState<ClosedTicket[]>([]);
@@ -103,7 +105,7 @@ export default function AdminArchived() {
       .select("*")
       .eq("archived", true)
       .or("category.is.null,category.neq.support_reply")
-      .or("status.in.(ready_to_use,read,rejected,needs_your_input),category.eq.sd_report")
+      .or("status.in.(ready_to_use,read,rejected,needs_your_input,scheduled,posted),category.eq.sd_report")
       .order("created_at", { ascending: false });
     if (error) console.error("Failed to fetch archived:", error);
     else setApprovals((data as Approval[]) || []);
@@ -142,6 +144,9 @@ export default function AdminArchived() {
   const readyToUse    = approvals.filter(a => a.status === "ready_to_use" && a.category !== "sd_report" && a.category !== "grant_applications");
   const readItems     = approvals.filter(a => a.status === "read" && a.category !== "grant_applications" && a.category !== "sd_report");
   const rejectedItems = approvals.filter(a => a.status === "rejected" && a.category !== "grant_applications" && a.category !== "sd_report");
+  // Scheduled posts that were archived stay listed here, before and after they post,
+  // so they can be reused. Only cards that carry a scheduled time belong here.
+  const scheduledItems = approvals.filter(a => (a.status === "scheduled" || a.status === "posted") && !!a.scheduled_post_at && a.category !== "grant_applications" && a.category !== "sd_report");
   const grantItems    = approvals.filter(a => a.category === "grant_applications");
   const reportItems   = approvals.filter(a => a.category === "sd_report");
 
@@ -271,6 +276,62 @@ export default function AdminArchived() {
     transition:"all 0.15s ease",
   });
 
+  // A scheduled card goes back to the Hub list with its schedule untouched (status stays
+  // scheduled). A card that already posted goes back as pending so it can be used again.
+  const handleRestoreScheduled = async (approval: Approval) => {
+    setRestoring(approval.id);
+    const update: Record<string, any> = { archived: false };
+    if (approval.status === "posted") update.status = "pending";
+    const { error } = await supabase.from("approvals").update(update).eq("id", approval.id);
+    if (!error) setApprovals(prev => prev.filter(a => a.id !== approval.id));
+    setRestoring(null);
+  };
+
+  const renderScheduledCard = (approval: Approval) => {
+    const badge = getBadgeInfo(approval);
+    const when = approval.scheduled_post_at
+      ? new Date(approval.scheduled_post_at).toLocaleString("en-US", { timeZone:"America/Chicago", weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) + " Central"
+      : "";
+    const isPosted = approval.status === "posted";
+    const fullText = approval.edited_output || approval.output;
+    const isExpanded = expandedIds.has(approval.id);
+    const needsTruncation = fullText.length > 500;
+    const shown = isExpanded || !needsTruncation ? fullText : fullText.slice(0, 500) + '...';
+    return (
+      <div key={approval.id} style={{ borderRadius:12, overflow:"hidden", border:"1px solid rgba(10,35,66,0.1)", borderLeft:"3px solid #D4AF37", background:"rgba(10,35,66,0.02)" }}>
+        <div style={{ background:"#071A2E", padding:"0.65rem 1rem", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap" as const, gap:"0.5rem" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:"0.5rem", flexWrap:"wrap" as const }}>
+            <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.58rem", fontWeight:700, padding:"2px 8px", borderRadius:20, background:badge.color, color:"#FFFFFF" }}>{badge.text}</span>
+            <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.55rem", fontWeight:700, padding:"2px 8px", borderRadius:20, background:"transparent", border:"1px solid #D4AF37", color:"#D4AF37" }}>
+              {isPosted ? "POSTED" : "SCHEDULED"}{when ? ` · ${when}` : ""}
+            </span>
+            <span style={{ fontFamily:"'Inter', sans-serif", color:"rgba(212,175,55,0.7)", fontSize:"0.62rem" }}>{approval.agent_name} · {approval.agent_role}</span>
+          </div>
+          <span style={{ fontFamily:"'Inter', sans-serif", color:"rgba(255,255,255,0.3)", fontSize:"0.6rem" }}>{timeAgo(approval.created_at)}</span>
+        </div>
+        <div style={{ padding:"0.875rem 1rem" }}>
+          <div>{renderDraft(shown)}</div>
+          {needsTruncation && (
+            <button onClick={() => toggleExpand(approval.id)}
+              style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#D4AF37", background:"none", border:"none", cursor:"pointer", padding:0, marginTop:"0.25rem", letterSpacing:"0.06em" }}>
+              {isExpanded ? "Show Less ↑" : "View Full ↓"}
+            </button>
+          )}
+        </div>
+        <div style={{ padding:"0 1rem 0.875rem", display:"flex", justifyContent:"flex-end", gap:"0.5rem" }}>
+          <button onClick={() => handleCopy(approval)}
+            style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.2)", background:copiedId === approval.id ? "rgba(76,175,80,0.1)" : "transparent", color:copiedId === approval.id ? "#4CAF50" : "rgba(10,35,66,0.6)", letterSpacing:"0.06em" }}>
+            {copiedId === approval.id ? "✓ Copied" : "Copy"}
+          </button>
+          <button onClick={() => handleRestoreScheduled(approval)} disabled={restoring === approval.id}
+            style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:restoring === approval.id ? 0.5 : 1 }}>
+            {restoring === approval.id ? "Restoring..." : "Restore to Hub"}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   const renderCard = (approval: Approval) => {
     const badge = getBadgeInfo(approval);
     return (
@@ -362,6 +423,25 @@ export default function AdminArchived() {
         {loading && (
           <div style={{ textAlign:"center" as const, padding:"3rem", color:"rgba(10,35,66,0.4)", fontFamily:"'Montserrat', sans-serif", fontSize:"0.75rem" }}>
             LOADING ARCHIVE...
+          </div>
+        )}
+
+        {/* Scheduled — archived posts with a schedule, kept here before and after they post */}
+        {!loading && scheduledItems.length > 0 && (
+          <div style={{ marginBottom:"1.25rem" }}>
+            <button
+              onClick={() => setScheduledOpen(prev => !prev)}
+              style={{ width:"100%", background:"rgba(212,175,55,0.06)", border:"1px solid rgba(212,175,55,0.25)", borderRadius:10, padding:"1rem 1.25rem", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", fontFamily:"'Montserrat', sans-serif" }}>
+              <span style={{ fontSize:"0.72rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#8A6E1A" }}>
+                Scheduled ({scheduledItems.length})
+              </span>
+              <span style={{ color:"rgba(212,175,55,0.6)", fontSize:"0.75rem" }}>{scheduledOpen ? "▲" : "▼"}</span>
+            </button>
+            {scheduledOpen && (
+              <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.75rem", marginTop:"0.75rem" }}>
+                {scheduledItems.map(approval => renderScheduledCard(approval))}
+              </div>
+            )}
           </div>
         )}
 
