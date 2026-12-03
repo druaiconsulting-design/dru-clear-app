@@ -1,90 +1,74 @@
 // api/social-scheduler-fire.ts
 // Called by pg_cron (dru-social-scheduler-fire) every 15 minutes, 9am-5pm Central window only.
-// Finds every approvals row that's been scheduled and whose time has arrived, sends its frozen
+// Finds every approvals row that's been scheduled and whose time has arrived, and sends its frozen
 // payload through the exact same /api/social-publisher endpoint the "Approve + Publish" button
-// uses, then marks it posted. A row that fails stays "scheduled" so the next run retries it.
+// uses. The publisher marks the card posted when every platform confirms. A card that fails goes
+// back to Approvals (pending) and is not retried automatically.
 
-export const config = { runtime: "edge" };
+import type { VercelRequest, VercelResponse } from '@vercel/node'
 
-export default async function handler(req: Request) {
-  const CORS = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "content-type, x-cron-secret",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-  };
+export const config = { maxDuration: 300 }
 
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: CORS });
+const SUPABASE_URL = 'https://dsflijqygsegonwxauce.supabase.co'
+const PUBLISHER_URL = 'https://app.druaiconsulting.com/api/social-publisher'
+const MEDIA_FIELDS = ['video_url', 'image_url', 'instagram_video_url', 'facebook_reel_url'] as const
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Access-Control-Allow-Origin', '*')
+  res.setHeader('Access-Control-Allow-Headers', 'content-type, x-cron-secret')
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
+  if (req.method === 'OPTIONS') return res.status(200).send('ok')
+
+  if (req.headers['x-cron-secret'] !== process.env.CRON_SECRET) {
+    return res.status(401).json({ error: 'Unauthorized' })
   }
 
-  const incomingSecret = req.headers.get("x-cron-secret");
-  if (incomingSecret !== process.env.CRON_SECRET) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { ...CORS, "Content-Type": "application/json" },
-    });
-  }
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!supabaseKey) return res.status(500).json({ error: 'SUPABASE_SERVICE_ROLE_KEY not set' })
+  const dbHeaders = { 'Content-Type': 'application/json', apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` }
 
-  const supabaseUrl = "https://dsflijqygsegonwxauce.supabase.co";
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseKey) {
-    return new Response(JSON.stringify({ error: "SUPABASE_SERVICE_ROLE_KEY not set" }), {
-      status: 500,
-      headers: { ...CORS, "Content-Type": "application/json" },
-    });
-  }
-  const dbHeaders = {
-    "Content-Type": "application/json",
-    apikey: supabaseKey,
-    Authorization: `Bearer ${supabaseKey}`,
-  };
-
-  const nowIso = new Date().toISOString();
+  const nowIso = new Date().toISOString()
 
   // Every "scheduled" row whose time has arrived — including any from a slot that already
   // passed before this run caught it, so nothing scheduled ever silently gets skipped.
   const dueRes = await fetch(
-    `${supabaseUrl}/rest/v1/approvals?status=eq.scheduled&scheduled_post_at=lte.${encodeURIComponent(nowIso)}&select=id,scheduled_payload`,
+    `${SUPABASE_URL}/rest/v1/approvals?status=eq.scheduled&scheduled_post_at=lte.${encodeURIComponent(nowIso)}&select=id,scheduled_payload`,
     { headers: dbHeaders }
-  );
+  )
+  if (!dueRes.ok) return res.status(502).json({ error: 'Failed to read due approvals', detail: await dueRes.text() })
+  const due = (await dueRes.json()) as { id: string; scheduled_payload: Record<string, any> | null }[]
 
-  if (!dueRes.ok) {
-    const err = await dueRes.text();
-    return new Response(JSON.stringify({ error: "Failed to read due approvals", detail: err }), {
-      status: 502,
-      headers: { ...CORS, "Content-Type": "application/json" },
-    });
-  }
-
-  const due: { id: string; scheduled_payload: Record<string, any> }[] = await dueRes.json();
-  const results: { id: string; posted: boolean }[] = [];
-
-  for (const row of due) {
-    let posted = false;
+  const results = await Promise.all(due.map(async row => {
+    let posted = false
+    let busy = false
     try {
-      const publishRes = await fetch("https://app.druaiconsulting.com/api/social-publisher", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(row.scheduled_payload),
-      });
-      posted = publishRes.ok;
+      const publishRes = await fetch(PUBLISHER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(row.scheduled_payload ?? {}),
+      })
+      posted = publishRes.ok
+      if (publishRes.status === 409) busy = !!((await publishRes.json().catch(() => null)) as any)?.busy
     } catch (e) {
-      console.error(`social-scheduler-fire: publish call failed for ${row.id}:`, e);
+      console.error(`social-scheduler-fire: publish call failed for ${row.id}:`, e)
     }
 
-    if (posted) {
-      await fetch(`${supabaseUrl}/rest/v1/approvals?id=eq.${row.id}`, {
-        method: "PATCH",
-        headers: { ...dbHeaders, Prefer: "return=minimal" },
-        body: JSON.stringify({ status: "posted" }),
-      });
+    // The publisher normally updates the card itself. If a failed card is still "scheduled"
+    // (the publisher could not be reached), return it to Approvals here.
+    if (!posted && !busy) {
+      const patch: Record<string, unknown> = { status: 'pending', scheduled_post_at: null, scheduled_payload: null, archived: false }
+      const payload = row.scheduled_payload ?? {}
+      for (const field of MEDIA_FIELDS) if (payload[field]) patch[field] = payload[field]
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/approvals?id=eq.${row.id}&status=eq.scheduled`, {
+        method: 'PATCH',
+        headers: { ...dbHeaders, Prefer: 'return=minimal' },
+        body: JSON.stringify(patch),
+      })
+      if (!r.ok) console.error(`social-scheduler-fire: could not return ${row.id} to Approvals:`, await r.text())
     }
-    // If posting failed, the row stays "scheduled" — the next 15-minute run tries it again.
 
-    results.push({ id: row.id, posted });
-  }
+    return { id: row.id, posted }
+  }))
 
-  return new Response(JSON.stringify({ checked_at: nowIso, found: due.length, results }), {
-    headers: { ...CORS, "Content-Type": "application/json" },
-  });
+  return res.status(200).json({ checked_at: nowIso, found: due.length, results })
 }

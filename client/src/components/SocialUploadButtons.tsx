@@ -1,5 +1,5 @@
 // Upload buttons for the Media box on social post cards in Approvals.
-// ImageUploadButton: saves a photo in the public social-images bucket and returns its https address.
+// ImageUploadButton: saves a photo (as a JPEG) in the public social-images bucket and returns its https address.
 // VideoUploadButton: uploads a video straight to the Social Bunny library, waits for Bunny to finish
 // preparing it, then returns the play_720p.mp4 address.
 import { useEffect, useRef, useState } from "react";
@@ -7,6 +7,38 @@ import * as tus from "tus-js-client";
 import { supabase } from "../lib/supabase";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_JPEG_BYTES = 8 * 1024 * 1024; // Instagram's photo limit
+const MAX_SIDE = 4096;                  // keeps large photos within what phone browsers can draw
+
+// Instagram takes JPEG photos only. Anything else (and any JPEG over 8 MB) is redrawn as a JPEG
+// with the same shape. Transparent areas become white.
+async function toJpeg(file: File): Promise<File> {
+  if (file.type === "image/jpeg" && file.size <= MAX_JPEG_BYTES) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode().catch(() => { throw new Error("This picture could not be opened. Choose another one."); });
+    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("This browser could not prepare the picture.");
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.92, 0.85, 0.75, 0.6]) {
+      const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, "image/jpeg", quality));
+      if (blob && blob.size <= MAX_JPEG_BYTES) {
+        return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+      }
+    }
+    throw new Error("This picture is too large to prepare. Choose a smaller one.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 async function callUpload(body: Record<string, unknown>) {
   const { data: sess } = await supabase.auth.getSession();
@@ -57,8 +89,9 @@ export function ImageUploadButton({ onUrl, accent = "#0A2342" }: { onUrl: (url: 
     setBusy(true);
     setNote({ text: "Uploading image…", error: false });
     try {
-      const up = await callUpload({ action: "image_url", filename: file.name, mime: file.type });
-      const put = await supabase.storage.from("social-images").uploadToSignedUrl(up.path, up.token, file, { contentType: file.type });
+      const jpeg = await toJpeg(file);
+      const up = await callUpload({ action: "image_url", filename: jpeg.name, mime: jpeg.type });
+      const put = await supabase.storage.from("social-images").uploadToSignedUrl(up.path, up.token, jpeg, { contentType: jpeg.type });
       if (put.error) throw new Error(put.error.message || "The image could not be saved.");
       onUrl(up.public_url);
       setNote({ text: "Image uploaded. The link is in the box.", error: false });

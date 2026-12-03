@@ -37,6 +37,44 @@ interface Approval {
   spanish_content: string | null;
   scheduled_post_at: string | null;
   scheduled_payload: Record<string, any> | null;
+  post_results: PostResults | null;
+}
+
+// Written by /api/social-publisher: what each platform answered.
+interface PostResults {
+  lock_until: string | null;
+  platforms: Record<string, { state: "sending" | "posted" | "failed" | "unconfirmed"; detail: string; at: string }>;
+}
+
+function isPublishing(approval: Approval): boolean {
+  const until = approval.post_results?.lock_until;
+  return !!until && Date.parse(until) > Date.now();
+}
+
+function PostResultsBox({ approval }: { approval: Approval }) {
+  const rows = Object.entries(approval.post_results?.platforms ?? {});
+  if (rows.length === 0) return null;
+  const busy = isPublishing(approval);
+  const somePosted = rows.some(([, r]) => r.state === "posted");
+  const someOpen = rows.some(([, r]) => r.state !== "posted");
+  return (
+    <div style={{ padding:"0 1rem 0.75rem" }}>
+      <div style={{ background:"rgba(10,35,66,0.02)", border:"1px solid rgba(10,35,66,0.08)", borderRadius:8, padding:"0.625rem 1rem", display:"flex", flexDirection:"column" as const, gap:"0.3rem" }}>
+        {rows.map(([platform, r]) => {
+          const state = r.state === "sending" && !busy ? "unconfirmed" : r.state;
+          const color = state === "posted" ? "#2E7D32" : state === "failed" ? "#C2185B" : "#8A6D0B";
+          const line = state === "posted" ? `✓ ${platform}: posted`
+            : state === "sending" ? `… ${platform}: posting`
+            : state === "failed" ? `✕ ${platform}: failed. ${r.detail}`
+            : `? ${platform}: not confirmed. Check the ${platform} page before publishing again. ${r.detail}`;
+          return <span key={platform} style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.66rem", lineHeight:1.45, color, overflowWrap:"anywhere" as const }}>{line}</span>;
+        })}
+        {approval.status === "pending" && somePosted && someOpen && !busy && (
+          <span style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.62rem", color:"rgba(10,35,66,0.55)" }}>Publishing again skips what already posted.</span>
+        )}
+      </div>
+    </div>
+  );
 }
 
 interface FlaggedComment {
@@ -321,6 +359,7 @@ function getStatusText(approval: Approval, status: "posting" | "posted" | "faile
   if (approval.category === "travis_video_production")    return status === "posted" ? "✓ Queued for Upload"  : status === "posting" ? "Approving..."        : "⚠ Approval Failed";
   if (approval.category === "video_script")               return status === "posted" ? "✓ Sent to Travis"    : status === "posting" ? "Approving..."        : "⚠ Approval Failed";
   if (approval.category === "crm_review")                 return status === "posted" ? "✓ Ryan made the approved changes" : status === "posting" ? "Ryan is making the changes..." : "⚠ Ryan's run failed";
+  if (approval.category === "social")                     return status === "posted" ? "✓ Posted"            : status === "posting" ? "Posting..."          : "⚠ Not All Posted";
   return status === "posted" ? "✓ Posted" : status === "posting" ? "Posting..." : "⚠ Post Failed";
 }
 
@@ -806,7 +845,7 @@ export default function AdminApprovals() {
     };
 
   const setMediaUrl = (id: string, field: keyof MediaState, value: string) =>
-    setMediaUrls(prev => ({ ...prev, [id]: { ...getMediaUrls(id), [field]: value } }));
+    setMediaUrls(prev => ({ ...prev, [id]: { ...(prev[id] ?? getMediaUrls(id, approvals.find(a => a.id === id))), [field]: value } }));
 
   const getActivePlatformTab = (id: string): PlatformTab => platformTabs[id] ?? 'LinkedIn';
 
@@ -1569,6 +1608,8 @@ export default function AdminApprovals() {
       });
       return res.ok;
     } catch { return false; }
+    // The publisher saves each platform's answer and the card's status, so reload the card.
+    finally { await fetchApprovals(); }
   };
 
   // Fires an approved newsletter (Email-platform) card to the real GHL send mechanism —
@@ -1644,8 +1685,6 @@ export default function AdminApprovals() {
     const approval = approvals.find(a => a.id === id);
     if (!approval) { setSaving(null); return; }
 
-    const media = getMediaUrls(id, approval);
-
     const updatePayload: Record<string, any> = { status: "approved" };
     // Business Outlook Corrections: Approve means she is done with the card -- it goes to Archived.
     if (approval.category === "business_outlook_corrections") updatePayload.archived = true;
@@ -1655,15 +1694,10 @@ export default function AdminApprovals() {
       ? (crmChecked[id] ?? []).filter(job => crmReport.sections.some(s => s.job === job && s.changes.length > 0))
       : [];
     if (crmReport) updatePayload.original_content = JSON.stringify({ ...crmReport, checked: crmJobs, approved_at: new Date().toISOString() });
-    if (approval.category === "social") {
-      if (media.video_url) updatePayload.video_url = media.video_url;
-      if (media.image_url) updatePayload.image_url = media.image_url;
-      if (media.instagram_video_url) updatePayload.instagram_video_url = media.instagram_video_url;
-      if (media.facebook_reel_url) updatePayload.facebook_reel_url = media.facebook_reel_url;
+    if (approval.category !== "social") {
+      const { error } = await supabase.from("approvals").update(updatePayload).eq("id", id);
+      if (error) { setSaving(null); return; }
     }
-
-    const { error } = await supabase.from("approvals").update(updatePayload).eq("id", id);
-    if (error) { setSaving(null); return; }
     if (approval.category === "business_outlook_corrections") {
       setApprovals(prev => prev.filter(a => a.id !== id));
       setSaving(null);
@@ -1906,10 +1940,10 @@ export default function AdminApprovals() {
     if (!approval) { setSaving(null); return; }
     await writeAgentCorrection(approval.agent_name, note, id, "edit");
     setCorrectionNote("");
-    const media = getMediaUrls(id, approval);
     const isMulti = isMultiPlatformCard(approval);
 
-    const updatePayload: Record<string, any> = { status: "approved" };
+    // A social card is marked approved by the publisher, after the platforms confirm.
+    const updatePayload: Record<string, any> = approval.category === "social" ? {} : { status: "approved" };
     const multiEdit = isMulti && !!editingPlatform;
     if (multiEdit) {
       updatePayload.linkedin_content = editAll.LinkedIn;
@@ -1918,14 +1952,9 @@ export default function AdminApprovals() {
     }
     const mainText = multiEdit ? editAll.LinkedIn : editText;
     updatePayload.edited_output = mainText;
-    if (approval.category === "social") {
-      if (media.video_url) updatePayload.video_url = media.video_url;
-      if (media.image_url) updatePayload.image_url = media.image_url;
-      if (media.instagram_video_url) updatePayload.instagram_video_url = media.instagram_video_url;
-      if (media.facebook_reel_url) updatePayload.facebook_reel_url = media.facebook_reel_url;
-    }
 
-    await supabase.from("approvals").update(updatePayload).eq("id", id);
+    const { error: saveError } = await supabase.from("approvals").update(updatePayload).eq("id", id);
+    if (saveError && approval.category === "social") { setSaving(null); return; }
     setEditingId(null);
     setEditingPlatform(null);
 
@@ -2477,6 +2506,8 @@ export default function AdminApprovals() {
                     </div>
                   </div>}
 
+                  {approval.category === "social" && <PostResultsBox approval={approval} />}
+
                   {/* Platform Toggles — multi-platform pending cards */}
                   {isMulti && approval.status === "pending" && editingId !== approval.id && (
                     <div style={{ padding:"0 1rem 0.75rem" }}>
@@ -2815,7 +2846,7 @@ export default function AdminApprovals() {
                           ) : (
                             <button
                               onClick={() => handleApprove(approval.id)}
-                              disabled={saving === approval.id || (isMulti && getSelectedPlatforms(approval.id).length === 0)}
+                              disabled={saving === approval.id || publishStatus[approval.id] === "posting" || isPublishing(approval) || (isMulti && getSelectedPlatforms(approval.id).length === 0)}
                               style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || (isMulti && getSelectedPlatforms(approval.id).length === 0)) ? 0.6 : 1 }}>
                               {saving === approval.id ? "..." : isCCReply ? "Approve + Post →" : isCCPost ? "Approve + Post →" : isUpsell ? "Approve + Send →" : isLead ? "Approve + Route →" : isSocial ? "Approve + Publish →" : isTravisVideo ? "Approve + Upload →" : isVideoScript ? "Approve Script ✓" : (approval.category === "social_response" || approval.category === "support_reply") ? "Send Reply ✓" : crmReportCard ? (crmCheckedJobs.length > 0 ? `Approve Checked ✓ (${crmCheckedJobs.length})` : "Approve (nothing checked)") : "Approve ✓"}
                             </button>
@@ -2824,7 +2855,7 @@ export default function AdminApprovals() {
                           {isSocial && !isReadyToUse && approval.status === 'pending' && approval.category === 'social' && (
                             <button
                               onClick={() => setSchedulerOpenId(schedulerOpenId === approval.id ? null : approval.id)}
-                              disabled={isMulti && getSelectedPlatforms(approval.id).length === 0}
+                              disabled={publishStatus[approval.id] === "posting" || isPublishing(approval) || (isMulti && getSelectedPlatforms(approval.id).length === 0)}
                               style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"1px solid #D4AF37", background: schedulerOpenId === approval.id ? "#D4AF37" : "transparent", color: schedulerOpenId === approval.id ? "#0A2342" : "#D4AF37", letterSpacing:"0.06em", opacity:(isMulti && getSelectedPlatforms(approval.id).length === 0) ? 0.5 : 1 }}>
                               Approve + Schedule {schedulerOpenId === approval.id ? "▲" : "▾"}
                             </button>
@@ -2872,7 +2903,7 @@ export default function AdminApprovals() {
                               Approve + Schedule {schedulerOpenId === approval.id ? "▲" : "▾"}
                             </button>
                           )}
-                          <button onClick={() => handleEditSave(approval.id)} disabled={saving === approval.id || !correctionNote.trim()} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || !correctionNote.trim()) ? 0.5 : 1 }}>
+                          <button onClick={() => handleEditSave(approval.id)} disabled={saving === approval.id || publishStatus[approval.id] === "posting" || isPublishing(approval) || !correctionNote.trim()} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || !correctionNote.trim()) ? 0.5 : 1 }}>
                             {saving === approval.id ? "Saving..." : isMulti ? "Save & Publish" : "Save & Approve"}
                           </button>
                         </>
