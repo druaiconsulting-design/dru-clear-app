@@ -756,6 +756,8 @@ export default function AdminApprovals() {
   const [editingId, setEditingId]             = useState<string | null>(null);
   const [editText, setEditText]               = useState("");
   const [editingPlatform, setEditingPlatform] = useState<PlatformTab | null>(null);
+  // Posts that carry LinkedIn, Facebook and Instagram text open all three for editing at once.
+  const [editAll, setEditAll]                   = useState<Record<PlatformTab, string>>({ LinkedIn:"", Facebook:"", Instagram:"" });
   const [saving, setSaving]                   = useState<string | null>(null);
   const [rejectingId, setRejectingId]         = useState<string | null>(null);
   const [correctionNote, setCorrectionNote]   = useState("");
@@ -1777,9 +1779,10 @@ export default function AdminApprovals() {
     setScheduling(id);
     const media = getMediaUrls(id, approval);
     const isMulti = isMultiPlatformCard(approval);
-    const linkedinText  = isEditing && isMulti && editingPlatform === 'LinkedIn'  ? editText : (approval.linkedin_content ?? approval.output);
-    const facebookText  = isEditing && isMulti && editingPlatform === 'Facebook'  ? editText : (approval.facebook_content ?? "");
-    const instagramText = isEditing && isMulti && editingPlatform === 'Instagram' ? editText : (approval.instagram_caption ?? "");
+    const multiEdit = isEditing && isMulti && !!editingPlatform;
+    const linkedinText  = multiEdit ? editAll.LinkedIn  : (approval.linkedin_content ?? approval.output);
+    const facebookText  = multiEdit ? editAll.Facebook  : (approval.facebook_content ?? "");
+    const instagramText = multiEdit ? editAll.Instagram : (approval.instagram_caption ?? "");
     const payload = isMulti ? {
       approval_id: approval.id,
       linkedin_content: linkedinText,
@@ -1805,10 +1808,12 @@ export default function AdminApprovals() {
       scheduled_payload: payload,
     };
     if (isEditing) {
-      updatePayload.edited_output = editText;
-      if (isMulti && editingPlatform === 'LinkedIn')  updatePayload.linkedin_content = editText;
-      if (isMulti && editingPlatform === 'Facebook')  updatePayload.facebook_content = editText;
-      if (isMulti && editingPlatform === 'Instagram') updatePayload.instagram_caption = editText;
+      updatePayload.edited_output = multiEdit ? editAll.LinkedIn : editText;
+      if (multiEdit) {
+        updatePayload.linkedin_content = editAll.LinkedIn;
+        updatePayload.facebook_content = editAll.Facebook;
+        updatePayload.instagram_caption = editAll.Instagram;
+      }
     }
 
     const { error } = await supabase.from("approvals").update(updatePayload).eq("id", id);
@@ -1859,11 +1864,38 @@ export default function AdminApprovals() {
       const tab = getActivePlatformTab(approval.id);
       setEditingPlatform(tab);
       setEditText(getActivePlatformContent(approval));
+      setEditAll({
+        LinkedIn:  approval.linkedin_content ?? approval.output,
+        Facebook:  approval.facebook_content ?? "",
+        Instagram: approval.instagram_caption ?? "",
+      });
     } else {
       setEditingPlatform(null);
       const rawText = approval.edited_output || approval.output;
       setEditText(approval.category === 'community_post' ? stripUpsellSignal(rawText) : rawText);
     }
+  };
+
+  // Save: stores the text of all three platforms and leaves the card pending. It does not
+  // publish or schedule, and it asks for no correction note.
+  const handleEditSaveOnly = async (id: string) => {
+    const approval = approvals.find(a => a.id === id);
+    if (!approval || !isMultiPlatformCard(approval) || !editingPlatform) return;
+    setSaving(id);
+    const update = {
+      linkedin_content: editAll.LinkedIn,
+      facebook_content: editAll.Facebook,
+      instagram_caption: editAll.Instagram,
+      edited_output: editAll.LinkedIn,
+    };
+    const { error } = await supabase.from("approvals").update(update).eq("id", id);
+    if (!error) {
+      setApprovals(prev => prev.map(a => a.id === id ? { ...a, ...update } : a));
+      setEditingId(null);
+      setEditingPlatform(null);
+      setCorrectionNote("");
+    }
+    setSaving(null);
   };
 
   const handleEditSave = async (id: string) => {
@@ -1878,12 +1910,14 @@ export default function AdminApprovals() {
     const isMulti = isMultiPlatformCard(approval);
 
     const updatePayload: Record<string, any> = { status: "approved" };
-    if (isMulti && editingPlatform) {
-      if (editingPlatform === 'LinkedIn') updatePayload.linkedin_content = editText;
-      if (editingPlatform === 'Facebook') updatePayload.facebook_content = editText;
-      if (editingPlatform === 'Instagram') updatePayload.instagram_caption = editText;
+    const multiEdit = isMulti && !!editingPlatform;
+    if (multiEdit) {
+      updatePayload.linkedin_content = editAll.LinkedIn;
+      updatePayload.facebook_content = editAll.Facebook;
+      updatePayload.instagram_caption = editAll.Instagram;
     }
-    updatePayload.edited_output = editText;
+    const mainText = multiEdit ? editAll.LinkedIn : editText;
+    updatePayload.edited_output = mainText;
     if (approval.category === "social") {
       if (media.video_url) updatePayload.video_url = media.video_url;
       if (media.image_url) updatePayload.image_url = media.image_url;
@@ -1906,12 +1940,12 @@ export default function AdminApprovals() {
       setPublishStatus(prev => ({ ...prev, [id]: ok ? "posted" : "failed" }));
     } else if (approval.category === "social") {
       setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
-      const overrideContent = isMulti && editingPlatform ? {
-        linkedin: editingPlatform === 'LinkedIn' ? editText : (approval.linkedin_content ?? approval.output),
-        facebook: editingPlatform === 'Facebook' ? editText : (approval.facebook_content ?? ''),
-        instagram: editingPlatform === 'Instagram' ? editText : (approval.instagram_caption ?? ''),
+      const overrideContent = multiEdit ? {
+        linkedin: editAll.LinkedIn,
+        facebook: editAll.Facebook,
+        instagram: editAll.Instagram,
       } : undefined;
-      const ok = await fireSocialPublisher({ ...approval, edited_output: editText }, overrideContent);
+      const ok = await fireSocialPublisher({ ...approval, edited_output: mainText }, overrideContent);
       setPublishStatus(prev => ({ ...prev, [id]: ok ? "posted" : "failed" }));
     } else if (approval.category === "community_post") {
       setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
@@ -2276,7 +2310,7 @@ export default function AdminApprovals() {
                           }}
                         >
                           {platform}
-                          {editingId === approval.id && editingPlatform === platform && (
+                          {editingId === approval.id && editingPlatform !== null && (
                             <span style={{ marginLeft:4, opacity:0.8 }}>✏</span>
                           )}
                         </button>
@@ -2348,11 +2382,11 @@ export default function AdminApprovals() {
                       <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, marginBottom:"0.5rem" }}>{draftHead}</p>
                       {editingId === approval.id ? (
                         <>
-                          <textarea value={editText} onChange={e => setEditText(e.target.value)} style={{ width:"100%", minHeight:isBriefing ? 200 : 100, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none" }} />
+                          <textarea value={isMulti && editingPlatform ? editAll[activePlatformTab] : editText} onChange={e => isMulti && editingPlatform ? setEditAll(prev => ({ ...prev, [activePlatformTab]: e.target.value })) : setEditText(e.target.value)} style={{ width:"100%", minHeight:isBriefing ? 200 : 100, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none" }} />
                           <textarea
                             value={correctionNote}
                             onChange={e => setCorrectionNote(e.target.value)}
-                            placeholder="What was off? (required — this trains the agent)"
+                            placeholder={isMulti && editingPlatform ? "What was off? (required to publish or schedule — this trains the agent)" : "What was off? (required — this trains the agent)"}
                             rows={2}
                             style={{ width:"100%", marginTop:"0.5rem", fontFamily:"'Montserrat', sans-serif", fontSize:"0.7rem", padding:"0.5rem", borderRadius:6, border:"1px solid rgba(212,175,55,0.4)", resize:"vertical" as const, boxSizing:"border-box" as const, background:"#FFFFFF", color:"#0A2342" }}
                           />
@@ -2823,6 +2857,12 @@ export default function AdminApprovals() {
                       {editingId === approval.id && (
                         <>
                           <button onClick={() => { setEditingId(null); setEditingPlatform(null); setCorrectionNote(""); if (schedulerOpenId === approval.id) setSchedulerOpenId(null); }} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.2)", background:"transparent", color:"rgba(10,35,66,0.5)", letterSpacing:"0.06em" }}>Cancel</button>
+                          {isMulti && editingPlatform && (
+                            <button onClick={() => handleEditSaveOnly(approval.id)} disabled={saving === approval.id}
+                              style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#0A2342", color:"#FAFAF8", letterSpacing:"0.06em", opacity:saving === approval.id ? 0.5 : 1 }}>
+                              {saving === approval.id ? "Saving..." : "Save"}
+                            </button>
+                          )}
                           {/* Approve + Schedule while editing — same picker as the card, correction note required */}
                           {isSocial && !isReadyToUse && approval.status === 'pending' && approval.category === 'social' && (
                             <button
@@ -2833,7 +2873,7 @@ export default function AdminApprovals() {
                             </button>
                           )}
                           <button onClick={() => handleEditSave(approval.id)} disabled={saving === approval.id || !correctionNote.trim()} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || !correctionNote.trim()) ? 0.5 : 1 }}>
-                            {saving === approval.id ? "Saving..." : isMulti ? `Save ${editingPlatform} & Publish` : "Save & Approve"}
+                            {saving === approval.id ? "Saving..." : isMulti ? "Save & Publish" : "Save & Approve"}
                           </button>
                         </>
                       )}
