@@ -16,7 +16,8 @@ interface Approval {
   division: string; task_brief: string; output: string; edited_output: string | null;
   status: ApprovalStatus; priority: Priority; category: string;
   platform: string | null; source: string; archived: boolean; context: string | null;
-  scheduled_post_at?: string | null;
+  scheduled_post_at?: string | null; scheduled_payload?: Record<string, any> | null;
+  image_url?: string | null; video_url?: string | null; instagram_video_url?: string | null; facebook_reel_url?: string | null;
 }
 
 const DIVISION_COLORS: Record<string, string> = {
@@ -276,12 +277,17 @@ export default function AdminArchived() {
     transition:"all 0.15s ease",
   });
 
-  // A scheduled card goes back to the Hub list with its schedule untouched (status stays
-  // scheduled). A card that already posted goes back as pending so it can be used again.
+  // Restore to Hub puts the card back as a normal pending post, the same as every other
+  // restored card, so Edit, Approve + Schedule and the other buttons all work. Its old
+  // schedule is cleared (Approve + Schedule sets a new one). The photo and video links held
+  // in the old schedule are kept on the card so the media stays attached.
   const handleRestoreScheduled = async (approval: Approval) => {
     setRestoring(approval.id);
-    const update: Record<string, any> = { archived: false };
-    if (approval.status === "posted") update.status = "pending";
+    const payload = (approval.scheduled_payload ?? {}) as Record<string, any>;
+    const update: Record<string, any> = { archived: false, status: "pending", scheduled_post_at: null, scheduled_payload: null };
+    (["image_url", "video_url", "instagram_video_url", "facebook_reel_url"] as const).forEach(k => {
+      if (!approval[k] && payload[k]) update[k] = payload[k];
+    });
     const { error } = await supabase.from("approvals").update(update).eq("id", approval.id);
     if (!error) setApprovals(prev => prev.filter(a => a.id !== approval.id));
     setRestoring(null);
