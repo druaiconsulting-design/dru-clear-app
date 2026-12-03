@@ -293,7 +293,7 @@ async function runWithIsabellaGate(
     const review1 = await runIsabellaReview(parsed1.script, agentName, 1);
 
     if (review1.pass) {
-      const approvalId = await writeVideoScriptApproval({ agentId, agentName, division, title, taskBrief, ...parsed1 });
+      const approvalId = await writeVideoScriptApproval({ agentId, agentName, division, title, taskBrief, scriptText: parsed1.script, ...parsed1 });
       if (approvalId) await fireVideoScriptSMS(agentName, approvalId);
       console.log(`[travis-video-scripts] ${agentName} passed Isabella (attempt 1) → approval ${approvalId}`);
       return { approvalId, result: 'passed' };
@@ -306,7 +306,7 @@ async function runWithIsabellaGate(
     const review2 = await runIsabellaReview(parsed2.script, agentName, 2, review1.reason);
 
     if (review2.pass) {
-      const approvalId = await writeVideoScriptApproval({ agentId, agentName, division, title, taskBrief, ...parsed2 });
+      const approvalId = await writeVideoScriptApproval({ agentId, agentName, division, title, taskBrief, scriptText: parsed2.script, ...parsed2 });
       if (approvalId) await fireVideoScriptSMS(agentName, approvalId);
       console.log(`[travis-video-scripts] ${agentName} passed Isabella (attempt 2) → approval ${approvalId}`);
       return { approvalId, result: 'passed' };
