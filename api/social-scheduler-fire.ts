@@ -1,9 +1,10 @@
 // api/social-scheduler-fire.ts
 // Called by pg_cron (dru-social-scheduler-fire) every 15 minutes, 9am-5pm Central window only.
-// Finds every approvals row that's been scheduled and whose time has arrived, and sends its frozen
-// payload through the exact same /api/social-publisher endpoint the "Approve + Publish" button
-// uses. The publisher marks the card posted when every platform confirms. A card that fails goes
-// back to Approvals (pending) and is not retried automatically.
+// Finds every approvals row that's been scheduled and whose time has arrived. A post sends its
+// frozen payload through the same /api/social-publisher endpoint the Post button uses; an email goes
+// through the same /api/ghl-newsletter-dispatch endpoint the Send Email button uses, and its
+// recipient list is gathered at that moment. A card that fails goes back to the Intelligence Hub
+// (pending) and is not retried automatically.
 
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 
@@ -11,6 +12,7 @@ export const config = { maxDuration: 300 }
 
 const SUPABASE_URL = 'https://dsflijqygsegonwxauce.supabase.co'
 const PUBLISHER_URL = 'https://app.druaiconsulting.com/api/social-publisher'
+const EMAIL_URL = 'https://app.druaiconsulting.com/api/ghl-newsletter-dispatch'
 const MEDIA_FIELDS = ['video_url', 'image_url', 'instagram_video_url', 'facebook_reel_url'] as const
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -32,20 +34,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Every "scheduled" row whose time has arrived — including any from a slot that already
   // passed before this run caught it, so nothing scheduled ever silently gets skipped.
   const dueRes = await fetch(
-    `${SUPABASE_URL}/rest/v1/approvals?status=eq.scheduled&scheduled_post_at=lte.${encodeURIComponent(nowIso)}&select=id,scheduled_payload`,
+    `${SUPABASE_URL}/rest/v1/approvals?status=eq.scheduled&scheduled_post_at=lte.${encodeURIComponent(nowIso)}&select=id,category,scheduled_payload`,
     { headers: dbHeaders }
   )
   if (!dueRes.ok) return res.status(502).json({ error: 'Failed to read due approvals', detail: await dueRes.text() })
-  const due = (await dueRes.json()) as { id: string; scheduled_payload: Record<string, any> | null }[]
+  const due = (await dueRes.json()) as { id: string; category: string | null; scheduled_payload: Record<string, any> | null }[]
 
   const results = await Promise.all(due.map(async row => {
     let posted = false
     let busy = false
     try {
-      const publishRes = await fetch(PUBLISHER_URL, {
+      const isEmail = row.category === 'email'
+      const publishRes = await fetch(isEmail ? EMAIL_URL : PUBLISHER_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(row.scheduled_payload ?? {}),
+        body: JSON.stringify(isEmail ? { approval_id: row.id } : row.scheduled_payload ?? {}),
       })
       posted = publishRes.ok
       if (publishRes.status === 409) busy = !!((await publishRes.json().catch(() => null)) as any)?.busy

@@ -25,6 +25,9 @@
     "api/social-scheduler-fire.ts": {
       "maxDuration": 300
     },
+    "api/ghl-newsletter-dispatch.ts": {
+      "maxDuration": 300
+    },
     "api/sd-report-approve.ts": {
       "maxDuration": 300
     },

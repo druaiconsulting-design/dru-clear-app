@@ -1,9 +1,14 @@
 // api/ghl-newsletter-dispatch.ts
-// Sends an approved LEAD, CLARITY, WIN! Newsletter/Jaylen email to its real recipient list via
-// GHL's Conversations/Messages send API.
+// Sends one approved LEAD, CLARITY, WIN! Newsletter or Jaylen email card to its real recipient list
+// through GHL's Conversations/Messages send API.
 //
-// Fires from AdminApprovals.tsx's handleApprove() when an Email-platform card is approved
-// (fireEmailDispatch), instead of the LinkedIn/Facebook/Instagram social-publisher path.
+// Called by the Send Email button in the Intelligence Hub, and by social-scheduler-fire for a
+// scheduled email. The request carries approval_id; the text and the list type are read from the card.
+//
+// Every person is sent on their own and recorded in email_sends (Dec 3, 2026). One person failing
+// never stops the others. When every send succeeds the card is marked sent and archived. When any
+// are missed the card stays in the Hub with the counts, and sending again reaches only the missed
+// people.
 //
 // Uses GHL_PRIVATE_INTEGRATIONS_KEY — plural "INTEGRATIONS" — NOT GHL_API_KEY (a different,
 // older credential used elsewhere in this codebase for Omar/Ryan's lead scoring).
@@ -22,7 +27,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createClient } from '@supabase/supabase-js';
 import { unsubscribeUrl } from './_lib/newsletterUnsubscribe.js';
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 300 };
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -32,6 +37,11 @@ const supabase = createClient(
 const GHL_API_BASE = 'https://services.leadconnectorhq.com';
 const GHL_LOCATION_ID = 'gl07I4JnbkGgW8zJprSz';
 const GHL_VERSION = '2021-07-28';
+const GHL_TIMEOUT_MS = 30_000;
+const SEND_BUDGET_MS = 230_000;      // stop starting new sends with time left to save the results
+const LOCK_MS = 6 * 60 * 1000;       // longer than this function can run
+const BATCH_SIZE = 5;
+const PAGE_SIZE = 1000;
 
 // Maps each newsletter/weekly-email trigger_type to which Supabase table holds its
 // recipients. Aug 19, 2026 — replaces GHL tag search entirely. The GHL tags themselves still
@@ -49,28 +59,27 @@ const TIER_SOURCE_MAP: Record<string, { table: 'non_members' | 'profiles'; tierV
   jaylen_weekly_accelerator: { table: 'profiles', tierValue: 'accelerator' },
 };
 
-async function getSupabaseTierContacts(trigger_type: string, apiKey: string): Promise<Array<{ id: string; firstName: string | null; email: string }>> {
-  const source = TIER_SOURCE_MAP[trigger_type];
-  if (!source) return [];
+type Recipient = { email: string; firstName: string | null; ghlContactId: string | null };
 
-  let rows: Array<{ email: string; first_name: string | null; ghl_contact_id?: string | null }> = [];
-  if (source.table === 'non_members') {
-    const { data, error } = await supabase.from('non_members').select('email, first_name, ghl_contact_id').is('converted_at', null).is('unsubscribed_at', null);
-    if (error) { console.error('[ghl-newsletter-dispatch] non_members query failed:', error); return []; }
-    rows = data ?? [];
-  } else {
-    const { data, error } = await supabase.from('profiles').select('email, first_name').eq('tier', source.tierValue).eq('newsletter_subscribed', true);
-    if (error) { console.error('[ghl-newsletter-dispatch] profiles query failed:', error); return []; }
-    rows = data ?? [];
+// Reads every row of a query, a page at a time. A failed read throws, so an empty result always
+// means the list really is empty.
+async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as T[];
+    all.push(...rows);
+    if (rows.length < PAGE_SIZE) return all;
   }
+}
 
-  const contactsOut: Array<{ id: string; firstName: string | null; email: string }> = [];
-  for (const row of rows) {
-    const contactId = row.ghl_contact_id || await findContactIdByEmail(row.email, apiKey);
-    if (contactId) contactsOut.push({ id: contactId, firstName: row.first_name, email: row.email });
-    else console.error(`[ghl-newsletter-dispatch] No GHL contact for ${row.email} — skipped`);
-  }
-  return contactsOut;
+async function getTierRecipients(source: { table: 'non_members' | 'profiles'; tierValue?: string }): Promise<Recipient[]> {
+  const rows = await readAll<{ email: string; first_name: string | null; ghl_contact_id?: string | null }>((from, to) =>
+    source.table === 'non_members'
+      ? supabase.from('non_members').select('email, first_name, ghl_contact_id').is('converted_at', null).is('unsubscribed_at', null).order('email').range(from, to)
+      : supabase.from('profiles').select('email, first_name').eq('tier', source.tierValue).eq('newsletter_subscribed', true).order('email').range(from, to));
+  return rows.filter(r => r.email).map(r => ({ email: r.email, firstName: r.first_name, ghlContactId: r.ghl_contact_id ?? null }));
 }
 
 // Jaylen's non-member 5-email sequence (Aug 2026) doesn't use tags at all — recipients are
@@ -174,6 +183,7 @@ async function sendEmailToContact(contactId: string, subject: string, html: stri
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, Version: GHL_VERSION },
       body: JSON.stringify({ type: 'Email', contactId, subject, html }),
+      signal: AbortSignal.timeout(GHL_TIMEOUT_MS),
     });
     if (res.ok) return 'sent';
     const text = await res.text();
@@ -197,6 +207,7 @@ async function isUnsubscribedInGhl(contactId: string, apiKey: string): Promise<b
   try {
     const res = await fetch(`${GHL_API_BASE}/contacts/${contactId}`, {
       headers: { Authorization: `Bearer ${apiKey}`, Version: GHL_VERSION },
+      signal: AbortSignal.timeout(GHL_TIMEOUT_MS),
     });
     if (!res.ok) { console.error(`[ghl-newsletter-dispatch] Unsubscribe check failed for contact ${contactId}: ${res.status} ${await res.text()}`); return null; }
     const data = await res.json();
@@ -247,42 +258,46 @@ async function sendIfSubscribed(
   return result;
 }
 
-// Re-computes who's currently due for this stage at dispatch/approval time (not a frozen
-// list from when the content was generated) — simpler than threading a recipient list
-// through the CSQ->approval pipeline, and correct as long as approval happens same-day,
-// which is the norm. If approval happens later than the generation day, this naturally
-// picks up anyone newly due since then too, rather than silently missing them.
-async function getDueSequenceContacts(stage: number): Promise<Array<{ email: string; ghl_contact_id: string | null; first_name: string | null }>> {
-  const { data, error } = await supabase
-    .from('jaylen_sequence_progress')
-    .select('email, ghl_contact_id, first_name, current_email_number, signup_date')
-    .eq('sequence_complete', false)
-    .eq('current_email_number', stage - 1);
-  if (error) { console.error('[ghl-newsletter-dispatch] Sequence lookup failed:', error); return []; }
+// Re-computes who's currently due for this stage at send time (not a frozen list from when the
+// content was written), so anyone newly due by the time of the first send is included.
+async function getSequenceRecipients(stage: number): Promise<Recipient[]> {
+  const rows = await readAll<{ email: string; ghl_contact_id: string | null; first_name: string | null; signup_date: string }>((from, to) =>
+    supabase.from('jaylen_sequence_progress')
+      .select('email, ghl_contact_id, first_name, current_email_number, signup_date')
+      .eq('sequence_complete', false)
+      .eq('current_email_number', stage - 1)
+      .order('email')
+      .range(from, to));
 
   const offset = SEQUENCE_DAY_OFFSETS[stage] ?? 0;
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  return (data ?? [])
+  return rows
     .filter(row => {
       const signup = new Date(row.signup_date + 'T00:00:00');
       const daysSince = Math.floor((today.getTime() - signup.getTime()) / 86400000);
       return daysSince >= offset;
     })
-    .map(row => ({ email: row.email, ghl_contact_id: row.ghl_contact_id, first_name: row.first_name }));
+    .map(row => ({ email: row.email, firstName: row.first_name, ghlContactId: row.ghl_contact_id }));
 }
 
 // GHL's official upsert endpoint — finds-or-creates by email using GHL's own duplicate
 // detection, replacing the unverified advanced-search approach entirely.
 // https://marketplace.gohighlevel.com/docs/ghl/contacts/upsert-contact
 async function findContactIdByEmail(email: string, apiKey: string): Promise<string | null> {
-  const res = await fetch(`${GHL_API_BASE}/contacts/upsert`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, Version: GHL_VERSION },
-    body: JSON.stringify({ locationId: GHL_LOCATION_ID, email }),
-  });
-  if (!res.ok) { console.error(`[ghl-newsletter-dispatch] Contact upsert failed: ${res.status} ${await res.text()}`); return null; }
-  const data = await res.json();
-  return data.contact?.id ?? null;
+  try {
+    const res = await fetch(`${GHL_API_BASE}/contacts/upsert`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, Version: GHL_VERSION },
+      body: JSON.stringify({ locationId: GHL_LOCATION_ID, email }),
+      signal: AbortSignal.timeout(GHL_TIMEOUT_MS),
+    });
+    if (!res.ok) { console.error(`[ghl-newsletter-dispatch] Contact upsert failed: ${res.status} ${await res.text()}`); return null; }
+    const data = await res.json();
+    return data.contact?.id ?? null;
+  } catch (err) {
+    console.error('[ghl-newsletter-dispatch] Contact lookup error:', err);
+    return null;
+  }
 }
 
 async function markSequenceSent(email: string, stage: number): Promise<void> {
@@ -293,73 +308,175 @@ async function markSequenceSent(email: string, stage: number): Promise<void> {
   if (error) console.error(`[ghl-newsletter-dispatch] Failed to update sequence progress for ${email}:`, error);
 }
 
+// ── THE RECORD OF EACH SEND ──
+type Outcome = 'pending' | 'sent' | 'unsubscribed' | 'missed' | 'removed';
+type SendRecord = { email: string; outcome: Outcome };
+type SendResults = {
+  rev: number;
+  lock_until: string | null;
+  sent: number;
+  unsubscribed: number;
+  missed: number;
+  total: number;
+  at: string;
+  error: string | null;
+};
+
+const key = (email: string) => email.trim().toLowerCase();
+
+const readRecords = (approvalId: string) => readAll<SendRecord>((from, to) =>
+  supabase.from('email_sends').select('email, outcome').eq('approval_id', approvalId).order('email').range(from, to));
+
+async function recordOutcome(approvalId: string, email: string, outcome: Outcome, detail: string | null): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { error } = await supabase.from('email_sends')
+      .update({ outcome, detail, updated_at: new Date().toISOString() })
+      .eq('approval_id', approvalId).eq('email', key(email));
+    if (!error) return;
+    console.error(`[ghl-newsletter-dispatch] Could not record ${outcome} for ${email}:`, error);
+  }
+}
+
+// Sends to one person. Anything that goes wrong counts that person as missed and leaves the rest alone.
+async function sendToOne(
+  r: Recipient, table: 'non_members' | 'profiles' | 'sequence', stage: number | null,
+  subject: string, html: string, apiKey: string
+): Promise<{ outcome: 'sent' | 'unsubscribed' | 'missed'; detail: string | null }> {
+  let result: 'sent' | 'failed' | 'unsubscribed';
+  try {
+    const contactId = r.ghlContactId || await findContactIdByEmail(r.email, apiKey);
+    if (!contactId) return { outcome: 'missed', detail: 'GHL did not return a contact for this address.' };
+    result = await sendIfSubscribed(contactId, r.email, table, subject, personalize(html, r.firstName), apiKey);
+  } catch (err) {
+    console.error(`[ghl-newsletter-dispatch] Could not send to ${r.email}:`, err);
+    return { outcome: 'missed', detail: 'The send did not go through.' };
+  }
+  if (result === 'failed') return { outcome: 'missed', detail: 'GHL did not accept or confirm the send.' };
+  if (result === 'sent' && stage !== null) {
+    try { await markSequenceSent(r.email, stage); }
+    catch (err) { console.error(`[ghl-newsletter-dispatch] Failed to update sequence progress for ${r.email}:`, err); }
+  }
+  return { outcome: result, detail: null };
+}
+
+// The first run records the whole list before anything is sent. Later runs send only to the people
+// still recorded as missed.
+async function sendCard(approvalId: string, triggerType: string, content: string, apiKey: string): Promise<void> {
+  const started = Date.now();
+  if (!content.trim()) throw new Error('The card has no email text.');
+
+  const sequenceMatch = /^jaylen_sequence_(\d)$/.exec(triggerType);
+  const stage = sequenceMatch ? parseInt(sequenceMatch[1], 10) : null;
+  const source = TIER_SOURCE_MAP[triggerType];
+  if (stage === null && !source) throw new Error('This email has no recipient list, so nothing was sent.');
+
+  const records = await readRecords(approvalId);
+  const current = stage !== null ? await getSequenceRecipients(stage) : await getTierRecipients(source);
+  const byEmail = new Map(current.map(r => [key(r.email), r]));
+
+  let toSend: Recipient[] = [];
+  if (records.length === 0) {
+    toSend = Array.from(byEmail.values());
+    if (toSend.length > 0) {
+      const { error } = await supabase.from('email_sends')
+        .insert(toSend.map(r => ({ approval_id: approvalId, email: key(r.email) })));
+      if (error) throw new Error(`The recipient list could not be recorded, so nothing was sent. ${error.message}`);
+    }
+  } else {
+    for (const record of records) {
+      if (record.outcome !== 'pending' && record.outcome !== 'missed') continue;
+      const person = byEmail.get(record.email);
+      if (person) toSend.push(person);
+      else await recordOutcome(approvalId, record.email, 'removed', 'No longer on this list.');
+    }
+  }
+
+  const { subject, body } = extractSubjectAndBody(content);
+  const html = toHtml(body);
+  const table = stage !== null ? 'sequence' as const : source.table;
+
+  for (let i = 0; i < toSend.length; i += BATCH_SIZE) {
+    if (Date.now() - started > SEND_BUDGET_MS) break;   // the rest stay recorded as not sent yet
+    await Promise.all(toSend.slice(i, i + BATCH_SIZE).map(async r => {
+      const { outcome, detail } = await sendToOne(r, table, stage, subject, html, apiKey);
+      await recordOutcome(approvalId, r.email, outcome, detail);
+    }));
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
 
-  const { content, trigger_type, approval_id } = req.body ?? {};
-  if (!content || !trigger_type) { res.status(400).json({ error: 'content and trigger_type are required' }); return; }
+  const approvalId = String(req.body?.approval_id ?? '').trim();
+  if (!/^[0-9a-f-]{36}$/i.test(approvalId)) { res.status(400).json({ error: 'approval_id is missing or not valid' }); return; }
 
   const apiKey = process.env.GHL_PRIVATE_INTEGRATIONS_KEY;
   if (!apiKey) { res.status(500).json({ error: 'GHL_PRIVATE_INTEGRATIONS_KEY not set' }); return; }
 
-  // Non-member sequence — recipients come from Supabase, not a GHL tag.
-  const sequenceMatch = /^jaylen_sequence_(\d)$/.exec(trigger_type);
-  if (sequenceMatch) {
-    const stage = parseInt(sequenceMatch[1], 10);
-    try {
-      const dueContacts = await getDueSequenceContacts(stage);
-      if (dueContacts.length === 0) {
-        console.log(`[ghl-newsletter-dispatch] No contacts due for sequence stage ${stage} (approval ${approval_id})`);
-        res.status(200).json({ success: true, sent: 0, failed: 0, note: `No contacts due for stage ${stage}` });
-        return;
-      }
+  const { data: card, error: readError } = await supabase.from('approvals')
+    .select('id, category, status, trigger_type, output, edited_output, send_results')
+    .eq('id', approvalId).maybeSingle();
+  if (readError) { res.status(502).json({ error: 'Could not read the card.', detail: readError.message }); return; }
+  if (!card || card.category !== 'email') { res.status(404).json({ error: 'That email card was not found.' }); return; }
+  if (!['pending', 'scheduled'].includes(card.status)) { res.status(409).json({ error: `Nothing was sent. This card is marked ${card.status}.` }); return; }
 
-      const { subject, body } = extractSubjectAndBody(content);
-      const html = toHtml(body);
-
-      let sent = 0, failed = 0, unsubscribed = 0;
-      for (const contact of dueContacts) {
-        const contactId = contact.ghl_contact_id ?? await findContactIdByEmail(contact.email, apiKey);
-        if (!contactId) { failed++; console.error(`[ghl-newsletter-dispatch] No GHL contact for ${contact.email} — skipped`); continue; }
-        const personalizedHtml = personalize(html, contact.first_name);
-        const outcome = await sendIfSubscribed(contactId, contact.email, 'sequence', subject, personalizedHtml, apiKey);
-        if (outcome === 'sent') { sent++; await markSequenceSent(contact.email, stage); }
-        else if (outcome === 'unsubscribed') { unsubscribed++; }
-        else { failed++; }
-      }
-
-      console.log(`[ghl-newsletter-dispatch] jaylen_sequence_${stage}: ${sent} sent, ${unsubscribed} unsubscribed, ${failed} failed (approval ${approval_id})`);
-      res.status(200).json({ success: failed === 0, sent, unsubscribed, failed });
-    } catch (err) {
-      console.error('[ghl-newsletter-dispatch] Fatal error (sequence):', err);
-      res.status(500).json({ error: String(err) });
-    }
-    return;
+  const before = card.send_results as SendResults | null;
+  if (before?.lock_until && Date.parse(before.lock_until) > Date.now()) {
+    res.status(409).json({ error: 'This email is already being sent.', busy: true }); return;
   }
 
-  const source = TIER_SOURCE_MAP[trigger_type];
-  if (!source) { res.status(400).json({ error: `No recipient source mapped for trigger_type: ${trigger_type}` }); return; }
+  // Claim the card. This succeeds for one request when two arrive together.
+  const claim: SendResults = {
+    rev: (before?.rev || 0) + 1,
+    lock_until: new Date(Date.now() + LOCK_MS).toISOString(),
+    sent: before?.sent || 0, unsubscribed: before?.unsubscribed || 0, missed: before?.missed || 0, total: before?.total || 0,
+    at: new Date().toISOString(), error: null,
+  };
+  const claimQuery = supabase.from('approvals').update({ send_results: claim }).eq('id', approvalId).in('status', ['pending', 'scheduled']);
+  const { data: claimed, error: claimError } = await (before
+    ? claimQuery.eq('send_results->>rev', String(before.rev))
+    : claimQuery.is('send_results', null)).select('id');
+  if (claimError) { res.status(502).json({ error: 'Could not start sending.', detail: claimError.message }); return; }
+  if (!claimed?.length) { res.status(409).json({ error: 'This email is already being sent.', busy: true }); return; }
 
+  let problem: string | null = null;
   try {
-    const contacts = await getSupabaseTierContacts(trigger_type, apiKey);
-    if (contacts.length === 0) {
-      console.log(`[ghl-newsletter-dispatch] No contacts found for ${trigger_type} (source: ${source.table}) — approval ${approval_id}`);
-      res.status(200).json({ success: true, sent: 0, failed: 0, note: `No contacts found for ${trigger_type}` });
-      return;
-    }
-
-    const { subject, body } = extractSubjectAndBody(content);
-    const html = toHtml(body);
-
-    const results = await Promise.all(contacts.map(c => sendIfSubscribed(c.id, c.email, source.table, subject, personalize(html, c.firstName), apiKey)));
-    const sent = results.filter(r => r === 'sent').length;
-    const unsubscribed = results.filter(r => r === 'unsubscribed').length;
-    const failed = results.filter(r => r === 'failed').length;
-
-    console.log(`[ghl-newsletter-dispatch] ${trigger_type} (source: ${source.table}): ${sent} sent, ${unsubscribed} unsubscribed, ${failed} failed (approval ${approval_id})`);
-    res.status(200).json({ success: failed === 0, sent, unsubscribed, failed });
-  } catch (err) {
-    console.error('[ghl-newsletter-dispatch] Fatal error:', err);
-    res.status(500).json({ error: String(err) });
+    await sendCard(approvalId, card.trigger_type ?? '', card.edited_output || card.output || '', apiKey);
+  } catch (err: any) {
+    console.error('[ghl-newsletter-dispatch] Sending stopped:', err);
+    problem = String(err?.message ?? err).slice(0, 300);
   }
+
+  let counts = { sent: claim.sent, unsubscribed: claim.unsubscribed, missed: claim.missed, total: claim.total };
+  try {
+    const records = await readRecords(approvalId);
+    const count = (...outcomes: Outcome[]) => records.filter(r => outcomes.includes(r.outcome)).length;
+    counts = {
+      sent: count('sent'), unsubscribed: count('unsubscribed'), missed: count('pending', 'missed'),
+      total: count('sent', 'unsubscribed', 'pending', 'missed'),
+    };
+  } catch (err: any) {
+    console.error('[ghl-newsletter-dispatch] Could not count the results:', err);
+    problem = problem ?? 'The results could not be counted.';
+  }
+
+  const success = !problem && counts.missed === 0;
+  const results: SendResults = { rev: claim.rev + 1, lock_until: null, ...counts, at: new Date().toISOString(), error: problem };
+  const patch = success
+    ? { status: 'sent', archived: true, send_results: results }
+    : { status: 'pending', archived: false, scheduled_post_at: null, scheduled_payload: null, send_results: results };
+
+  let saved = false;
+  for (let attempt = 0; attempt < 3 && !saved; attempt++) {
+    const { error } = await supabase.from('approvals').update(patch).eq('id', approvalId);
+    if (error) console.error('[ghl-newsletter-dispatch] Could not save the results:', error);
+    else saved = true;
+  }
+
+  console.log(`[ghl-newsletter-dispatch] ${card.trigger_type}: ${counts.sent} sent, ${counts.unsubscribed} unsubscribed, ${counts.missed} missed (approval ${approvalId})`);
+  res.status(success && saved ? 200 : 502).json({
+    success: success && saved,
+    ...counts,
+    ...(problem ? { error: problem } : saved ? {} : { error: 'The emails were sent, and the results could not be saved on the card.' }),
+  });
 }

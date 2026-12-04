@@ -241,6 +241,36 @@ export const FRAMEWORK_NAMES = [
   'From Confusion to Confidence with AI',
 ];
 
+// ─── Note lanes ───────────────────────────────────────────────────────────────
+// Some of DeAnna's notes belong to one kind of work: Nia's post notes go to her posts, her email
+// notes to her newsletters, and Amelia's video script notes to her video scripts. Each lane lists
+// the lane name the Intelligence Hub saves (client/src/lib/cardFamily.ts) and the task names of
+// that work. Agents without lanes read all of their own notes.
+const NOTE_LANES: Record<string, Record<string, string[]>> = {
+  'Nia Robinson': {
+    nia_post: ['nia_post', 'linkedin_post', 'linkedin_article'],
+    nia_newsletter: ['nia_newsletter', 'newsletter_nonmember', 'newsletter_freetier', 'newsletter_navigator', 'newsletter_accelerator'],
+  },
+  'Amelia Santos': {
+    amelia_video_script: ['amelia_video_script', 'video_script_daily'],
+  },
+};
+
+/** The note lane a piece of work belongs to, or undefined when it has none. */
+export function noteLaneFor(agentName: string, task: string): string | undefined {
+  return Object.entries(NOTE_LANES[agentName] ?? {}).find(([, tasks]) => tasks.includes(task))?.[0];
+}
+
+// For an agent with lanes: a lane reads its own notes, and other work reads the notes outside
+// every lane. For everyone else a task, when given, narrows the notes to that task.
+function correctionFilter(agentName: string, task?: string): string {
+  const lanes = NOTE_LANES[agentName];
+  if (lanes && task && lanes[task]) return `&task=in.(${lanes[task].join(',')})`;
+  if (task) return `&task=eq.${encodeURIComponent(task)}`;
+  if (lanes) return `&or=(task.is.null,task.not.in.(${Object.values(lanes).flat().join(',')}))`;
+  return '';
+}
+
 /**
  * Fetches this agent's own recent correction history (rejections and edits
  * DeAnna has given them, with her stated reason) from the agent_corrections
@@ -254,7 +284,7 @@ export async function getAgentCorrections(agentName: string, task?: string, limi
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !key) return '';
 
-    const taskFilter = task ? `&task=eq.${encodeURIComponent(task)}` : '';
+    const taskFilter = correctionFilter(agentName, task);
     const res = await fetch(
       `${url}/rest/v1/agent_corrections?agent_name=eq.${encodeURIComponent(agentName)}${taskFilter}&order=created_at.desc&limit=${limit}&select=correction_note,created_at`,
       { headers: { apikey: key, Authorization: `Bearer ${key}` } }

@@ -23,15 +23,15 @@
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { courseCardLabel } from "./_lib/simoneCourse.js";
+import { readyText, WRITES_READY_TEXT } from './_lib/readyText.js';
 export const config = { maxDuration: 300 };
 
 const SOCIAL_DIVISIONS = ['Content & Brand', 'Marketing'];
 const CLIENT_FACING_CATEGORIES = ['linkedin_post','instagram_post','facebook_post','twitter_post','tiktok_post','youtube_post','social_post','email_marketing','outreach','copywriting','press_release','localization','design_brief','content_creation','community_insight','community_lesson','community_challenge','community_edge','community_training','community_engagement','linkedin_article','newsletter_nonmember','newsletter_freetier','newsletter_navigator','newsletter_accelerator'];
 
-// Internal-reasoning marker — must match the exact instruction given to Nia in
-// ghl-agent-trigger.ts (INTERNAL_NOTES_INSTRUCTION). Everything before this marker is
-// sendable content; everything after is split off into original_content and shown on the
-// card as "Internal Notes — Not Sent" (see AdminApprovals.tsx getOriginalColumn). Never sent.
+// Private-notes marker: for agents other than Nia and Jaylen, text after it is kept in
+// original_content and left out of the sendable `output`. Nia's and Jaylen's text goes through
+// readyText (api/_lib/readyText.ts), which keeps the finished post or email.
 const INTERNAL_NOTES_MARKER = '===INTERNAL NOTES===';
 
 // Agents that always get their own standalone Intelligence Hub card
@@ -374,9 +374,8 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
           // Single-platform card — existing behavior for all other agents
           let rawContent = item.raw_output;
 
-          // Split off internal reasoning (Nia's cards specifically, Aug 2026 fix) before any
-          // other cleanup runs — it must never be visible to the cleanup logic that produces
-          // sendable `output`, and never leak into what actually gets sent/posted.
+          // Split off private notes before any other cleanup runs, so they stay out of what
+          // gets sent or posted.
           let internalNotes = '';
           const notesIdx = rawContent.indexOf(INTERNAL_NOTES_MARKER);
           if (notesIdx !== -1) {
@@ -385,12 +384,17 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
           }
 
           let postContent = rawContent;
+          const platformLabel = getPlatformLabel(item.category);
+          const isEmailPlatform = platformLabel === 'Email';
+          const writesReadyText = WRITES_READY_TEXT.includes(item.agent_name);
           const complianceCutoffs = ['## COMPLIANCE AUDIT', 'COMPLIANCE AUDIT', '## Isabella', 'CORRECTION REQUIRED'];
           for (const cutoff of complianceCutoffs) { const idx = postContent.indexOf(cutoff); if (idx !== -1) postContent = postContent.slice(0, idx).trim(); }
           postContent = postContent.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
+          if (writesReadyText) {
+            postContent = readyText(postContent, isEmailPlatform ? 'email' : 'post');
+            internalNotes = '';
+          }
           postContent = postContent.split(/\n{2,}/).map((p: string) => p.replace(/\n/g, ' ').trim()).filter((p: string) => p.length > 0).join('\n\n');
-          const platformLabel = getPlatformLabel(item.category);
-          const isEmailPlatform = platformLabel === 'Email';
           await writeApproval({
             source: `${item.agent_id}_social`, trigger_type: item.task,
             agent_name: item.agent_name, agent_role: item.division, division: item.division,
@@ -400,7 +404,9 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
             // "Emails" is its own category, separate from social media — Aug 2026 fix, category
             // was wrongly lumping Email in with LinkedIn/Facebook/Instagram under 'social'.
             // Email cards are high priority since they need same-day approval to send that day.
-            priority: isEmailPlatform ? 'high' : 'normal', category: isEmailPlatform ? 'email' : 'social', platform: platformLabel,
+            priority: isEmailPlatform ? 'high' : 'normal', category: isEmailPlatform ? 'email' : 'social',
+            // An article publishes to LinkedIn, so its card carries the LinkedIn platform.
+            platform: platformLabel === 'LinkedIn Article' ? 'LinkedIn' : platformLabel,
           });
           console.log(`[raymond] Social card: ${item.agent_name} → ${platformLabel}${internalNotes ? ' (internal notes split off)' : ''}`);
         }
@@ -438,18 +444,12 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
           jaylen_weekly_accelerator: 'Weekly Email — Accelerator',
         };
 
-        // Jaylen's content needs the same treatment Nia's gets in the SOCIAL_DIVISIONS path
-        // above (markdown cleanup + internal-notes split) — he doesn't go through that path
-        // since his division isn't in SOCIAL_DIVISIONS, so it's applied here instead.
+        // Jaylen's email gets the same tidy-up Nia's gets in the SOCIAL_DIVISIONS path above.
+        // His division is outside that path, so it is applied here.
         let jaylenOutput = item.raw_output;
-        let jaylenInternalNotes = '';
         if (isJaylen) {
-          const notesIdx = jaylenOutput.indexOf(INTERNAL_NOTES_MARKER);
-          if (notesIdx !== -1) {
-            jaylenInternalNotes = jaylenOutput.slice(notesIdx + INTERNAL_NOTES_MARKER.length).trim();
-            jaylenOutput = jaylenOutput.slice(0, notesIdx).trim();
-          }
           jaylenOutput = jaylenOutput.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
+          jaylenOutput = readyText(jaylenOutput, 'email');
           jaylenOutput = jaylenOutput.split(/\n{2,}/).map((p: string) => p.replace(/\n/g, ' ').trim()).filter((p: string) => p.length > 0).join('\n\n');
         }
 
@@ -467,7 +467,6 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
             ? `${courseCardLabel(item.task)} — ${item.agent_name} | ${today}`
             : `${item.task.replace(/_/g, ' ')} — ${item.agent_name} | ${today}`,
           output: isJaylen ? jaylenOutput : item.raw_output,
-          original_content: isJaylen ? (jaylenInternalNotes || null) : undefined,
           status: 'pending',
           notify_deanna: false,
           priority: item.priority === 'high' ? 'high' : 'normal',

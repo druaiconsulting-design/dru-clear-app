@@ -6,8 +6,9 @@
 //   post_failed: <reason>      the platform refused it
 //   anything else / no answer  not confirmed
 // Results are saved on the approvals row (post_results). The card is marked approved (or posted,
-// when it was scheduled) when every selected platform confirms. Otherwise it goes back to pending.
-// Publishing again skips what already posted.
+// when it was scheduled) when every selected platform confirms, and Darius King's and Nia Robinson's
+// posts then move to Archived. Otherwise it goes back to pending. Publishing again skips what
+// already posted.
 
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 
@@ -18,6 +19,7 @@ const MAKE_TIMEOUT_MS = 200_000      // Make waits up to 180 seconds before it a
 const LOCK_MS = 6 * 60 * 1000        // longer than this function can run
 const PLATFORMS = ['LinkedIn', 'Facebook', 'Instagram'] as const
 const MEDIA_FIELDS = ['video_url', 'image_url', 'instagram_video_url', 'facebook_reel_url'] as const
+const ARCHIVE_WHEN_POSTED = ['Darius King', 'Nia Robinson']
 
 type Platform = (typeof PLATFORMS)[number]
 type State = 'sending' | 'posted' | 'failed' | 'unconfirmed'
@@ -167,7 +169,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const dbHeaders = { 'Content-Type': 'application/json', apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` }
   const rowUrl = `${SUPABASE_URL}/rest/v1/approvals?id=eq.${approvalId}`
 
-  const readRes = await fetch(`${rowUrl}&select=status,category,post_results`, { headers: dbHeaders })
+  const readRes = await fetch(`${rowUrl}&select=status,category,agent_name,post_results`, { headers: dbHeaders })
   if (!readRes.ok) return res.status(502).json({ error: 'Could not read the card.', detail: await readRes.text() })
   const row: any = ((await readRes.json()) as any[])[0]
   if (!row || row.category !== 'social') return res.status(404).json({ error: 'That social card was not found.' })
@@ -273,6 +275,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   results.lock_until = null
 
   const finalPatch: Record<string, unknown> = { status, ...mediaPatch }
+  if (allPosted && ARCHIVE_WHEN_POSTED.includes(row.agent_name)) finalPatch.archived = true
   if (!allPosted && wasScheduled) Object.assign(finalPatch, { scheduled_post_at: null, scheduled_payload: null, archived: false })
   const saved = await save(finalPatch)
 

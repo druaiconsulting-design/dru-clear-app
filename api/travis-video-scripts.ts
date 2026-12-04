@@ -19,17 +19,17 @@
 //   Wednesday (job 213) — Nia Robinson      authority thought leadership
 //   Thursday  (job 214) — Chloe Dubois      CTA / conversion-focused
 //   Saturday  (job 215) — Zara Ahmed        launch / momentum energy
-//   Every day (job 216) — Amelia Santos     60-second script spoken as DeAnna by an agent,
+//   Tue to Sun (job 216) — Amelia Santos    60-second script spoken as DeAnna by an agent,
 //                                           plus on-screen captions, from Camila's weekly
 //                                           theme and that day's Darius King post
 //                                           (starts Tuesday, Dec 1, 2026)
 //
-// Darius, Nia, Chloe and Zara each fire on their one day. Amelia fires every day.
+// Darius, Nia, Chloe and Zara each fire on their one day. Amelia fires Tuesday through Sunday.
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 export const config = { maxDuration: 300 };
 
-import { GENIUS_MODE, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, fetchBrandCopy, FRAMEWORK_NAMES } from './_lib/agentKnowledge.js';
+import { GENIUS_MODE, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, fetchBrandCopy, getAgentCorrections, FRAMEWORK_NAMES } from './_lib/agentKnowledge.js';
 import { getLatestCamilaBrief } from './_lib/camilaInputs.js';
 import { getWeekPosts } from './_lib/weekPosts.js';
 import { askClaude } from './_lib/claude.js';
@@ -521,6 +521,10 @@ async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; resu
     console.log(`[travis-video-scripts] Amelia starts ${AMELIA_START_DATE}; nothing written on ${todayCt}`);
     return { approvalId: null, result: 'waiting_for_start_date' };
   }
+  if (now.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'America/Chicago' }) === 'Monday') {
+    console.log(`[travis-video-scripts] Amelia writes Tuesday through Sunday; nothing written on ${todayCt}`);
+    return { approvalId: null, result: 'no_monday_script' };
+  }
 
   const today = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
   const brandMarks = await fetchBrandMarks();
@@ -528,6 +532,7 @@ async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; resu
   const dariusPost = await getTodaysDariusPost(todayCt);
   // Dec 2, 2026: the week's earlier posts (today's Darius post is handed over separately below).
   const weekPosts = await getWeekPosts({ excludeTodayFor: ['darius'] });
+  const scriptNotes = await getAgentCorrections('Amelia Santos', 'amelia_video_script');
 
   const themeSection = `This week's theme: ${theme}\n\nCamila Flores' weekly content strategy:\n${camilaBrief}`;
   const weekPostsSection = weekPosts ? `The week's posts so far (Darius King's and Nia Robinson's posts, oldest first):\n${weekPosts}` : '';
@@ -547,6 +552,7 @@ async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; resu
     weekPostsSection,
     topicSection,
     `Your job today is a 60-second video script and its captions.\n\nThe script is spoken by an agent in first person as DeAnna R. Upshaw, so "I" is DeAnna. It closes with a call to action to assessment.druaiconsulting.com.\n\nCaptions are on-screen text that represents the spoken dialogue, sound cues, and speaker changes. They run as long as the video and match what is said.`,
+    scriptNotes.trim(),
     `Return valid JSON that starts with { and ends with }, in this shape:\n{"script":"full word-for-word script the agent speaks as DeAnna","captions":["caption lines in the order they appear on screen"]}`,
   ].filter(Boolean).join('\n\n');
 

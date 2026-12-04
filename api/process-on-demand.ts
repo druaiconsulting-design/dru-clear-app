@@ -12,6 +12,7 @@ import { courseCardLabel } from "./_lib/simoneCourse.js";
 export const config = { maxDuration: 300 };
 import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getGoverningDocuments, getAgentCorrections, REAL_STANDARD, REAL_FUNDED_EXAMPLE, DEANNA_MARKER_FOR_KWAME, DEANNA_MARKER_FOR_REVIEWERS, GRANT_CONTENT_MAX_TOKENS, GRANT_MODEL, rewriteMaxTokens } from './_lib/agentKnowledge.js';
 import { callClaude, askClaude } from './_lib/claude.js';
+import { readyText, WRITES_READY_TEXT } from "./_lib/readyText.js";
 import {
   findFunderQuestions, withFunderQuestions, getFunderQuestions, funderQuestionsForKwame, funderQuestionsReviewerNote, funderQuestionsChloeScope, chloeHitsRealMeaning,
   DEANNA_MARKER_FOR_FUNDER_QUESTIONS, assembleApplicationDraft, parseApplicationDraft, parseAnswersJson,
@@ -646,6 +647,10 @@ async function runTwinSynthesisOnItem(
     const complianceCutoffs = ['## COMPLIANCE AUDIT', 'COMPLIANCE AUDIT', '## Isabella', 'CORRECTION REQUIRED'];
     for (const cutoff of complianceCutoffs) { const idx = content.indexOf(cutoff); if (idx !== -1) content = content.slice(0, idx).trim(); }
     content = content.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
+    // Nia's and Jaylen's cards hold the finished post or email (api/_lib/readyText.ts).
+    if (WRITES_READY_TEXT.includes(item.agent_name as string)) {
+      content = readyText(content, getPlatformLabel(item.category as string) === 'Email' ? 'email' : 'post');
+    }
 
     // Isaiah's reply to an email sent to support@ or info@ — becomes a "Support Reply" card that
     // shows the customer's message beside his draft. Approving it sends the reply (api/ghl-support-reply-dispatch.ts).

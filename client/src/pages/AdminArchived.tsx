@@ -2,13 +2,14 @@ import { useState, useEffect } from "react";
 import { createClient } from "@supabase/supabase-js";
 import AdminLayout from "../components/AdminLayout";
 import SdReportCard from "../components/SdReportCard";
+import { cardFamily, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
   import.meta.env.VITE_SUPABASE_ANON_KEY
 );
 
-type ApprovalStatus = "pending" | "approved" | "rejected" | "edited" | "ready_to_use" | "read" | "scheduled" | "posted";
+type ApprovalStatus = "pending" | "approved" | "rejected" | "edited" | "ready_to_use" | "read" | "scheduled" | "posted" | "sent" | "send_failed" | "already_created";
 type Priority       = "URGENT" | "HIGH" | "NORMAL";
 
 interface Approval {
@@ -18,6 +19,7 @@ interface Approval {
   platform: string | null; source: string; archived: boolean; context: string | null;
   scheduled_post_at?: string | null; scheduled_payload?: Record<string, any> | null;
   image_url?: string | null; video_url?: string | null; instagram_video_url?: string | null; facebook_reel_url?: string | null;
+  post_results?: { lock_until: string | null } | null; send_results?: SendResults | null;
 }
 
 const DIVISION_COLORS: Record<string, string> = {
@@ -92,7 +94,9 @@ export default function AdminArchived() {
   const [rejectedOpen, setRejectedOpen]   = useState(false);
   const [grantsOpen, setGrantsOpen]       = useState(false);
   const [readyToUseOpen, setReadyToUseOpen] = useState(false);
-  const [scheduledOpen, setScheduledOpen]   = useState(true);
+  const [socialOpen, setSocialOpen]         = useState(true);
+  const [emailsOpen, setEmailsOpen]         = useState(true);
+  const [restoreError, setRestoreError]     = useState<Record<string, string>>({});
   const [reportsOpen, setReportsOpen]     = useState(false);
   const [ticketsOpen, setTicketsOpen]     = useState(false);
   const [closedTickets, setClosedTickets] = useState<ClosedTicket[]>([]);
@@ -106,7 +110,7 @@ export default function AdminArchived() {
       .select("*")
       .eq("archived", true)
       .or("category.is.null,category.neq.support_reply")
-      .or("status.in.(ready_to_use,read,rejected,needs_your_input,scheduled,posted),category.eq.sd_report")
+      .or("status.in.(ready_to_use,read,rejected,needs_your_input,scheduled,posted,approved,sent,send_failed,already_created),category.eq.sd_report")
       .order("created_at", { ascending: false });
     if (error) console.error("Failed to fetch archived:", error);
     else setApprovals((data as Approval[]) || []);
@@ -142,12 +146,21 @@ export default function AdminArchived() {
   // SD/ED Reports get their own banner by category too (Oct 27, 2026): a sent
   // report's card is archived by the database the moment its status becomes
   // "sent", and it is excluded from the other lists so it never shows twice.
-  const readyToUse    = approvals.filter(a => a.status === "ready_to_use" && a.category !== "sd_report" && a.category !== "grant_applications");
+  // Social Media Posts holds Darius King, Nia Robinson, Ravi Gupta and Amelia Santos cards once they
+  // are posted, scheduled or marked Already created (and any other post that was scheduled). Emails
+  // holds sent, scheduled and send-failed emails. Cards in these two banners show nowhere else.
+  const FILED = ["approved", "posted", "scheduled", "already_created", "ready_to_use", "sent", "send_failed"];
+  const isEmailItem  = (a: Approval) => a.category === "email" && FILED.includes(a.status);
+  const isSocialItem = (a: Approval) => {
+    const family = cardFamily(a);
+    if (family && family !== "email") return FILED.includes(a.status);
+    return a.category === "social" && (a.status === "scheduled" || a.status === "posted") && !!a.scheduled_post_at;
+  };
+  const socialItems   = approvals.filter(isSocialItem);
+  const emailItems    = approvals.filter(isEmailItem);
+  const readyToUse    = approvals.filter(a => a.status === "ready_to_use" && a.category !== "sd_report" && a.category !== "grant_applications" && !isSocialItem(a) && !isEmailItem(a));
   const readItems     = approvals.filter(a => a.status === "read" && a.category !== "grant_applications" && a.category !== "sd_report");
   const rejectedItems = approvals.filter(a => a.status === "rejected" && a.category !== "grant_applications" && a.category !== "sd_report");
-  // Scheduled posts that were archived stay listed here, before and after they post,
-  // so they can be reused. Only cards that carry a scheduled time belong here.
-  const scheduledItems = approvals.filter(a => (a.status === "scheduled" || a.status === "posted") && !!a.scheduled_post_at && a.category !== "grant_applications" && a.category !== "sd_report");
   const grantItems    = approvals.filter(a => a.category === "grant_applications");
   const reportItems   = approvals.filter(a => a.category === "sd_report");
 
@@ -277,45 +290,75 @@ export default function AdminArchived() {
     transition:"all 0.15s ease",
   });
 
-  // Restore to Hub puts the card back as a normal pending post, the same as every other
-  // restored card, so Edit, Approve + Schedule and the other buttons all work. Its old
-  // schedule is cleared (Approve + Schedule sets a new one). The photo and video links held
-  // in the old schedule are kept on the card so the media stays attached.
-  const handleRestoreScheduled = async (approval: Approval) => {
-    setRestoring(approval.id);
-    const payload = (approval.scheduled_payload ?? {}) as Record<string, any>;
-    const update: Record<string, any> = { archived: false, status: "pending", scheduled_post_at: null, scheduled_payload: null };
+  // Restore to Hub brings the card back brand new: pending, with its text, photo and video and all of
+  // its buttons. The old mark, schedule and posting or sending record are cleared. The photo and video
+  // links held in an old schedule are kept on the card so the media stays attached.
+  const handleRestoreToHub = async (approval: Approval) => {
+    const id = approval.id;
+    const fail = (message: string) => { setRestoreError(prev => ({ ...prev, [id]: message })); setRestoring(null); };
+    setRestoring(id);
+    setRestoreError(prev => ({ ...prev, [id]: "" }));
+
+    const { data: fresh, error: readError } = await supabase.from("approvals").select("*").eq("id", id).single();
+    if (readError || !fresh) return fail("That card could not be read. Please try again.");
+    const card = fresh as Approval;
+    const postingUntil = card.post_results?.lock_until;
+    if (isSending(card) || (postingUntil && Date.parse(postingUntil) > Date.now())) {
+      return fail("This card is being sent right now. Try again in a few minutes.");
+    }
+
+    if (card.category === "email") {
+      const { error } = await supabase.from("email_sends").delete().eq("approval_id", id);
+      if (error) return fail("The old sending record could not be cleared. Please try again.");
+    }
+    const payload = (card.scheduled_payload ?? {}) as Record<string, any>;
+    const update: Record<string, any> = { archived: false, status: "pending", scheduled_post_at: null, scheduled_payload: null, post_results: null, send_results: null };
     (["image_url", "video_url", "instagram_video_url", "facebook_reel_url"] as const).forEach(k => {
-      if (!approval[k] && payload[k]) update[k] = payload[k];
+      if (!card[k] && payload[k]) update[k] = payload[k];
     });
-    const { error } = await supabase.from("approvals").update(update).eq("id", approval.id);
-    if (!error) setApprovals(prev => prev.filter(a => a.id !== approval.id));
+    const { error } = await supabase.from("approvals").update(update).eq("id", id);
+    if (error) return fail("The card could not be restored. Please try again.");
+    setApprovals(prev => prev.filter(a => a.id !== id));
     setRestoring(null);
   };
 
-  const renderScheduledCard = (approval: Approval) => {
-    const badge = getBadgeInfo(approval);
+  const filedMark = (approval: Approval): string => {
     const when = approval.scheduled_post_at
       ? new Date(approval.scheduled_post_at).toLocaleString("en-US", { timeZone:"America/Chicago", weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) + " Central"
       : "";
-    const isPosted = approval.status === "posted";
+    const dated = (word: string) => when ? `${word} · ${when}` : word;
+    if (approval.status === "scheduled") return dated("SCHEDULED");
+    if (approval.status === "send_failed") return "SEND FAILED";
+    if (approval.status === "sent") return dated("SENT");
+    if (approval.status === "already_created") return "ALREADY CREATED";
+    if (approval.status === "ready_to_use") return "READY TO USE";
+    if (approval.category === "email") return dated("SENT");
+    if (approval.category === "social") return cardFamily(approval) === "design" ? "ALREADY CREATED" : dated("POSTED");
+    return "APPROVED";
+  };
+
+  const renderFiledCard = (approval: Approval) => {
+    const badge = getBadgeInfo(approval);
+    const failed = approval.status === "send_failed";
     const fullText = approval.edited_output || approval.output;
     const isExpanded = expandedIds.has(approval.id);
     const needsTruncation = fullText.length > 500;
     const shown = isExpanded || !needsTruncation ? fullText : fullText.slice(0, 500) + '...';
+    const sends = approval.send_results;
     return (
-      <div key={approval.id} style={{ borderRadius:12, overflow:"hidden", border:"1px solid rgba(10,35,66,0.1)", borderLeft:"3px solid #D4AF37", background:"rgba(10,35,66,0.02)" }}>
+      <div key={approval.id} style={{ borderRadius:12, overflow:"hidden", border:"1px solid rgba(10,35,66,0.1)", borderLeft:`3px solid ${failed ? "#C2185B" : "#D4AF37"}`, background:"rgba(10,35,66,0.02)" }}>
         <div style={{ background:"#071A2E", padding:"0.65rem 1rem", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap" as const, gap:"0.5rem" }}>
           <div style={{ display:"flex", alignItems:"center", gap:"0.5rem", flexWrap:"wrap" as const }}>
             <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.58rem", fontWeight:700, padding:"2px 8px", borderRadius:20, background:badge.color, color:"#FFFFFF" }}>{badge.text}</span>
-            <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.55rem", fontWeight:700, padding:"2px 8px", borderRadius:20, background:"transparent", border:"1px solid #D4AF37", color:"#D4AF37" }}>
-              {isPosted ? "POSTED" : "SCHEDULED"}{when ? ` · ${when}` : ""}
+            <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.55rem", fontWeight:700, padding:"2px 8px", borderRadius:20, background:failed ? "#C2185B" : "transparent", border:`1px solid ${failed ? "#C2185B" : "#D4AF37"}`, color:failed ? "#FFFFFF" : "#D4AF37" }}>
+              {filedMark(approval)}
             </span>
             <span style={{ fontFamily:"'Inter', sans-serif", color:"rgba(212,175,55,0.7)", fontSize:"0.62rem" }}>{approval.agent_name} · {approval.agent_role}</span>
           </div>
           <span style={{ fontFamily:"'Inter', sans-serif", color:"rgba(255,255,255,0.3)", fontSize:"0.6rem" }}>{timeAgo(approval.created_at)}</span>
         </div>
         <div style={{ padding:"0.875rem 1rem" }}>
+          {sends && <p style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.66rem", color:failed ? "#C2185B" : "rgba(10,35,66,0.55)", margin:"0 0 0.6rem" }}>{sendCounts(sends)}{sends.error ? ` · ${sends.error}` : ""}</p>}
           <div>{renderDraft(shown)}</div>
           {needsTruncation && (
             <button onClick={() => toggleExpand(approval.id)}
@@ -324,12 +367,13 @@ export default function AdminArchived() {
             </button>
           )}
         </div>
+        {restoreError[approval.id] && <p style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", color:"#C2185B", margin:0, padding:"0 1rem 0.5rem" }}>⚠ {restoreError[approval.id]}</p>}
         <div style={{ padding:"0 1rem 0.875rem", display:"flex", justifyContent:"flex-end", gap:"0.5rem" }}>
           <button onClick={() => handleCopy(approval)}
             style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.2)", background:copiedId === approval.id ? "rgba(76,175,80,0.1)" : "transparent", color:copiedId === approval.id ? "#4CAF50" : "rgba(10,35,66,0.6)", letterSpacing:"0.06em" }}>
             {copiedId === approval.id ? "✓ Copied" : "Copy"}
           </button>
-          <button onClick={() => handleRestoreScheduled(approval)} disabled={restoring === approval.id}
+          <button onClick={() => handleRestoreToHub(approval)} disabled={restoring === approval.id}
             style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:restoring === approval.id ? 0.5 : 1 }}>
             {restoring === approval.id ? "Restoring..." : "Restore to Hub"}
           </button>
@@ -337,6 +381,25 @@ export default function AdminArchived() {
       </div>
     );
   };
+
+  const renderBanner = (title: string, items: Approval[], open: boolean, toggle: () => void) => (
+    <div style={{ marginBottom:"1.25rem" }}>
+      <button onClick={toggle}
+        style={{ width:"100%", background:"rgba(212,175,55,0.06)", border:"1px solid rgba(212,175,55,0.25)", borderRadius:10, padding:"1rem 1.25rem", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", fontFamily:"'Montserrat', sans-serif" }}>
+        <span style={{ fontSize:"0.72rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#8A6E1A" }}>
+          {title} ({items.length})
+        </span>
+        <span style={{ color:"rgba(212,175,55,0.6)", fontSize:"0.75rem" }}>{open ? "▲" : "▼"}</span>
+      </button>
+      {open && (
+        <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.75rem", marginTop:"0.75rem" }}>
+          {items.length === 0
+            ? <p style={{ textAlign:"center" as const, padding:"1rem", color:"rgba(10,35,66,0.35)", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", margin:0 }}>Nothing here yet</p>
+            : items.map(approval => renderFiledCard(approval))}
+        </div>
+      )}
+    </div>
+  );
 
   const renderCard = (approval: Approval) => {
     const badge = getBadgeInfo(approval);
@@ -432,24 +495,8 @@ export default function AdminArchived() {
           </div>
         )}
 
-        {/* Scheduled — archived posts with a schedule, kept here before and after they post */}
-        {!loading && scheduledItems.length > 0 && (
-          <div style={{ marginBottom:"1.25rem" }}>
-            <button
-              onClick={() => setScheduledOpen(prev => !prev)}
-              style={{ width:"100%", background:"rgba(212,175,55,0.06)", border:"1px solid rgba(212,175,55,0.25)", borderRadius:10, padding:"1rem 1.25rem", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", fontFamily:"'Montserrat', sans-serif" }}>
-              <span style={{ fontSize:"0.72rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#8A6E1A" }}>
-                Scheduled ({scheduledItems.length})
-              </span>
-              <span style={{ color:"rgba(212,175,55,0.6)", fontSize:"0.75rem" }}>{scheduledOpen ? "▲" : "▼"}</span>
-            </button>
-            {scheduledOpen && (
-              <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.75rem", marginTop:"0.75rem" }}>
-                {scheduledItems.map(approval => renderScheduledCard(approval))}
-              </div>
-            )}
-          </div>
-        )}
+        {!loading && renderBanner("Social Media Posts", socialItems, socialOpen, () => setSocialOpen(prev => !prev))}
+        {!loading && renderBanner("Emails", emailItems, emailsOpen, () => setEmailsOpen(prev => !prev))}
 
         {/* Grant Application Drafts — own section by category, not status, so
             any grant card (whatever its status) always has a real home here. */}
