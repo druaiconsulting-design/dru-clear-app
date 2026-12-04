@@ -1022,6 +1022,12 @@ export default function AdminApprovals() {
     return () => { supabase.removeChannel(channel); supabase.removeChannel(commentsChannel); supabase.removeChannel(rejectedChannel); };
   }, []);
 
+  // Edit sits at the bottom of a card and the edit box opens at the top, so on a long card the
+  // screen moves to the box (Dec 3, 2026). Only cards with their own buttons carry this id.
+  useEffect(() => {
+    if (editingId) document.getElementById(`edit-box-${editingId}`)?.scrollIntoView({ block: "center" });
+  }, [editingId]);
+
   const isCourseDeckCard = (a: Approval): boolean =>
     a.agent_name === "Theo Nguyen" && /^course_deck M\d+ L\d+ — /.test(a.trigger_type ?? "") && (a.status === "approved" || a.status === "ready_to_use");
 
@@ -2497,7 +2503,7 @@ export default function AdminApprovals() {
                   )}
                   {crmReportCard && <CrmReviewBody key={approval.id} report={crmReportCard} pending={approval.status === "pending"} checked={crmCheckedJobs}
                     onToggle={job => setCrmChecked(prev => { const cur = prev[approval.id] ?? []; return { ...prev, [approval.id]: cur.includes(job) ? cur.filter(j => j !== job) : [...cur, job] }; })} />}
-                  {!isCorrections && !crmReportCard && <div style={{ padding:"1rem", display:"grid", gridTemplateColumns:isMobile ? (isBriefing ? "minmax(0, 1fr) minmax(0, 2fr)" : "minmax(0, 1fr) minmax(0, 1fr)") : (isBriefing ? "1fr 2fr" : "1fr 1fr"), gap:"1rem" }}>
+                  {!isCorrections && !crmReportCard && <div style={{ padding:"1rem", display:"grid", gridTemplateColumns:isMobile ? (family && editingId === approval.id ? "minmax(0, 1fr)" : isBriefing ? "minmax(0, 1fr) minmax(0, 2fr)" : "minmax(0, 1fr) minmax(0, 1fr)") : (isBriefing ? "1fr 2fr" : "1fr 1fr"), gap:"1rem" }}>
                     <div>
                       <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, marginBottom:"0.5rem" }}>{origCol.heading}</p>
                       <p style={{ fontFamily:"'Inter', sans-serif", color:"rgba(10,35,66,0.7)", fontSize:"0.75rem", lineHeight:1.6, margin:0 }}>{origCol.content ?? <em style={{ color:"rgba(10,35,66,0.3)" }}>No content</em>}</p>
@@ -2542,7 +2548,7 @@ export default function AdminApprovals() {
                       <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, marginBottom:"0.5rem" }}>{draftHead}</p>
                       {editingId === approval.id ? (
                         <>
-                          <textarea value={isMulti && editingPlatform ? editAll[activePlatformTab] : editText} onChange={e => isMulti && editingPlatform ? setEditAll(prev => ({ ...prev, [activePlatformTab]: e.target.value })) : setEditText(e.target.value)} style={{ width:"100%", minHeight:isBriefing ? 200 : 100, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none" }} />
+                          <textarea id={family ? `edit-box-${approval.id}` : undefined} value={isMulti && editingPlatform ? editAll[activePlatformTab] : editText} onChange={e => isMulti && editingPlatform ? setEditAll(prev => ({ ...prev, [activePlatformTab]: e.target.value })) : setEditText(e.target.value)} style={{ width:"100%", minHeight:isBriefing ? 200 : 100, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none", ...(family ? { height:"50vh" } : {}) }} />
                           <textarea
                             value={correctionNote}
                             onChange={e => setCorrectionNote(e.target.value)}
