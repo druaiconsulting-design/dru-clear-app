@@ -133,7 +133,9 @@ export function formatRelativeTime(iso: string): string {
 export function formatContent(content: string): string[] {
   return content.split('\n\n').filter(p => p.trim().length > 0);
 }
-export const FLAGGED_KEYWORDS = ['fuck','shit','bitch','asshole','spam','scam','fraud','fake','click here','buy now'];
+export const FLAGGED_KEYWORDS = ['fuck','shit','bitch','asshole','spam','click here','buy now','affiliate link'];
+// "DM me" counts when those two words stand on their own, capital or small letters (Dec 3, 2026).
+const DM_ME = /\bdm\s+me\b/i;
 export function checkFlagged(text: string): boolean {
-  return FLAGGED_KEYWORDS.some(kw => text.toLowerCase().includes(kw));
+  return DM_ME.test(text) || FLAGGED_KEYWORDS.some(kw => text.toLowerCase().includes(kw));
 }
