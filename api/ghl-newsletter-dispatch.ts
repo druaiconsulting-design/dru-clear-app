@@ -27,6 +27,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createClient } from '@supabase/supabase-js';
 import { unsubscribeUrl } from './_lib/newsletterUnsubscribe.js';
+import { allowSender } from './_lib/senderCheck.js';
 export const config = { maxDuration: 300 };
 
 const supabase = createClient(
@@ -406,6 +407,7 @@ async function sendCard(approvalId: string, triggerType: string, content: string
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
+  if (!(await allowSender(req, res, { timer: true }))) return;
 
   const approvalId = String(req.body?.approval_id ?? '').trim();
   if (!/^[0-9a-f-]{36}$/i.test(approvalId)) { res.status(400).json({ error: 'approval_id is missing or not valid' }); return; }

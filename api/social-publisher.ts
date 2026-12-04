@@ -11,6 +11,7 @@
 // already posted.
 
 import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { allowSender } from './_lib/senderCheck.js'
 
 export const config = { maxDuration: 300 }
 
@@ -154,6 +155,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
   if (req.method === 'OPTIONS') return res.status(200).send('ok')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+  if (!(await allowSender(req, res, { timer: true }))) return
 
   const makeWebhookUrl = process.env.MAKE_LINKEDIN_WEBHOOK_URL
   if (!makeWebhookUrl) return res.status(500).json({ error: 'MAKE_LINKEDIN_WEBHOOK_URL not set' })

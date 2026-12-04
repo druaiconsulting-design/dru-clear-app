@@ -47,7 +47,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const isEmail = row.category === 'email'
       const publishRes = await fetch(isEmail ? EMAIL_URL : PUBLISHER_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-cron-secret': process.env.CRON_SECRET! },
         body: JSON.stringify(isEmail ? { approval_id: row.id } : row.scheduled_payload ?? {}),
       })
       posted = publishRes.ok

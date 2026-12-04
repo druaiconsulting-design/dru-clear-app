@@ -13,6 +13,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { SUPPORT_FROM_ADDRESSES, sendSupportEmail } from "./_lib/ghlSupportSend.js";
 import { translateFromEnglish } from "./_lib/supportIsaiah.js";
 import { isSupportLanguage } from "./_lib/yaraEmailReply.js";
+import { allowSender } from './_lib/senderCheck.js';
 export const config = { maxDuration: 60 };
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
@@ -27,6 +28,7 @@ async function sb(path: string, init?: RequestInit): Promise<Response> {
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
+  if (!(await allowSender(req, res))) return;
 
   const approvalId = String(req.body?.approval_id ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(approvalId)) { res.status(400).json({ error: "approval_id required" }); return; }

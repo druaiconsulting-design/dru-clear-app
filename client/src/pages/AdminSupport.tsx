@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import AdminLayout from "../components/AdminLayout";
 import { supabase } from "../lib/supabase";
 import { SUPPORT_COUNT_REFRESH_MS } from "../lib/useSupportCount";
+import { callApi } from "../lib/adminApi";
 
 // Support Tickets: every email sent to support@ or info@, every Support Hub request and every website chat ticket lives here.
 // Isaiah Carter's reply to each English ticket waits here for DeAnna. Yara Mansour handles tickets in Spanish, French and Arabic:
@@ -145,10 +146,9 @@ export default function AdminSupport() {
 
     let ok = false;
     try {
-      const res = await fetch("/api/ghl-support-reply-dispatch", {
+      const res = await callApi("/api/ghl-support-reply-dispatch", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approval_id: card.id }),
+        body: { approval_id: card.id },
       });
       ok = res.ok;
     } catch { ok = false; }
@@ -304,10 +304,9 @@ export default function AdminSupport() {
 
     let ok = false;
     try {
-      const res = await fetch("/api/ghl-support-reply-dispatch", {
+      const res = await callApi("/api/ghl-support-reply-dispatch", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approval_id: row.id }),
+        body: { approval_id: row.id },
       });
       ok = res.ok;
     } catch { ok = false; }

@@ -3,6 +3,8 @@
 // Called by AdminApprovals.tsx when DeAnna approves a social_response card
 // Make.com receives the payload and posts the reply to the original comment/DM/mention
 
+import { allowSender } from './_lib/senderCheck.js';
+
 export const config = { maxDuration: 30 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -12,6 +14,7 @@ export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') { res.status(200).end(); return; }
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
+  if (!(await allowSender(req, res))) return;
 
   const webhookUrl = process.env.MAKE_SOCIAL_REPLY_WEBHOOK_URL;
   if (!webhookUrl) {

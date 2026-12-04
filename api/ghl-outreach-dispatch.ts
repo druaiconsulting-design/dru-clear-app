@@ -20,6 +20,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createClient } from '@supabase/supabase-js';
 import { unsubscribeUrl } from './_lib/newsletterUnsubscribe.js';
+import { allowSender } from './_lib/senderCheck.js';
 export const config = { maxDuration: 60 };
 
 const supabase = createClient(
@@ -104,6 +105,7 @@ async function logOutreach(contactId: string, email: string, subject: string, ap
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
+  if (!(await allowSender(req, res))) return;
 
   const { content, approval_id } = req.body ?? {};
   if (!content) { res.status(400).json({ error: 'content is required' }); return; }

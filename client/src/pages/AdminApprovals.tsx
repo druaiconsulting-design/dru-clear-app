@@ -7,6 +7,7 @@ import SdReportCard from "../components/SdReportCard";
 import { useIsMobile } from "../hooks/useMobile";
 import { ImageUploadButton, VideoUploadButton } from "../components/SocialUploadButtons";
 import { cardFamily, noteLane, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
+import { callApi } from "../lib/adminApi";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -1612,10 +1613,9 @@ export default function AdminApprovals() {
     const media = getMediaUrls(approval.id, approval);
     const isMulti = isMultiPlatformCard(approval);
     try {
-      const res = await fetch("/api/social-publisher", {
+      const res = await callApi("/api/social-publisher", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isMulti ? {
+        body: isMulti ? {
           approval_id: approval.id,
           linkedin_content: overrideContent?.linkedin ?? approval.linkedin_content ?? approval.output,
           facebook_content: overrideContent?.facebook ?? approval.facebook_content ?? '',
@@ -1632,7 +1632,7 @@ export default function AdminApprovals() {
           video_url: media.video_url || null,
           image_url: media.image_url || null,
           facebook_reel_url: media.facebook_reel_url || null,
-        })
+        },
       });
       return res.ok;
     } catch { return false; }
@@ -1644,10 +1644,9 @@ export default function AdminApprovals() {
   // each person, and moves the card to Archived when every send succeeds.
   const fireEmailDispatch = async (approval: Approval): Promise<boolean> => {
     try {
-      const res = await fetch("/api/ghl-newsletter-dispatch", {
+      const res = await callApi("/api/ghl-newsletter-dispatch", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approval_id: approval.id }),
+        body: { approval_id: approval.id },
       });
       return res.ok;
     } catch { return false; }
@@ -1659,13 +1658,12 @@ export default function AdminApprovals() {
   // ghl-outreach-dispatch, which sends each lead's email via GHL and logs it.
   const fireOutreachDispatch = async (approval: Approval): Promise<boolean> => {
     try {
-      const res = await fetch("/api/ghl-outreach-dispatch", {
+      const res = await callApi("/api/ghl-outreach-dispatch", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: {
           content: approval.edited_output || approval.output,
           approval_id: approval.id,
-        }),
+        },
       });
       return res.ok;
     } catch { return false; }
@@ -1675,10 +1673,9 @@ export default function AdminApprovals() {
   // which address it comes from out of the approval row, so only the card id is sent from here.
   const fireSupportReply = async (approval: Approval): Promise<boolean> => {
     try {
-      const res = await fetch("/api/ghl-support-reply-dispatch", {
+      const res = await callApi("/api/ghl-support-reply-dispatch", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approval_id: approval.id }),
+        body: { approval_id: approval.id },
       });
       return res.ok;
     } catch { return false; }
@@ -1689,10 +1686,9 @@ export default function AdminApprovals() {
     try {
       let ctx: Record<string, string> = {};
       try { if (approval.context) ctx = JSON.parse(approval.context); } catch { /* ignore */ }
-      const res = await fetch("/api/social-reply-publisher", {
+      const res = await callApi("/api/social-reply-publisher", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: {
           approval_id:      approval.id,
           platform:         ctx.platform         ?? approval.platform ?? "",
           interaction_type: ctx.interaction_type  ?? "",
@@ -1700,7 +1696,7 @@ export default function AdminApprovals() {
           post_id:          ctx.post_id           ?? null,
           reply_text:       approval.edited_output || approval.output,
           author_handle:    ctx.author_handle     ?? null,
-        }),
+        },
       });
       return res.ok;
     } catch { return false; }
