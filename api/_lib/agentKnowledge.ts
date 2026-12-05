@@ -372,6 +372,10 @@ ${docs}`;
   }
 }
 
+// Shared by the agent knowledge base and Isabella's video script check.
+export const BRAND_VOCABULARY = `## BRAND VOCABULARY — NOT TRADEMARKS, WRITE PLAIN
+These are DeAnna's real brand phrases and should be used freely and naturally in writing, always plain, with no ™: CLEAR, Insight, People-Centered Leadership, AI-Powered Insight, Leadership Clarity, AI Mastery, Measurable Results. If a phrase isn't in the approved list above verbatim, write it plain — either brand vocabulary or an ordinary word.`;
+
 export async function getAgentKnowledge(): Promise<string> {
   let tmMarks: string[] = [];
 
@@ -425,8 +429,7 @@ RULES:
 
 ---
 
-## BRAND VOCABULARY — NOT TRADEMARKS, WRITE PLAIN
-These are DeAnna's real brand phrases and should be used freely and naturally in writing, always plain, with no ™: CLEAR, Insight, People-Centered Leadership, AI-Powered Insight, Leadership Clarity, AI Mastery, Measurable Results. If a phrase isn't in the approved list above verbatim, write it plain — either brand vocabulary or an ordinary word.
+${BRAND_VOCABULARY}
 
 ---
 

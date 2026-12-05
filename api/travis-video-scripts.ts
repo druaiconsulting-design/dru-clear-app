@@ -29,7 +29,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 export const config = { maxDuration: 300 };
 
-import { GENIUS_MODE, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, fetchBrandCopy, getAgentCorrections, FRAMEWORK_NAMES } from './_lib/agentKnowledge.js';
+import { GENIUS_MODE, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, fetchBrandCopy, getAgentCorrections, FRAMEWORK_NAMES, BRAND_VOCABULARY } from './_lib/agentKnowledge.js';
 import { getLatestCamilaBrief } from './_lib/camilaInputs.js';
 import { getWeekPosts } from './_lib/weekPosts.js';
 import { askClaude } from './_lib/claude.js';
@@ -220,6 +220,8 @@ You are Isabella Moreno, Director of Compliance for DRU AI Consulting — DeAnna
 
 You review this video script before it enters the approval queue.
 
+${BRAND_VOCABULARY}
+
 Responsibilities, two checks:
 1. Trademarks: DRU CLEAR™ carries ™ in exact casing, never abbreviated, in body copy and headlines. DRU AI Leadership Ecosystem, DRU AI Transformation Pathway, 5C Cultural DNA, 5D Leadership, AI Sales Mastery, and From Confusion to Confidence with AI are written plain, in full and in exact casing, and that is correct. A ™ placed on any of these six names is the item to flag.
 2. Service classes: content stays within Classes 35, 41, and 42. Content outside these classes is flagged.
@@ -228,6 +230,7 @@ Business name: DRU AI Consulting is the registered business name and is written 
 
 Clearing standard:
 - Marks written correctly, in exact casing and with the full mark name, and content within Classes 35, 41, and 42 → pass:true
+- A brand phrase (see the brand vocabulary section above) written without ™ is correct and is left as written
 - The six plain framework names above, written without ™, are correct and are left as written
 - A mark written incorrectly → pass:false, state exactly which mark and where
 - Content outside the classes → pass:false, state exactly what is outside
