@@ -3130,11 +3130,6 @@ export default function AdminApprovals() {
                               {travisOpenId === approval.id ? "Send to Travis ▲" : "Send to Travis ▾"}
                             </button>
                           )}
-                          {family === "script" && editingId !== approval.id && travisOpenId === approval.id && (
-                            <div style={{ order:1, width:"100%" }}>
-                              <SendToTravisPanel busy={saving === approval.id} onCancel={() => setTravisOpenId(null)} onSend={choice => handleSendToTravis(approval.id, choice)} />
-                            </div>
-                          )}
                           {!sends && editingId !== approval.id && (
                             <button onClick={() => handleAlreadyCreated(approval.id)} disabled={saving === approval.id}
                               style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#0A2342", color:"#FAFAF8", letterSpacing:"0.06em", opacity:saving === approval.id ? 0.6 : 1 }}>
@@ -3251,6 +3246,13 @@ export default function AdminApprovals() {
                         <button onClick={() => downloadDOCX(approval)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.4)", background:"transparent", color:"#0A2342", letterSpacing:"0.06em" }}>↓ DOCX</button>
                       )}
                     </div>
+
+                    {/* Send to Travis: face and voice choices, on their own row under the buttons */}
+                    {family === "script" && approval.status === "pending" && editingId !== approval.id && travisOpenId === approval.id && (
+                      <div style={{ width:"100%" }}>
+                        <SendToTravisPanel busy={saving === approval.id} onCancel={() => setTravisOpenId(null)} onSend={choice => handleSendToTravis(approval.id, choice)} />
+                      </div>
+                    )}
 
                     {cardError[approval.id] && (
                       <p style={{ width:"100%", fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", color:"#C2185B", margin:0 }}>⚠ {cardError[approval.id]}</p>
