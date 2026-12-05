@@ -8,6 +8,7 @@ import { useIsMobile } from "../hooks/useMobile";
 import { ImageUploadButton, VideoUploadButton } from "../components/SocialUploadButtons";
 import { cardFamily, noteLane, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
 import { callApi } from "../lib/adminApi";
+import TravisApprovedVideo from "../components/TravisApprovedVideo";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -379,7 +380,7 @@ function getStatusText(approval: Approval, status: "posting" | "posted" | "faile
   if (approval.category === "community_post")          return status === "posted" ? "✓ Posted to Community" : status === "posting" ? "Posting..."          : "⚠ Post Failed";
   if (approval.category === "cc_upsell_outreach")      return status === "posted" ? "✓ Outreach Sent"       : status === "posting" ? "Sending..."          : "⚠ Send Failed";
   if (approval.category === "ac_upsell_outreach")         return status === "posted" ? "✓ AC Outreach Sent"    : status === "posting" ? "Sending..."          : "⚠ Send Failed";
-  if (approval.category === "travis_video_production")    return status === "posted" ? "✓ Queued for Upload"  : status === "posting" ? "Approving..."        : "⚠ Approval Failed";
+  if (approval.category === "travis_video_production")    return status === "posted" ? "✓ Copied to Bunny"    : status === "posting" ? "Saving and copying..." : "⚠ Upload Failed";
   if (approval.category === "video_script")               return status === "posted" ? "✓ Sent to Travis"    : status === "posting" ? "Approving..."        : "⚠ Approval Failed";
   if (approval.category === "crm_review")                 return status === "posted" ? "✓ Ryan made the approved changes" : status === "posting" ? "Ryan is making the changes..." : "⚠ Ryan's run failed";
   if (approval.category === "social")                     return status === "posted" ? "✓ Posted"            : status === "posting" ? "Posting..."          : "⚠ Not All Posted";
@@ -1703,10 +1704,38 @@ export default function AdminApprovals() {
     } catch { return false; }
   };
 
+  // Approve + Upload on Travis's video card (Dec 4, 2026): /api/hub-travis-video saves the video in Video Que,
+  // copies it to the Social library in Bunny, then marks the card approved. On a problem the card stays waiting.
+  const uploadTravisVideo = async (id: string) => {
+    setCardError(prev => ({ ...prev, [id]: "" }));
+    setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
+    let error = "";
+    try {
+      const res = await callApi("/api/hub-travis-video", { method: "POST", body: { action: "approve", approval_id: id } });
+      if (!res.ok) error = res.body?.error || `The upload failed (${res.status}).`;
+    } catch {
+      error = "The connection dropped. Wait a few minutes, then refresh to see whether the video was copied.";
+    }
+    setPublishStatus(prev => ({ ...prev, [id]: error ? "failed" : "posted" }));
+    if (error) setCardError(prev => ({ ...prev, [id]: error }));
+    else setApprovals(prev => prev.map(a => a.id === id ? { ...a, status: "approved" } : a));
+  };
+
+  // The approved video card keeps the finished Bunny link once Bunny has it ready.
+  const saveTravisLink = async (id: string, url: string) => {
+    const { error } = await supabase.from("approvals").update({ video_url: url }).eq("id", id);
+    if (!error) setApprovals(prev => prev.map(a => a.id === id ? { ...a, video_url: url } : a));
+  };
+
   const handleApprove = async (id: string) => {
     setSaving(id);
     const approval = approvals.find(a => a.id === id);
     if (!approval) { setSaving(null); return; }
+    if (approval.category === "travis_video_production") {
+      await uploadTravisVideo(id);
+      setSaving(null);
+      return;
+    }
 
     const updatePayload: Record<string, any> = { status: "approved" };
     // Business Outlook Corrections: Approve means she is done with the card -- it goes to Archived.
@@ -1778,11 +1807,6 @@ export default function AdminApprovals() {
       setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
       const ok = await fireSocialReply(approval);
       setPublishStatus(prev => ({ ...prev, [id]: ok ? "posted" : "failed" }));
-    } else if (approval.category === "travis_video_production") {
-      // Travis picks this up on his next cron run: banks to Bunny, then fires Make.com.
-      // Nothing else needed here — the status:approved in the DB is the signal he watches for.
-      setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
-      setPublishStatus(prev => ({ ...prev, [id]: "posted" }));
     } else if (approval.category === "video_script") {
       // Travis's Phase 2 picks this up on his next render run and submits to HeyGen.
       // Nothing else needed here — status:approved is the signal travis-render.ts watches for.
@@ -2088,7 +2112,8 @@ export default function AdminApprovals() {
     const isMulti = isMultiPlatformCard(approval);
 
     // A social card is marked approved by the publisher, after the platforms confirm.
-    const updatePayload: Record<string, any> = approval.category === "social" ? {} : { status: "approved" };
+    // Travis's video card is marked approved by the upload, after the video is in Bunny.
+    const updatePayload: Record<string, any> = approval.category === "social" || approval.category === "travis_video_production" ? {} : { status: "approved" };
     const multiEdit = isMulti && !!editingPlatform;
     if (multiEdit) {
       updatePayload.linkedin_content = editAll.LinkedIn;
@@ -2117,6 +2142,8 @@ export default function AdminApprovals() {
       } : undefined;
       const ok = await fireSocialPublisher({ ...approval, edited_output: mainText }, overrideContent);
       setPublishStatus(prev => ({ ...prev, [id]: ok ? "posted" : "failed" }));
+    } else if (approval.category === "travis_video_production") {
+      await uploadTravisVideo(id);
     } else if (approval.category === "community_post") {
       setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
       const ok = await postToCommunity(approval, editText);
@@ -2765,10 +2792,15 @@ export default function AdminApprovals() {
                           style={{ width:"100%", maxHeight:320, borderRadius:6, background:"#000", display:"block" }}
                         />
                         <p style={{ fontFamily:"'Inter', sans-serif", color:"rgba(10,35,66,0.4)", fontSize:"0.62rem", margin:"0.5rem 0 0", lineHeight:1.5 }}>
-                          This is the raw HeyGen render. Approving queues it for Bunny upload — Travis handles the upload on his next run.
+                          This is the raw HeyGen render. Approving saves it in Video Que and copies it to the Social library in Bunny.
                         </p>
                       </div>
                     </div>
+                  )}
+
+                  {/* Approved Travis video — playable, with the Bunny link for a post card */}
+                  {isTravisVideo && approval.status === "approved" && (
+                    <TravisApprovedVideo approvalId={approval.id} savedUrl={approval.video_url ?? null} onLink={url => saveTravisLink(approval.id, url)} />
                   )}
 
                   {/* Lead Direction */}
