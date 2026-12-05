@@ -46,3 +46,24 @@ export function pillCategory(a: PillCard): string {
 export function isProposalsPressCard(a: PillCard): boolean {
   return a.category === "social" && (a.platform === "Proposal" || a.platform === "Press");
 }
+
+// Order of the cards under Social Media Post (Dec 5, 2026): the newest day is on top, and within a day
+// Darius King leads, then Ravi Gupta, Amelia Santos and Nia Robinson. A card's day is the date it was
+// made, Central time, so the order holds whatever time each card arrives.
+const SOCIAL_AGENT_ORDER = ["Darius King", "Ravi Gupta", "Amelia Santos", "Nia Robinson"];
+
+const centralDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" });
+
+export function sortSocialPosts<T extends { created_at: string; agent_name: string }>(cards: T[]): T[] {
+  const rank = (name: string) => {
+    const i = SOCIAL_AGENT_ORDER.indexOf(name);
+    return i === -1 ? SOCIAL_AGENT_ORDER.length : i;
+  };
+  return cards
+    .map(card => ({ card, made: new Date(card.created_at) }))
+    .sort((a, b) =>
+      centralDay.format(b.made).localeCompare(centralDay.format(a.made)) ||
+      rank(a.card.agent_name) - rank(b.card.agent_name) ||
+      b.made.getTime() - a.made.getTime())
+    .map(x => x.card);
+}

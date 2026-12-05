@@ -7,7 +7,7 @@ import SdReportCard from "../components/SdReportCard";
 import { useIsMobile } from "../hooks/useMobile";
 import { ImageUploadButton, VideoUploadButton } from "../components/SocialUploadButtons";
 import { cardFamily, noteLane, courseCardKind, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
-import { CATEGORY_LABELS, PILL_LABELS, PILL_ORDER, pillCategory, isProposalsPressCard } from "../lib/pills";
+import { sortSocialPosts, CATEGORY_LABELS, PILL_LABELS, PILL_ORDER, pillCategory, isProposalsPressCard } from "../lib/pills";
 import { callApi } from "../lib/adminApi";
 import TravisApprovedVideo from "../components/TravisApprovedVideo";
 
@@ -2336,7 +2336,7 @@ export default function AdminApprovals() {
   const filtered = (() => {
     if (activeFilter === "knowledge") return approvals.filter(a => !isApprovalCard(a));
     if (activeFilter === "approvals") return approvals.filter(a => isApprovalCard(a));
-    if (activeFilter === "social") return approvals.filter(isSocialMediaPostCard);
+    if (activeFilter === "social") return sortSocialPosts(approvals.filter(isSocialMediaPostCard));
     if (activeFilter === "proposals_press") return approvals.filter(isProposalsPressCard);
     return approvals.filter(a => pillCategory(a) === activeFilter);
   })();

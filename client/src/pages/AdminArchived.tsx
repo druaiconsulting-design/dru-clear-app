@@ -84,9 +84,9 @@ export default function AdminArchived() {
   const [rejectedOpen, setRejectedOpen]   = useState(false);
   const [grantsOpen, setGrantsOpen]       = useState(false);
   const [openBanners, setOpenBanners]       = useState<Set<string>>(new Set());
-  const [socialOpen, setSocialOpen]         = useState(true);
-  const [emailsOpen, setEmailsOpen]         = useState(true);
-  const [coursesOpen, setCoursesOpen]       = useState(true);
+  const [socialOpen, setSocialOpen]         = useState(false);
+  const [emailsOpen, setEmailsOpen]         = useState(false);
+  const [coursesOpen, setCoursesOpen]       = useState(false);
   const [restoreError, setRestoreError]     = useState<Record<string, string>>({});
   const [reportsOpen, setReportsOpen]     = useState(false);
   const [ticketsOpen, setTicketsOpen]     = useState(false);
