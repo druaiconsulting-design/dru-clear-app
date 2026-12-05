@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { callApi } from "../lib/adminApi";
 
-interface Face { key: string; name: string; photo_url: string | null }
+interface Face { key: string; name: string; photo_url: string | null; note?: string }
 interface SavedVoice { id: string; label: string; preview_url: string | null }
 interface ElevenVoice { voice_id: string; name: string; category: string | null; preview_url?: string | null; description?: string | null }
 
@@ -59,6 +59,7 @@ export default function SendToTravisPanel({ busy, onSend, onCancel }: { busy: bo
             {chosenFace?.photo_url && (
               <img src={chosenFace.photo_url} alt={`Photo of ${chosenFace.name}`} style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 10, border: "1px solid rgba(212,175,55,0.4)" }} />
             )}
+            {chosenFace?.note && <p style={small}>{chosenFace.note}</p>}
           </div>
           <div>
             <label style={label}>Voice

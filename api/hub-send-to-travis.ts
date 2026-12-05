@@ -1,6 +1,7 @@
 // DRU AI Leadership Ecosystem — api/hub-send-to-travis.ts
 // Send to Travis (Dec 5, 2026): DeAnna picks a face and a voice each time she sends a video script card.
-//   GET  → the faces (her AI twin, the video team, Raymond Holloway) and her saved HeyGen voice.
+//   GET  → the faces (her twin DeAnna R Upshaw-ai, the video team, Raymond Holloway) and her saved HeyGen voice.
+//          The twin's picture is read from HeyGen with the saved HEYGEN_AVATAR_ID.
 //          ElevenLabs voices come from /api/hub-elevenlabs.
 //   POST {approval_id, face, voice_source, voice_id, voice_name?} → places the script in Travis's line
 //          (travis_video_production, status 'waiting') with those choices, and marks the card approved.
@@ -11,10 +12,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { fail, supabaseConfig, requireAdmin, sbHeaders, namesMatching, heygenKey } from './_lib/hubShared.js'
 
+const TWIN_NAME = 'DeAnna R Upshaw-ai'
 const VIDEO_TEAM = ['Darius King', 'Nia Robinson', 'Chloe Dubois', 'Zara Ahmed', 'Amelia Santos']
 
 type Cfg = { url: string; serviceKey: string }
-interface Face { key: string; name: string; kind: 'twin' | 'photo'; photo_url: string | null }
+interface Face { key: string; name: string; kind: 'twin' | 'photo'; photo_url: string | null; note?: string }
 interface SavedVoice { id: string; label: string; preview_url: string | null }
 
 async function read(cfg: Cfg, path: string): Promise<any[]> {
@@ -33,15 +35,15 @@ async function write(cfg: Cfg, method: 'POST' | 'PATCH', path: string, body: unk
   return r.json()
 }
 
-// Her twin is the HeyGen avatar Travis already holds. The team and Raymond are their photos.
+// Her twin is the HeyGen avatar saved as HEYGEN_AVATAR_ID, which Travis uses to make the video.
+// The team and Raymond are their photos.
 async function faces(cfg: Cfg): Promise<Face[]> {
   const [agents, top] = await Promise.all([
     read(cfg, `agents?select=name,photo_url&name=in.(${VIDEO_TEAM.map(n => `"${encodeURIComponent(n)}"`).join(',')})`),
-    read(cfg, `org_chart_top?select=slot,photo_url&slot=in.(twin,raymond)`),
+    read(cfg, `org_chart_top?select=slot,photo_url&slot=eq.raymond`),
   ])
   const absolute = (u: unknown) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : null)
-  const twinPhoto = top.find(t => t.slot === 'twin')?.photo_url ?? null
-  const list: Face[] = [{ key: 'twin', name: "DeAnna's AI Twin", kind: 'twin', photo_url: twinPhoto }]
+  const list: Face[] = [{ key: 'twin', name: TWIN_NAME, kind: 'twin', photo_url: null }]
   for (const name of VIDEO_TEAM) {
     const url = absolute(agents.find(a => a.name === name)?.photo_url)
     if (url) list.push({ key: name, name, kind: 'photo', photo_url: url })
@@ -49,6 +51,34 @@ async function faces(cfg: Cfg): Promise<Face[]> {
   const raymond = absolute(top.find(t => t.slot === 'raymond')?.photo_url)
   if (raymond) list.push({ key: 'raymond', name: 'Raymond Holloway', kind: 'photo', photo_url: raymond })
   return list
+}
+
+// The picture and name HeyGen holds for the saved avatar ID, so the panel shows who will appear.
+// A video needs the ID of an avatar "look"; if the saved ID is the avatar itself, the panel says so.
+async function twinFromHeyGen(): Promise<{ photo_url: string | null; note: string }> {
+  const key = heygenKey()
+  const id = (process.env.HEYGEN_AVATAR_ID || '').trim()
+  if (!key) return { photo_url: null, note: 'The picture could not be read: this app cannot see the HeyGen key.' }
+  if (!id) return { photo_url: null, note: 'The picture could not be read: this app cannot see HEYGEN_AVATAR_ID.' }
+  const get = async (path: string) => {
+    const r = await fetch(`https://api.heygen.com/v3/avatars/${path}`, { headers: { 'x-api-key': key.value, Accept: 'application/json' } })
+    const b: any = await r.json().catch(() => null)
+    return { status: r.status, data: r.ok ? b?.data : null }
+  }
+  try {
+    const look = await get(`looks/${encodeURIComponent(id)}`)
+    if (look.data) return { photo_url: look.data.preview_image_url || null, note: `HeyGen name for HEYGEN_AVATAR_ID: ${look.data.name}` }
+    const group = await get(encodeURIComponent(id))
+    if (group.data) {
+      return {
+        photo_url: group.data.preview_image_url || null,
+        note: `HEYGEN_AVATAR_ID matches the avatar “${group.data.name}” rather than one of its looks. HeyGen asks for a look ID to make a video.`,
+      }
+    }
+    return { photo_url: null, note: `HeyGen did not return an avatar for HEYGEN_AVATAR_ID (${look.status}).` }
+  } catch {
+    return { photo_url: null, note: 'The picture could not be read from HeyGen just now.' }
+  }
 }
 
 // Voice IDs DeAnna saved in the Shared variables (IDs are not secrets). The same voice saved twice shows once.
@@ -96,7 +126,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     if (req.method === 'GET') {
-      return res.status(200).json({ ok: true, faces: await faces(cfg), voices: await addSamples(savedVoices()) })
+      const [list, twin, voices] = await Promise.all([faces(cfg), twinFromHeyGen(), addSamples(savedVoices())])
+      return res.status(200).json({ ok: true, faces: list.map(f => (f.kind === 'twin' ? { ...f, ...twin } : f)), voices })
     }
 
     const { approval_id, face, voice_source, voice_id, voice_name } = (req.body || {}) as {
