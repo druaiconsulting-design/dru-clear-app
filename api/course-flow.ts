@@ -2,7 +2,7 @@
 // DeAnna's approval moves a course lesson to its next step right then:
 //   she approves Simone Laurent's lesson  → Theo Nguyen writes that lesson's slides
 //   she approves Theo Nguyen's slides     → Amelia Santos writes that lesson's video script
-//   POST {approval_id}  The Hub calls this after Ready to Use or Save & Approve. It answers at once and
+//   POST {approval_id}  The Hub calls this after Send to Theo or Send to Amelia. It answers at once and
 //                       the writing, the checks and the new card carry on (api/_lib/courseCards.ts).
 // A step that already has a card is not written again.
 // Admin only: the caller's Supabase login must belong to DeAnna.

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { createClient } from "@supabase/supabase-js";
 import AdminLayout from "../components/AdminLayout";
 import SdReportCard from "../components/SdReportCard";
-import { cardFamily, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
+import { cardFamily, courseCardKind, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -16,7 +16,7 @@ interface Approval {
   id: string; created_at: string; agent_name: string; agent_role: string;
   division: string; task_brief: string; output: string; edited_output: string | null;
   status: ApprovalStatus; priority: Priority; category: string;
-  platform: string | null; source: string; archived: boolean; context: string | null;
+  platform: string | null; source: string; archived: boolean; context: string | null; trigger_type?: string | null;
   scheduled_post_at?: string | null; scheduled_payload?: Record<string, any> | null;
   image_url?: string | null; video_url?: string | null; instagram_video_url?: string | null; facebook_reel_url?: string | null;
   post_results?: { lock_until: string | null } | null; send_results?: SendResults | null;
@@ -96,6 +96,7 @@ export default function AdminArchived() {
   const [readyToUseOpen, setReadyToUseOpen] = useState(false);
   const [socialOpen, setSocialOpen]         = useState(true);
   const [emailsOpen, setEmailsOpen]         = useState(true);
+  const [coursesOpen, setCoursesOpen]       = useState(true);
   const [restoreError, setRestoreError]     = useState<Record<string, string>>({});
   const [reportsOpen, setReportsOpen]     = useState(false);
   const [ticketsOpen, setTicketsOpen]     = useState(false);
@@ -148,17 +149,22 @@ export default function AdminArchived() {
   // "sent", and it is excluded from the other lists so it never shows twice.
   // Social Media Posts holds Darius King, Nia Robinson, Ravi Gupta and Amelia Santos cards once they
   // are posted, scheduled or marked Already created (and any other post that was scheduled). Emails
-  // holds sent, scheduled and send-failed emails. Cards in these two banners show nowhere else.
+  // holds sent, scheduled and send-failed emails. Courses holds Simone Laurent's lesson cards, Theo
+  // Nguyen's slide cards and Amelia Santos's course video script cards. Cards in these three banners
+  // show nowhere else.
   const FILED = ["approved", "posted", "scheduled", "already_created", "ready_to_use", "sent", "send_failed"];
   const isEmailItem  = (a: Approval) => a.category === "email" && FILED.includes(a.status);
+  const isCourseItem = (a: Approval) => courseCardKind(a) !== null && FILED.includes(a.status);
   const isSocialItem = (a: Approval) => {
+    if (isCourseItem(a)) return false;
     const family = cardFamily(a);
     if (family && family !== "email") return FILED.includes(a.status);
     return a.category === "social" && (a.status === "scheduled" || a.status === "posted") && !!a.scheduled_post_at;
   };
   const socialItems   = approvals.filter(isSocialItem);
   const emailItems    = approvals.filter(isEmailItem);
-  const readyToUse    = approvals.filter(a => a.status === "ready_to_use" && a.category !== "sd_report" && a.category !== "grant_applications" && !isSocialItem(a) && !isEmailItem(a));
+  const courseItems   = approvals.filter(isCourseItem);
+  const readyToUse    = approvals.filter(a => a.status === "ready_to_use" && a.category !== "sd_report" && a.category !== "grant_applications" && !isCourseItem(a) && !isSocialItem(a) && !isEmailItem(a));
   const readItems     = approvals.filter(a => a.status === "read" && a.category !== "grant_applications" && a.category !== "sd_report");
   const rejectedItems = approvals.filter(a => a.status === "rejected" && a.category !== "grant_applications" && a.category !== "sd_report");
   const grantItems    = approvals.filter(a => a.category === "grant_applications");
@@ -358,6 +364,9 @@ export default function AdminArchived() {
           <span style={{ fontFamily:"'Inter', sans-serif", color:"rgba(255,255,255,0.3)", fontSize:"0.6rem" }}>{timeAgo(approval.created_at)}</span>
         </div>
         <div style={{ padding:"0.875rem 1rem" }}>
+          {courseCardKind(approval) && approval.task_brief && (
+            <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.9)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, margin:"0 0 0.5rem" }}>{approval.task_brief}</p>
+          )}
           {sends && <p style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.66rem", color:failed ? "#C2185B" : "rgba(10,35,66,0.55)", margin:"0 0 0.6rem" }}>{sendCounts(sends)}{sends.error ? ` · ${sends.error}` : ""}</p>}
           <div>{renderDraft(shown)}</div>
           {needsTruncation && (
@@ -497,6 +506,7 @@ export default function AdminArchived() {
 
         {!loading && renderBanner("Social Media Posts", socialItems, socialOpen, () => setSocialOpen(prev => !prev))}
         {!loading && renderBanner("Emails", emailItems, emailsOpen, () => setEmailsOpen(prev => !prev))}
+        {!loading && renderBanner("Courses", courseItems, coursesOpen, () => setCoursesOpen(prev => !prev))}
 
         {/* Grant Application Drafts — own section by category, not status, so
             any grant card (whatever its status) always has a real home here. */}

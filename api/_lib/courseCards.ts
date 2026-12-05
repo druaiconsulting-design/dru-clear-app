@@ -55,7 +55,7 @@ export function isCourseTask(task: unknown): boolean {
 // ─── Database ────────────────────────────────────────────────────────────────
 // A failed read or write throws, so a step stops before it can write a lesson twice or lose a card.
 
-async function db(path: string, init: { method?: string; body?: unknown; prefer?: string } = {}): Promise<any[]> {
+export async function db(path: string, init: { method?: string; body?: unknown; prefer?: string } = {}): Promise<any[]> {
   const url = process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('Supabase settings are missing');
@@ -137,16 +137,15 @@ export async function putCourseCard(row: CourseRow, content: string, reviewNote:
 
 const short = (message: unknown): string => String(message instanceof Error ? message.message : message).replace(/\s+/g, ' ').slice(0, 200);
 
-export async function reviewAndCard(row: CourseRow, startedAt: number): Promise<CourseResult> {
-  const onDemand = String(row.raymond_notes ?? '').startsWith('On-demand request');
-  const carded = await findCard(row);
-  if (carded) {
-    await updateQueue(row.id, { status: 'raymond_processed', raymond_processed: true, raymond_processed_at: new Date().toISOString(), approval_id: carded });
-    return { outcome: 'carded', task: row.task, csq_id: row.id, approval_id: carded };
-  }
+export interface CourseCheck { content: string; review: Record<string, unknown>; reasons: string[]; objection: string | null }
 
+// Isabella Moreno's check, with her corrections, then the AI Governance panel's check, on the text in
+// row.raw_output. It saves nothing: it returns the checked text, the verdicts, the reasons DeAnna is shown
+// when either one objects or a check breaks, and Isabella Moreno's objection when she still has one.
+export async function checkCourseText(row: CourseRow, startedAt: number): Promise<CourseCheck> {
   const reasons: string[] = [];
   const review: Record<string, unknown> = {};
+  let objection: string | null = null;
 
   const isabella = await reviewWithIsabella(row, { deadline: startedAt + CORRECTION_WINDOW_MS });
   const content = isabella.content;
@@ -157,7 +156,7 @@ export async function reviewAndCard(row: CourseRow, startedAt: number): Promise<
   } else if (!isabella.cleared) {
     reasons.push(`Isabella Moreno still objects: ${isabella.notes || isabella.flags}`);
     review.correction_notes = isabella.notes;
-    await writeAgentCorrection(row.agent_name, isabella.notes, row.id);
+    objection = isabella.notes;
   } else {
     review.isabella_cleared_at = new Date().toISOString();
   }
@@ -181,6 +180,20 @@ export async function reviewAndCard(row: CourseRow, startedAt: number): Promise<
     review.governance_notes = 'Governance review failed.';
     reasons.push(`The AI Governance panel's check broke, so the panel has not cleared this. (${short(error)})`);
   }
+
+  return { content, review, reasons, objection };
+}
+
+export async function reviewAndCard(row: CourseRow, startedAt: number): Promise<CourseResult> {
+  const onDemand = String(row.raymond_notes ?? '').startsWith('On-demand request');
+  const carded = await findCard(row);
+  if (carded) {
+    await updateQueue(row.id, { status: 'raymond_processed', raymond_processed: true, raymond_processed_at: new Date().toISOString(), approval_id: carded });
+    return { outcome: 'carded', task: row.task, csq_id: row.id, approval_id: carded };
+  }
+
+  const { content, review, reasons, objection } = await checkCourseText(row, startedAt);
+  if (objection) await writeAgentCorrection(row.agent_name, objection, row.id);
 
   // The checked text is saved before the card, so a card that fails to save can be finished later.
   await updateQueue(row.id, review);

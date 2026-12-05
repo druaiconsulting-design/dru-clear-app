@@ -6,7 +6,7 @@ import AdminLayout from "../components/AdminLayout";
 import SdReportCard from "../components/SdReportCard";
 import { useIsMobile } from "../hooks/useMobile";
 import { ImageUploadButton, VideoUploadButton } from "../components/SocialUploadButtons";
-import { cardFamily, noteLane, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
+import { cardFamily, noteLane, courseCardKind, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
 import { callApi } from "../lib/adminApi";
 import TravisApprovedVideo from "../components/TravisApprovedVideo";
 
@@ -2080,12 +2080,44 @@ export default function AdminApprovals() {
     setSaving(null);
   };
   const handleArchive = async (id: string) => { setSaving(id); await supabase.from("approvals").update({ archived:true }).eq("id", id); setSaving(null); };
+
+  // Send to Theo (Simone Laurent's lesson) and Send to Amelia (Theo Nguyen's slides) approve the card as it
+  // reads and start the next step. The card stays in her Hub, where its Archive button appears.
+  const handleSendCourse = async (approval: Approval) => {
+    const id = approval.id;
+    setSaving(id);
+    setCardError(prev => ({ ...prev, [id]: "" }));
+    const { error } = await supabase.from("approvals").update({ status: "approved" }).eq("id", id);
+    if (error) { setCardError(prev => ({ ...prev, [id]: "That did not send. Please try again." })); setSaving(null); return; }
+    setApprovals(prev => prev.map(a => a.id === id ? { ...a, status: "approved" } : a));
+    setQS(id, { open: false });
+    startNextCourseStep(approval);
+    setSaving(null);
+  };
+
+  // Save on those two cards: her edit stays on the card, her note goes to the agent's corrections, and the
+  // card waits for her Send button.
+  const handleCourseSave = async (approval: Approval) => {
+    const id = approval.id;
+    const note = correctionNote.trim();
+    if (!note) return;
+    setSaving(id);
+    setCardError(prev => ({ ...prev, [id]: "" }));
+    const text = editText;
+    const { error } = await supabase.from("approvals").update({ edited_output: text }).eq("id", id);
+    if (error) { setCardError(prev => ({ ...prev, [id]: "Your edit did not save. Please try again." })); setSaving(null); return; }
+    const noted = await writeAgentCorrection(approval, note, "edit");
+    if (!noted) setCardError(prev => ({ ...prev, [id]: `Your edit is saved. Your note did not reach ${approval.agent_name}'s corrections.` }));
+    setApprovals(prev => prev.map(a => a.id === id ? { ...a, edited_output: text } : a));
+    setEditingId(null); setCorrectionNote(""); setSaving(null);
+  };
   // Read = pure report, consumed once. Never "approved" — approved means an action was actually taken.
   const handleRead    = async (id: string) => { setSaving(id); await supabase.from("approvals").update({ archived:true, status:"read" }).eq("id", id); setSaving(null); };
   const handleClearFlag     = async (id: string) => { setSavingComment(id); await supabase.from("community_comments").update({ is_flagged: false }).eq("id", id); setSavingComment(null); };
   const handleRemoveComment = async (id: string) => { setSavingComment(id); await supabase.from("community_comments").update({ is_active: false }).eq("id", id); setSavingComment(null); };
 
   const handleEditStart = (approval: Approval) => {
+    if (courseCardKind(approval) === "lesson") setQS(approval.id, { open: false });
     setEditingId(approval.id);
     setCorrectionNote("");
     if (isMultiPlatformCard(approval)) {
@@ -2213,7 +2245,8 @@ export default function AdminApprovals() {
         : approval.category === "community_post" ? { agent_id: approval.source?.replace('_cc','') ?? 'dominique', agent_name: approval.agent_name, role: 'CC Agent' }
         : approval.category === "daily_briefing" ? { agent_id:"twin", agent_name:"DeAnna's AI Twin", role:"Master Orchestrator" }
         : approval.category === "grant_applications" ? { agent_id:"kwame", agent_name: approval.agent_name, role: "Grant Writer" }
-        : approval.category === "crm_review" ? { agent_id:"ryan", agent_name:"Ryan Nakamura", role:"CRM Management (GHL)" } : null;
+        : approval.category === "crm_review" ? { agent_id:"ryan", agent_name:"Ryan Nakamura", role:"CRM Management (GHL)" }
+        : courseCardKind(approval) === "lesson" ? { agent_id:"simone", agent_name:"Simone Laurent", role:"Course Architect" } : null;
       setQS(approval.id, { open:true, selectedAgent:autoAgent, messages: savedMessages });
     } else { setQS(approval.id, { open:false }); }
   };
@@ -2223,6 +2256,7 @@ export default function AdminApprovals() {
     if (!qs.selectedAgent || !qs.input.trim()) return;
     const question = qs.input.trim();
     const newMessages = [...qs.messages, { role:'user' as const, text:question }];
+    if (courseCardKind(approval) === "lesson") { await askAboutLesson(approval, question, newMessages); return; }
     setQS(approval.id, { messages:newMessages, input:"", loading:true });
     try {
       const isGrant = approval.category === "grant_applications";
@@ -2237,6 +2271,24 @@ export default function AdminApprovals() {
     } catch {
       setQS(approval.id, { messages: [...newMessages, { role:'agent', agentName:qs.selectedAgent?.agent_name, text:"Something went wrong. Please try again." }], loading:false });
     }
+  };
+
+  // Ask a Question on Simone Laurent's lesson card goes to her about that lesson, with DeAnna's edits. When
+  // DeAnna asks for a rewrite, the new version replaces the lesson on the card (api/course-ask.ts), which
+  // also saves the conversation.
+  const askAboutLesson = async (approval: Approval, question: string, asked: ConversationMessage[]) => {
+    const id = approval.id;
+    const show = (messages: ConversationMessage[], loading: boolean) =>
+      setQuestions(prev => ({ ...prev, [id]: { ...(prev[id] ?? getQS(id)), messages, input:"", loading } }));
+    const hubNote = (text: string) => show([...asked, { role:'agent', agentName:'Hub', text }], false);
+    show(asked, true);
+    setApprovals(prev => prev.map(a => a.id === id ? { ...a, context: JSON.stringify(asked) } : a));
+    try {
+      const { ok, body } = await callApi("/api/course-ask", { method: "POST", body: { approval_id: id, question } });
+      if (!ok || !Array.isArray(body?.conversation)) { hubNote(body?.error ?? "The reply didn't come back. Refresh the Hub to check the card."); return; }
+      setApprovals(prev => prev.map(a => a.id === id ? { ...a, context: JSON.stringify(body.conversation), edited_output: body.edited_output, review_note: body.review_note } : a));
+      show(body.conversation, false);
+    } catch { hubNote("The reply didn't come back. Refresh the Hub to check the card."); }
   };
 
   // ── Stuck grant drafts: send DeAnna's real input back through Kwame ────────
@@ -2472,6 +2524,9 @@ export default function AdminApprovals() {
               const isMulti         = isMultiPlatformCard(approval);
               const isReadyToUse  = READY_TO_USE_CATEGORIES.has(approval.category) || (isSocial && READY_TO_USE_PLATFORMS.has(approval.platform ?? ''));
               const family        = cardFamily(approval);
+              const courseKind    = courseCardKind(approval);
+              const courseSendTo  = courseKind === "lesson" ? "Theo" : courseKind === "deck" ? "Amelia" : null;
+              const lessonBusy    = courseKind === "lesson" && qs.loading;
               const sends         = family === "post" || family === "email";
               const sendBusy      = publishStatus[approval.id] === "posting" || isPublishing(approval) || isSending(approval);
               const noPlatform    = isMulti && getSelectedPlatforms(approval.id).length === 0;
@@ -2853,7 +2908,7 @@ export default function AdminApprovals() {
                   {/* Ask a Question */}
                   {qs.open && (approval.status === "pending" || (approval.category === "grant_applications" && approval.status === "needs_your_input")) && !isPostTrigger && (
                     <div style={{ margin:"0 1rem", padding:"0.875rem", background:"rgba(10,35,66,0.03)", border:"1px solid rgba(212,175,55,0.2)", borderRadius:8, marginBottom:"0.5rem" }}>
-                      {isBriefing && approval.category !== "daily_briefing" && approval.category !== "grant_applications" && !isCCReply && !isCCPost && (
+                      {isBriefing && approval.category !== "daily_briefing" && approval.category !== "grant_applications" && !isCCReply && !isCCPost && courseKind !== "lesson" && (
                         <div style={{ marginBottom:"0.75rem" }}>
                           <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, marginBottom:"0.4rem" }}>Who are you asking?</p>
                           <div style={{ display:"flex", flexWrap:"wrap" as const, gap:"0.4rem" }}>
@@ -2866,7 +2921,7 @@ export default function AdminApprovals() {
                           </div>
                         </div>
                       )}
-                      {(approval.category === "social" || approval.category === "email" || approval.category === "community_post" || approval.category === "daily_briefing" || approval.category === "grant_applications" || isCCReply) && qs.selectedAgent && (
+                      {(approval.category === "social" || approval.category === "email" || approval.category === "community_post" || approval.category === "daily_briefing" || approval.category === "grant_applications" || isCCReply || courseKind === "lesson") && qs.selectedAgent && (
                         <p style={{ fontFamily:"'Montserrat', sans-serif", color:"#D4AF37", fontSize:"0.6rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, marginBottom:"0.75rem" }}>Asking: {qs.selectedAgent.agent_name} · {qs.selectedAgent.role}</p>
                       )}
                       {qs.messages.length > 0 && (
@@ -2879,7 +2934,7 @@ export default function AdminApprovals() {
                           ))}
                           {qs.loading && (
                             <div style={{ padding:"0.5rem 0.75rem", borderRadius:8, background:"rgba(10,35,66,0.03)", border:"1px solid rgba(10,35,66,0.08)" }}>
-                              <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.55rem", fontWeight:700, color:"rgba(212,175,55,0.6)", margin:0, letterSpacing:"0.08em" }}>{qs.selectedAgent?.agent_name ?? "Agent"} is responding...</p>
+                              <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.55rem", fontWeight:700, color:"rgba(212,175,55,0.6)", margin:0, letterSpacing:"0.08em" }}>{qs.selectedAgent?.agent_name ?? "Agent"} is responding...{courseKind === "lesson" ? " A rewrite takes a few minutes." : ""}</p>
                             </div>
                           )}
                         </div>
@@ -3092,13 +3147,20 @@ export default function AdminApprovals() {
                       )}
                       {!family && !isKnowledge && approval.status === "pending" && editingId !== approval.id && rejectingId !== approval.id && !isPostTrigger && (
                         <>
-                          {!isCorrections && <button onClick={() => handleRejectClick(approval.id)} disabled={saving === approval.id} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(194,24,91,0.5)", background:"transparent", color:"#C2185B", letterSpacing:"0.06em" }}>Corrective Feedback</button>}
-                          {!isCorrections && !crmReportCard && <button onClick={() => handleEditStart(approval)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(212,175,55,0.4)", background:"transparent", color:"#D4AF37", letterSpacing:"0.06em" }}>
+                          {!isCorrections && !courseKind && <button onClick={() => handleRejectClick(approval.id)} disabled={saving === approval.id} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(194,24,91,0.5)", background:"transparent", color:"#C2185B", letterSpacing:"0.06em" }}>Corrective Feedback</button>}
+                          {!isCorrections && !crmReportCard && <button onClick={() => handleEditStart(approval)} disabled={lessonBusy} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(212,175,55,0.4)", background:"transparent", color:"#D4AF37", letterSpacing:"0.06em" }}>
                             {isMulti ? `Edit ${activePlatformTab}` : "Edit"}
                           </button>}
                           {/* Ready to Use — reusable deliverables (Client Delivery, Customer Support, Marketing, Content & Brand,
                               Grants, plus individual folders: Ravi/Chloe/Kwame via platform tag, Theo/Jordan/Simone/Amelia/Nia via content_review) */}
-                          {isReadyToUse ? (
+                          {courseSendTo ? (
+                            <button
+                              onClick={() => handleSendCourse(approval)}
+                              disabled={saving === approval.id || lessonBusy}
+                              style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || lessonBusy) ? 0.6 : 1 }}>
+                              {saving === approval.id ? "..." : `Send to ${courseSendTo}`}
+                            </button>
+                          ) : isReadyToUse ? (
                             <button
                               onClick={() => handleReadyToUse(approval.id)}
                               disabled={saving === approval.id}
@@ -3156,9 +3218,13 @@ export default function AdminApprovals() {
                               Approve + Schedule {schedulerOpenId === approval.id ? "▲" : "▾"}
                             </button>
                           )}
-                          <button onClick={() => handleEditSave(approval.id)} disabled={saving === approval.id || publishStatus[approval.id] === "posting" || isPublishing(approval) || !correctionNote.trim()} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || !correctionNote.trim()) ? 0.5 : 1 }}>
+                          {courseSendTo ? (
+                            <button onClick={() => handleCourseSave(approval)} disabled={saving === approval.id || !correctionNote.trim()} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#0A2342", color:"#FAFAF8", letterSpacing:"0.06em", opacity:(saving === approval.id || !correctionNote.trim()) ? 0.5 : 1 }}>
+                              {saving === approval.id ? "Saving..." : "Save"}
+                            </button>
+                          ) : <button onClick={() => handleEditSave(approval.id)} disabled={saving === approval.id || publishStatus[approval.id] === "posting" || isPublishing(approval) || !correctionNote.trim()} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || !correctionNote.trim()) ? 0.5 : 1 }}>
                             {saving === approval.id ? "Saving..." : isMulti ? "Save & Publish" : "Save & Approve"}
-                          </button>
+                          </button>}
                         </>
                       )}
                       {approval.status !== "pending" && editingId !== approval.id && (

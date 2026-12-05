@@ -51,3 +51,14 @@ export function isSending(a: { send_results?: SendResults | null }): boolean {
 export function sendCounts(r: SendResults): string {
   return `${r.sent} sent · ${r.missed} missed${r.unsubscribed ? ` · ${r.unsubscribed} unsubscribed, skipped` : ""}`;
 }
+
+// Course cards: Simone Laurent's lesson, Theo Nguyen's slides and Amelia Santos's video script.
+export type CourseCardKind = "lesson" | "deck" | "video";
+
+export function courseCardKind(a: { agent_name: string; trigger_type?: string | null }): CourseCardKind | null {
+  const task = a.trigger_type ?? "";
+  if (a.agent_name === "Simone Laurent" && /^course_lesson M\d+ L\d+ — /.test(task)) return "lesson";
+  if (a.agent_name === "Theo Nguyen" && /^course_deck M\d+ L\d+ — /.test(task)) return "deck";
+  if (a.agent_name === "Amelia Santos" && /^course_video M\d+ L\d+ — /.test(task)) return "video";
+  return null;
+}
