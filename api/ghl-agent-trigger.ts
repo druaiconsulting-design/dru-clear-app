@@ -1291,11 +1291,6 @@ async function runFatima(): Promise<string|null> {
   return null;
 }
 
-// P7
-// Pulls real client delivery data for all Client Delivery agents.
-// Nov 18, 2026 (DeAnna's design): Simone writes the course, one lesson per run. She reads the live
-// course records and the lesson's licensed Training Manual and Instructor Guide, then writes the next
-// lesson in order that has no card yet. Her code and all of her reading live in api/_lib/simoneCourse.ts.
 // The course: Simone Laurent writes the next lesson each morning. Theo Nguyen and Amelia Santos start
 // as soon as DeAnna approves (api/course-flow.ts); their morning runs pick up an approved lesson that was
 // missed and otherwise write nothing. Writing, checks and the Hub card live in api/_lib/courseCards.ts.
