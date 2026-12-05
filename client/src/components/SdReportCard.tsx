@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import NewBadge from "./NewBadge";
 
 // Approvals card for one client's Strategic AI Insight Report.
 // It shows who the report is for and opens the review page. The generic Client Delivery PDF flow does not apply here.
@@ -7,6 +8,7 @@ import { supabase } from "../lib/supabase";
 type Props = {
   approval: { id: string; created_at: string; context: string | null; task_brief: string; agent_name: string; agent_role: string; priority: string };
   photo?: string;
+  isNew?: boolean;
 };
 
 function longDate(iso?: string): string {
@@ -15,7 +17,7 @@ function longDate(iso?: string): string {
   return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" });
 }
 
-export default function SdReportCard({ approval, photo }: Props) {
+export default function SdReportCard({ approval, photo, isNew }: Props) {
   const token = approval.context ?? "";
   const [info, setInfo] = useState<{ name: string; badge: string; date: string; status: string; sent_at: string | null; tier: string } | null>(null);
 
@@ -49,6 +51,7 @@ export default function SdReportCard({ approval, photo }: Props) {
     <div style={{ borderRadius: 12, overflow: "hidden", border: "1px solid rgba(212,175,55,0.25)", background: "#FFFFFF" }}>
       <div style={{ background: "#071A2E", padding: "0.65rem 1rem", display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
         {photo && <img src={photo} alt={approval.agent_name} style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover", border: "1px solid rgba(212,175,55,0.5)" }} />}
+        {isNew && <NewBadge />}
         <span style={{ fontFamily: "'Montserrat', sans-serif", fontSize: "0.58rem", fontWeight: 700, padding: "2px 8px", borderRadius: 20, background: "#A68920", color: "#FFFFFF" }}>{isEd ? "ED Report" : "SD Report"}</span>
         <span style={{ fontFamily: "'Inter', sans-serif", color: "rgba(212,175,55,0.8)", fontSize: "0.62rem" }}>{approval.agent_name} · {approval.agent_role}</span>
       </div>

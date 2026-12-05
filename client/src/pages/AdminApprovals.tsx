@@ -9,6 +9,8 @@ import { ImageUploadButton, VideoUploadButton } from "../components/SocialUpload
 import { cardFamily, noteLane, courseCardKind, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
 import { sortSocialPosts, CATEGORY_LABELS, PILL_LABELS, PILL_ORDER, pillCategory, isProposalsPressCard } from "../lib/pills";
 import { callApi } from "../lib/adminApi";
+import { isNewCard, useApprovedReports } from "../lib/newCards";
+import NewBadge from "../components/NewBadge";
 import TravisApprovedVideo from "../components/TravisApprovedVideo";
 
 const supabase = createClient(
@@ -2323,6 +2325,11 @@ export default function AdminApprovals() {
     }
   };
 
+  const approvedReports = useApprovedReports(approvals, async token => {
+    const { data } = await supabase.rpc("admin_sd_report", { p_token: token });
+    return (data as { status?: string } | null)?.status ?? null;
+  });
+
   const presentCategories = [...new Set(approvals.map(pillCategory))];
   const orderedCategories   = PILL_ORDER.filter(c => presentCategories.includes(c));
   const remainingCategories = presentCategories.filter(c => !PILL_ORDER.includes(c));
@@ -2341,11 +2348,13 @@ export default function AdminApprovals() {
     return approvals.filter(a => pillCategory(a) === activeFilter);
   })();
 
-  const getCategoryCount = (cat: string) => {
-    if (cat === "social") return approvals.filter(isSocialMediaPostCard).length;
-    if (cat === "proposals_press") return approvals.filter(isProposalsPressCard).length;
-    return approvals.filter(a => pillCategory(a) === cat).length;
+  const getCategoryCards = (cat: string) => {
+    if (cat === "social") return approvals.filter(isSocialMediaPostCard);
+    if (cat === "proposals_press") return approvals.filter(isProposalsPressCard);
+    return approvals.filter(a => pillCategory(a) === cat);
   };
+  const getCategoryCount = (cat: string) => getCategoryCards(cat).length;
+  const getNewCount      = (cat: string) => getCategoryCards(cat).filter(a => isNewCard(a, approvedReports)).length;
 
   const pending       = approvals.filter(a => a.status === "pending" && isApprovalCard(a)).length;
   const knowledge     = approvals.filter(a => !isApprovalCard(a)).length;
@@ -2459,8 +2468,9 @@ export default function AdminApprovals() {
         {/* Category Filter Tabs */}
         <div style={{ display:"flex", gap:"0.5rem", marginBottom:"1.25rem", flexWrap:"wrap" as const }}>
           {allCategories.map(cat => (
-            <button key={cat} onClick={() => setActiveFilter(cat)} style={tabStyle(activeFilter === cat)}>
-              {PILL_LABELS[cat] || cat} ({getCategoryCount(cat)})
+            <button key={cat} onClick={() => setActiveFilter(cat)} style={{ ...tabStyle(activeFilter === cat), display:"inline-flex", alignItems:"center", gap:"0.4rem" }}>
+              <span>{PILL_LABELS[cat] || cat} ({getCategoryCount(cat)})</span>
+              {getNewCount(cat) > 0 && <NewBadge count={getNewCount(cat)} />}
             </button>
           ))}
         </div>
@@ -2471,7 +2481,7 @@ export default function AdminApprovals() {
         {!loading && (
           <div style={{ display:"flex", flexDirection:"column" as const, gap:"1rem" }}>
             {filtered.map(approval => {
-              if (approval.category === "sd_report") return <SdReportCard key={approval.id} approval={approval} photo={agentPhotoByName[approval.agent_name]} />;
+              if (approval.category === "sd_report") return <SdReportCard key={approval.id} approval={approval} photo={agentPhotoByName[approval.agent_name]} isNew={isNewCard(approval, approvedReports)} />;
               const badge         = getBadgeInfo(approval);
               const origCol       = getOriginalColumn(approval);
               const draftHead     = isOwnReportCard(approval) ? approval.agent_role : getDraftHeading(approval);
@@ -2518,6 +2528,7 @@ export default function AdminApprovals() {
                         <img src={agentPhotoByName[approval.agent_name]} alt={approval.agent_name}
                           style={{ width:48, height:48, borderRadius:"50%", objectFit:"cover" as const, border:"1px solid rgba(212,175,55,0.5)", flexShrink:0 }} />
                       )}
+                      {isNewCard(approval, approvedReports) && <NewBadge />}
                       <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.58rem", fontWeight:700, padding:"2px 8px", borderRadius:20, background:badge.color, color:"#FFFFFF" }}>{badge.text}</span>
                       {isMulti && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.52rem", fontWeight:700, padding:"2px 7px", borderRadius:20, background:"rgba(255,255,255,0.1)", border:"1px solid rgba(255,255,255,0.2)", color:"rgba(255,255,255,0.8)" }}>3 Platforms</span>}
                       {isKnowledge && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.52rem", fontWeight:700, padding:"2px 7px", borderRadius:20, background:"rgba(192,208,232,0.1)", border:"1px solid rgba(192,208,232,0.3)", color:"rgba(192,208,232,0.8)" }}>Knowledge Vault</span>}
