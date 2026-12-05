@@ -1,7 +1,7 @@
 // DRU AI Leadership Ecosystem — api/hub-send-to-travis.ts
 // Send to Travis (Dec 5, 2026): DeAnna picks a face and a voice each time she sends a video script card.
 //   GET  → the faces (her twin DeAnna R Upshaw-ai, the video team, Raymond Holloway) and her saved HeyGen voice.
-//          The twin's picture is read from HeyGen with the saved HEYGEN_AVATAR_ID.
+//          The twin's picture is read from HeyGen with the saved HEYGEN_AVATAR_LOOK_ID.
 //          ElevenLabs voices come from /api/hub-elevenlabs.
 //   POST {approval_id, face, voice_source, voice_id, voice_name?} → places the script in Travis's line
 //          (travis_video_production, status 'waiting') with those choices, and marks the card approved.
@@ -35,7 +35,7 @@ async function write(cfg: Cfg, method: 'POST' | 'PATCH', path: string, body: unk
   return r.json()
 }
 
-// Her twin is the HeyGen avatar saved as HEYGEN_AVATAR_ID, which Travis uses to make the video.
+// Her twin is the HeyGen avatar saved as HEYGEN_AVATAR_LOOK_ID, which Travis uses to make the video.
 // The team and Raymond are their photos.
 async function faces(cfg: Cfg): Promise<Face[]> {
   const [agents, top] = await Promise.all([
@@ -57,9 +57,9 @@ async function faces(cfg: Cfg): Promise<Face[]> {
 // A video needs the ID of an avatar "look"; if the saved ID is the avatar itself, the panel says so.
 async function twinFromHeyGen(): Promise<{ photo_url: string | null; note: string }> {
   const key = heygenKey()
-  const id = (process.env.HEYGEN_AVATAR_ID || '').trim()
+  const id = (process.env.HEYGEN_AVATAR_LOOK_ID || '').trim()
   if (!key) return { photo_url: null, note: 'The picture could not be read: this app cannot see the HeyGen key.' }
-  if (!id) return { photo_url: null, note: 'The picture could not be read: this app cannot see HEYGEN_AVATAR_ID.' }
+  if (!id) return { photo_url: null, note: 'The picture could not be read: this app cannot see HEYGEN_AVATAR_LOOK_ID.' }
   const get = async (path: string) => {
     const r = await fetch(`https://api.heygen.com/v3/avatars/${path}`, { headers: { 'x-api-key': key.value, Accept: 'application/json' } })
     const b: any = await r.json().catch(() => null)
@@ -67,15 +67,15 @@ async function twinFromHeyGen(): Promise<{ photo_url: string | null; note: strin
   }
   try {
     const look = await get(`looks/${encodeURIComponent(id)}`)
-    if (look.data) return { photo_url: look.data.preview_image_url || null, note: `HeyGen name for HEYGEN_AVATAR_ID: ${look.data.name}` }
+    if (look.data) return { photo_url: look.data.preview_image_url || null, note: `HeyGen name for HEYGEN_AVATAR_LOOK_ID: ${look.data.name}` }
     const group = await get(encodeURIComponent(id))
     if (group.data) {
       return {
         photo_url: group.data.preview_image_url || null,
-        note: `HEYGEN_AVATAR_ID matches the avatar “${group.data.name}” rather than one of its looks. HeyGen asks for a look ID to make a video.`,
+        note: `HEYGEN_AVATAR_LOOK_ID matches the avatar “${group.data.name}” rather than one of its looks. HeyGen asks for a look ID to make a video.`,
       }
     }
-    return { photo_url: null, note: `HeyGen did not return an avatar for HEYGEN_AVATAR_ID (${look.status}).` }
+    return { photo_url: null, note: `HeyGen did not return an avatar for HEYGEN_AVATAR_LOOK_ID (${look.status}).` }
   } catch {
     return { photo_url: null, note: 'The picture could not be read from HeyGen just now.' }
   }
