@@ -12,6 +12,7 @@ import { callApi } from "../lib/adminApi";
 import { isNewCard, useApprovedReports } from "../lib/newCards";
 import NewBadge from "../components/NewBadge";
 import TravisApprovedVideo from "../components/TravisApprovedVideo";
+import SendToTravisPanel, { type TravisChoice } from "../components/SendToTravisPanel";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -802,6 +803,7 @@ export default function AdminApprovals() {
   const [loading, setLoading]                 = useState(true);
   const [activeFilter, setActiveFilter]       = useState<string>("knowledge");
   const [schedulerOpenId, setSchedulerOpenId] = useState<string | null>(null);
+  const [travisOpenId, setTravisOpenId] = useState<string | null>(null);
   const [scheduleDateChoice, setScheduleDateChoice] = useState<Record<string, "today" | "tomorrow" | string>>({});
   const [scheduleSlotChoice, setScheduleSlotChoice] = useState<Record<string, string>>({});
   const [scheduling, setScheduling]           = useState<string | null>(null);
@@ -2005,14 +2007,23 @@ export default function AdminApprovals() {
     setSaving(null);
   };
 
-  // Send to Travis (Dec 4, 2026): marks Amelia Santos's video script card approved, which is the
-  // signal Travis's 5-minute run (api/travis-render.ts, members app) waits for before he sends the
-  // script to HeyGen. The card stays in the Intelligence Hub, marked Sent to Travis.
-  const handleSendToTravis = async (id: string) => {
+  // Send to Travis (Dec 5, 2026): the button opens the face and voice choices for this card. Sending
+  // places the script in Travis's line with those choices (api/hub-send-to-travis.ts), and his 5-minute
+  // run (api/travis-render.ts, members app) sends it to HeyGen. The card stays, marked Sent to Travis.
+  const handleSendToTravis = async (id: string, choice: TravisChoice) => {
     const approval = approvals.find(a => a.id === id);
     if (!approval) return;
     setSaving(id);
-    if (await commitCard(approval, { status: "approved" })) setPublishStatus(prev => ({ ...prev, [id]: "posted" }));
+    if (await commitCard(approval)) {
+      const r = await callApi("/api/hub-send-to-travis", { method: "POST", body: { approval_id: id, ...choice } });
+      if (r.ok) {
+        setApprovals(prev => prev.map(a => a.id === id ? { ...a, status: "approved" } : a));
+        setPublishStatus(prev => ({ ...prev, [id]: "posted" }));
+        setTravisOpenId(null);
+      } else {
+        setCardError(prev => ({ ...prev, [id]: r.body?.error || "That did not send. Please try again." }));
+      }
+    }
     setSaving(null);
   };
 
@@ -3114,10 +3125,15 @@ export default function AdminApprovals() {
                             </>
                           )}
                           {family === "script" && editingId !== approval.id && (
-                            <button onClick={() => handleSendToTravis(approval.id)} disabled={saving === approval.id}
+                            <button onClick={() => setTravisOpenId(travisOpenId === approval.id ? null : approval.id)} disabled={saving === approval.id}
                               style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:saving === approval.id ? 0.6 : 1 }}>
-                              {saving === approval.id ? "..." : "Send to Travis"}
+                              {travisOpenId === approval.id ? "Send to Travis ▲" : "Send to Travis ▾"}
                             </button>
+                          )}
+                          {family === "script" && editingId !== approval.id && travisOpenId === approval.id && (
+                            <div style={{ order:1, width:"100%" }}>
+                              <SendToTravisPanel busy={saving === approval.id} onCancel={() => setTravisOpenId(null)} onSend={choice => handleSendToTravis(approval.id, choice)} />
+                            </div>
                           )}
                           {!sends && editingId !== approval.id && (
                             <button onClick={() => handleAlreadyCreated(approval.id)} disabled={saving === approval.id}

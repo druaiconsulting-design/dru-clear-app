@@ -31,6 +31,14 @@ function savedVoices(): { id: string; label: string }[] {
     .filter(c => c.id)
 }
 
+// Raymond Holloway's photo is on the org chart rather than in the agents table.
+async function raymondFace(cfg: { url: string; serviceKey: string }) {
+  const r = await fetch(`${cfg.url}/rest/v1/org_chart_top?slot=eq.raymond&select=title,label,photo_url`, { headers: sbHeaders(cfg.serviceKey) })
+  const row: any = r.ok ? (await r.json())[0] : null
+  if (!row || !/^https:\/\//.test(row.photo_url || '')) return null
+  return { id: 'raymond', name: 'Raymond Holloway', role: (row.label as string) || null, photo_url: row.photo_url as string }
+}
+
 function notConnected(res: VercelResponse) {
   const seen = namesMatching(/HEYGEN/)
   return fail(
@@ -77,6 +85,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!ar.ok) return fail(res, 500, `The agents list could not be read (${ar.status}).`)
     const agents: { id: string; name: string; role: string | null; photo_url: string }[] =
       (await ar.json()).filter((a: any) => a.photo_url)
+    const raymond = await raymondFace(cfg)
+    if (raymond && !agents.some(a => a.name === raymond.name)) agents.push(raymond)
     return res.status(200).json({ ok: true, agents, voices: savedVoices(), notes, key_name: key.name })
   }
 
@@ -103,12 +113,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     try {
       // The agent's own photo is the face. It is read from the agents table here, not taken from the page.
-      const agentRes = await fetch(
-        `${cfg.url}/rest/v1/agents?id=eq.${encodeURIComponent(agent_id)}&select=name,photo_url`,
-        { headers: sbHeaders(cfg.serviceKey) }
-      )
-      const agentRows: { name: string; photo_url: string | null }[] = agentRes.ok ? await agentRes.json() : []
-      const agent = agentRows[0]
+      let agent: { name: string; photo_url: string | null } | null | undefined
+      if (agent_id === 'raymond') {
+        agent = await raymondFace(cfg)
+      } else {
+        const agentRes = await fetch(
+          `${cfg.url}/rest/v1/agents?id=eq.${encodeURIComponent(agent_id)}&select=name,photo_url`,
+          { headers: sbHeaders(cfg.serviceKey) }
+        )
+        const agentRows: { name: string; photo_url: string | null }[] = agentRes.ok ? await agentRes.json() : []
+        agent = agentRows[0]
+      }
       if (!agent?.photo_url) return fail(res, 400, 'That agent has no photo saved, so there is no face to use.')
       const face = { type: 'url', url: agent.photo_url }
 
