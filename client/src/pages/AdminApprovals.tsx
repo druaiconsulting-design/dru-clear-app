@@ -3250,7 +3250,7 @@ export default function AdminApprovals() {
                     {/* Send to Travis: face and voice choices, on their own row under the buttons */}
                     {family === "script" && approval.status === "pending" && editingId !== approval.id && travisOpenId === approval.id && (
                       <div style={{ width:"100%" }}>
-                        <SendToTravisPanel busy={saving === approval.id} onCancel={() => setTravisOpenId(null)} onSend={choice => handleSendToTravis(approval.id, choice)} />
+                        <SendToTravisPanel approvalId={approval.id} busy={saving === approval.id} onCancel={() => setTravisOpenId(null)} onSend={choice => handleSendToTravis(approval.id, choice)} />
                       </div>
                     )}
 

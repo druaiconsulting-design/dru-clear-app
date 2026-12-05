@@ -2,8 +2,8 @@
 // Micro Drama Studio, Stage 3: the Cast and Storyboard steps. Admin only.
 //   GET  ?view=cast&id=<project>        → characters with their pictures (as links the page can show)
 //   GET  ?view=frames&id=<project>      → scenes with their storyboard frames
-//   GET  ?view=brandkit                 → saved brand-kit characters
-//   POST {action: ...} — add_character, save_character, delete_character, propose_cast, make_cast_picture,
+//   GET  ?view=brandkit                 → saved brand-kit characters (My Looks are listed by /api/hub-looks)
+//   POST {action: ...} — add_character, save_character, delete_character, propose_cast, use_look, make_cast_picture,
 //        upload_cast_picture, approve_cast_picture, delete_cast_picture, make_product_picture, upload_product_picture,
 //        approve_product_picture, delete_product_picture, save_cast_to_brand_kit, add_from_brand_kit,
 //        delete_brand_kit, make_frame, upload_frame, approve_frame
@@ -18,6 +18,7 @@ import {
   CAST_SIZE, frameSize, makePicture, saveStudioFile, readStudioFile, deleteStudioFile, fetchPhoto, signPaths, parseDataUrl, extFor,
   syncPictureSteps, type Ref,
 } from './_lib/studioImages.js'
+import { LOOK_SOURCE, readLook } from './_lib/looks.js'
 
 export const config = { maxDuration: 300 }
 
@@ -88,6 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           id: c.id, name: c.name, role: c.role, age_range: c.age_range, look: c.look, wardrobe: c.wardrobe, before_after: c.before_after,
           face_source: c.extra?.face_source || 'invented', agent_slug: c.extra?.agent_slug || '',
           approved_id: c.extra?.approved_id || null, approved_url: c.approved_path ? urls[c.approved_path] || null : null,
+          look_id: c.extra?.look_id || '',
           pictures: (c.reference_paths || []).map((p: any) => ({ id: p.id, view: p.view, source: p.source, url: urls[p.path] || null })),
         }))
         const product = { name: prod.name, what: prod.what, approved_id: prod.approved_id, approved_url: prod.approved_path ? urls[prod.approved_path] || null : null,
@@ -121,7 +123,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       if (view === 'brandkit') {
-        const r = await rest(cfg, 'micro_drama_brand_cast?select=*&order=created_at.desc&limit=200')
+        // My Looks share this table and have their own list, so the brand kit leaves them out.
+        const r = await rest(cfg, `micro_drama_brand_cast?select=*&or=(face_source.is.null,face_source.neq.${LOOK_SOURCE})&order=created_at.desc&limit=200`)
         if (!r.ok) return fail(res, 500, `The brand kit could not be read (${r.status}).`)
         const rows: any[] = r.body
         const urls = await signPaths(cfg, rows.map(k => k.approved_path))
@@ -152,7 +155,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const upd: Record<string, unknown> = {}
       for (const k of CHAR_TEXT) if (f[k] !== undefined) upd[k] = str(f[k], k === 'name' ? 80 : 800)
       const extra = { ...(c.extra || {}) }
-      if (f.face_source !== undefined) { if (!['invented', 'agent', 'upload'].includes(f.face_source)) return bad('Face source must be invented, agent or upload.'); extra.face_source = f.face_source }
+      if (f.face_source !== undefined) { if (!['invented', 'agent', 'upload', 'look'].includes(f.face_source)) return bad('Face source must be invented, agent, upload or My Looks.'); extra.face_source = f.face_source }
       if (f.agent_slug !== undefined) extra.agent_slug = /^[a-z0-9-]{0,60}$/.test(f.agent_slug) ? f.agent_slug : ''
       upd.extra = extra
       const saved = await rest(cfg, `micro_drama_characters?id=eq.${c.id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ ...upd, updated_at: new Date().toISOString() }) })
@@ -206,6 +209,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Cast pictures --------------------------------------------------------------
+    // One of her My Looks pictures becomes the character's approved reference. The character points at the
+    // same stored picture, so deleting the look takes it off here too.
+    if (action === 'use_look') {
+      if (!UUID.test(String(b.character_id))) return bad('That character is not valid.')
+      const c = await one(cfg, 'micro_drama_characters', b.character_id)
+      if (!c) return fail(res, 404, 'That character no longer exists.')
+      const look = await readLook(cfg, String(b.look_id || ''))
+      if (!look) return fail(res, 404, 'That look no longer exists.')
+      const pics: any[] = c.reference_paths || []
+      let pic = pics.find(p => p.path === look.path)
+      if (!pic) { pic = { id: randomUUID(), view: 'front', path: look.path, source: 'my look' }; pics.push(pic) }
+      const extra = { ...(c.extra || {}), face_source: 'look', look_id: look.id, approved_id: pic.id }
+      const upd = await rest(cfg, `micro_drama_characters?id=eq.${c.id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ reference_paths: pics, approved_path: look.path, extra, updated_at: new Date().toISOString() }) })
+      if (!upd.ok) return fail(res, 500, `The look could not be put on this character (${upd.status}).`)
+      const steps = await syncPictureSteps(cfg, c.project_id)
+      return res.status(200).json({ ok: true, steps_done: steps })
+    }
+
     if (action === 'make_cast_picture' || action === 'upload_cast_picture') {
       if (!UUID.test(String(b.character_id))) return bad('That character is not valid.')
       const view = b.view === 'three_quarter' ? 'three_quarter' : 'front'
@@ -223,6 +244,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         bytes = parsed.bytes; mime = parsed.mime
       } else {
         if (source === 'upload') return bad('This character uses an uploaded picture. Use Upload picture.')
+        if (source === 'look') return bad('This character uses one of your looks. Choose it under My Looks.')
         const refs: Ref[] = []
         if (source === 'agent') {
           const a = await agentPhoto(cfg, c.extra?.agent_slug)
@@ -356,7 +378,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'add_from_brand_kit') {
       if (!UUID.test(String(b.project_id)) || !UUID.test(String(b.kit_id))) return bad('That is not valid.')
       const k = await one(cfg, 'micro_drama_brand_cast', b.kit_id)
-      if (!k) return fail(res, 404, 'That brand-kit item no longer exists.')
+      if (!k || k.face_source === LOOK_SOURCE) return fail(res, 404, 'That brand-kit item no longer exists.')
       const pid = randomUUID()
       if (k.kind === 'product') {
         const proj = await projectOf(cfg, b.project_id)
@@ -380,7 +402,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'delete_brand_kit') {
       if (!UUID.test(String(b.kit_id))) return bad('That is not valid.')
-      const del = await rest(cfg, `micro_drama_brand_cast?id=eq.${b.kit_id}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } })
+      const del = await rest(cfg, `micro_drama_brand_cast?id=eq.${b.kit_id}&or=(face_source.is.null,face_source.neq.${LOOK_SOURCE})`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } })
       if (!del.ok) return fail(res, 500, `That could not be removed (${del.status}).`)
       return res.status(200).json({ ok: true })
     }

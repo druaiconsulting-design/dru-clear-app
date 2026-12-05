@@ -4,12 +4,13 @@ import { NAVY, GOLD, btn, card, h2, input, label, small, fileToDataUrl, type Age
 
 // Step 4 — Cast & references. One approved picture per character and for the product; later steps use these exact images.
 // Characters are listed from the script by the writer who wrote it. A character's face comes from an invented
-// description, an agent's photo or an upload.
+// description, an agent's photo, an upload or one of her My Looks pictures.
 interface Pic { id: string; view: "front" | "three_quarter"; source: string; url: string | null }
 interface Character {
   id: string; name: string; role: string | null; age_range: string | null; look: string | null; wardrobe: string | null; before_after: string | null;
-  face_source: "invented" | "agent" | "upload"; agent_slug: string; approved_id: string | null; approved_url: string | null; pictures: Pic[];
+  face_source: "invented" | "agent" | "upload" | "look"; agent_slug: string; look_id: string; approved_id: string | null; approved_url: string | null; pictures: Pic[];
 }
+interface Look { id: string; name: string; url: string | null }
 interface Product { name: string; what: string; approved_id: string | null; approved_url: string | null; pictures: Pic[] }
 interface KitItem { id: string; kind: "character" | "product"; name: string; role: string | null; look: string | null; picture_url: string | null }
 
@@ -37,7 +38,7 @@ function Pictures({ pics, name, approvedId, busy, ratio, onApprove, onRemove }: 
             {p.url ? (
               <img src={p.url} alt={`${name}, ${VIEW_LABEL[p.view]}`} style={{ width: "100%", aspectRatio: ratio, objectFit: "cover", borderRadius: 8, border: approved ? `3px solid ${NAVY}` : "1px solid rgba(10,35,66,0.2)" }} />
             ) : <div style={{ ...small, padding: "3rem 0.5rem", textAlign: "center" }}>Picture unavailable</div>}
-            <figcaption style={{ ...small, margin: "4px 0" }}>{ratio === "1 / 1" ? "Product" : VIEW_LABEL[p.view]}{p.source === "upload" ? " · uploaded" : p.source === "brand kit" ? " · brand kit" : ""}</figcaption>
+            <figcaption style={{ ...small, margin: "4px 0" }}>{ratio === "1 / 1" ? "Product" : VIEW_LABEL[p.view]}{p.source === "upload" ? " · uploaded" : p.source === "brand kit" ? " · brand kit" : p.source === "my look" ? " · My Looks" : ""}</figcaption>
             <div style={{ display: "flex", gap: 4 }}>
               <button style={{ ...btn(!approved, busy), padding: "0.3rem 0.6rem", ...(approved ? { background: NAVY, color: GOLD, border: "none" } : {}) }} disabled={busy} onClick={() => onApprove(approved ? null : p.id)}>
                 {approved ? "✓ Approved" : "Approve"}
@@ -51,8 +52,9 @@ function Pictures({ pics, name, approvedId, busy, ratio, onApprove, onRemove }: 
   );
 }
 
-function CharacterCard({ c, agents, busy, onSave, onGenerate, onUpload, onApprove, onRemovePic, onRemove }: {
-  c: Character; agents: Agent[]; busy: boolean;
+function CharacterCard({ c, agents, looks, busy, onUseLook, onSave, onGenerate, onUpload, onApprove, onRemovePic, onRemove }: {
+  c: Character; agents: Agent[]; looks: Look[] | null; busy: boolean;
+  onUseLook: (c: Character, lookId: string) => void;
   onSave: (id: string, fields: Record<string, unknown>) => Promise<boolean>;
   onGenerate: (c: Character) => void;
   onUpload: (c: Character, file: File) => void;
@@ -108,7 +110,7 @@ function CharacterCard({ c, agents, busy, onSave, onGenerate, onUpload, onApprov
       <fieldset style={{ border: "none", padding: 0, margin: "0 0 0.9rem" }}>
         <legend style={label}>Where the face comes from</legend>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center" }}>
-          {([["invented", "Invented from the description"], ["agent", "An agent's photo"], ["upload", "My own upload"]] as const).map(([v, t]) => (
+          {([["invented", "Invented from the description"], ["agent", "An agent's photo"], ["upload", "My own upload"], ["look", "My Looks"]] as const).map(([v, t]) => (
             <label key={v} style={{ display: "flex", gap: 6, alignItems: "center", fontFamily: "'Inter', sans-serif", fontSize: "0.82rem", color: NAVY }}>
               <input type="radio" name={`${c.id}-face`} checked={c.face_source === v} disabled={busy} onChange={() => onSave(c.id, { face_source: v })} />{t}
             </label>
@@ -120,6 +122,24 @@ function CharacterCard({ c, agents, busy, onSave, onGenerate, onUpload, onApprov
             </select>
           )}
         </div>
+        {c.face_source === "look" && (
+          <div style={{ marginTop: 10 }}>
+            {looks === null ? <p style={small}>Loading My Looks…</p> : looks.length === 0 ? <p style={small}>No looks yet. Add pictures under My Looks in Video Hub.</p> : (
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                {looks.map(l => {
+                  const chosen = c.look_id === l.id && !!c.approved_url;
+                  return (
+                    <button key={l.id} type="button" disabled={busy} aria-pressed={chosen} onClick={() => onUseLook(c, l.id)}
+                      style={{ width: 96, padding: 4, borderRadius: 8, background: "#FFFFFF", cursor: busy ? "not-allowed" : "pointer", border: chosen ? `3px solid ${NAVY}` : "1px solid rgba(10,35,66,0.2)" }}>
+                      {l.url && <img src={l.url} alt="" style={{ width: "100%", aspectRatio: "9 / 16", objectFit: "cover", borderRadius: 5, display: "block" }} />}
+                      <span style={{ ...small, display: "block", marginTop: 4, color: NAVY }}>{chosen ? "✓ " : ""}{l.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </fieldset>
 
       <Pictures pics={c.pictures} name={c.name} approvedId={c.approved_id} busy={busy} ratio="2 / 3" onApprove={id => onApprove(c, id)} onRemove={id => onRemovePic(c, id)} />
@@ -128,7 +148,7 @@ function CharacterCard({ c, agents, busy, onSave, onGenerate, onUpload, onApprov
         <button style={btn(false, busy)} disabled={busy} onClick={() => fileRef.current?.click()}>Upload reference</button>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }}
           onChange={e => { const f = e.target.files?.[0]; if (f) onUpload(c, f); e.target.value = ""; }} />
-        {c.face_source !== "upload" && (
+        {c.face_source !== "upload" && c.face_source !== "look" && (
           <button style={btn(true, busy)} disabled={busy} onClick={() => onGenerate(c)}>{busy ? "Working…" : "Generate front + three-quarter"}</button>
         )}
       </div>
@@ -141,6 +161,7 @@ export default function CastStep({ projectId, stepsDone, onChanged, onGoto }: St
   const [product, setProduct] = useState<Product | null>(null);
   const [scriptWriter, setScriptWriter] = useState("");
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [looks, setLooks] = useState<Look[] | null>(null);
   const [kit, setKit] = useState<KitItem[] | null>(null);
   const [showKit, setShowKit] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -154,6 +175,7 @@ export default function CastStep({ projectId, stepsDone, onChanged, onGoto }: St
   }, [projectId]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { callApi("/api/hub-looks").then(r => { setLooks(r.ok ? (r.body.looks as Look[]) : []); if (!r.ok) setMsg({ kind: "error", text: r.body?.error || `My Looks could not be loaded (${r.status}).` }); }); }, []);
   useEffect(() => { callApi("/api/hub-studio?view=writers").then(r => { if (r.ok) setAgents(r.body.agents as Agent[]); }); }, []);
   useEffect(() => { if (showKit && !kit) callApi(`${API}?view=brandkit`).then(r => { if (r.ok) setKit(r.body.kit as KitItem[]); }); }, [showKit, kit]);
 
@@ -203,6 +225,14 @@ export default function CastStep({ projectId, stepsDone, onChanged, onGoto }: St
       setMsg({ kind: "error", text: e?.message || "The picture could not be read." });
     }
     setBusy(null);
+    await refresh();
+  }
+
+  async function chooseLook(c: Character, lookId: string) {
+    setBusy(c.id); setMsg(null);
+    const r = await post({ action: "use_look", character_id: c.id, look_id: lookId }, "The look could not be used");
+    setBusy(null);
+    if (r.ok) setMsg({ kind: "ok", text: `That look is now ${c.name}'s approved reference.` });
     await refresh();
   }
 
@@ -371,7 +401,7 @@ export default function CastStep({ projectId, stepsDone, onChanged, onGoto }: St
       {characters === null ? <p style={small}>Loading the cast…</p> : characters.length === 0 ? (
         <p style={small}>No characters yet. Press Propose missing cast from script, add one with + Character, or bring one in from the brand kit.</p>
       ) : characters.map(c => (
-        <CharacterCard key={c.id} c={c} agents={agents} busy={busy === c.id || busy === "propose"} onSave={saveCharacter} onGenerate={generate} onUpload={upload}
+        <CharacterCard key={c.id} c={c} agents={agents} looks={looks} onUseLook={chooseLook} busy={busy === c.id || busy === "propose"} onSave={saveCharacter} onGenerate={generate} onUpload={upload}
           onApprove={approve} onRemovePic={removePic} onRemove={removeCharacter} />
       ))}
     </div>

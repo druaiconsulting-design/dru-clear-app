@@ -1,10 +1,10 @@
 // DRU AI Leadership Ecosystem — api/hub-heygen.ts
 // Video Hub: Travis's videos made with HeyGen (HeyGen's current v3 API).
-//   GET  ?action=options → the agents (name, role, photo from the agents table: each agent's photo is the
-//        face) and the HeyGen voices saved in the team's Shared variables
-//   POST {action:'create', title, script, agent_id, voice_id, aspect_ratio, video_type, voice_source?, voice_name?}
-//        → starts the video in HeyGen (the agent's photo animated, HeyGen's photo-to-video) and puts a
-//        "Making…" item on the shelf.
+//   GET  ?action=options → the faces (her My Looks pictures, and the agents with name, role and photo from
+//        the agents table) and the HeyGen voices saved in the team's Shared variables
+//   POST {action:'create', title, script, agent_id, voice_id, aspect_ratio, video_type, voice_source?, voice_name?, movement?}
+//        → starts the video in HeyGen (the picture animated with Avatar 6 Turbo at 1080p, following the
+//        Movement box) and puts a "Making…" item on the shelf. agent_id 'look:<id>' is one of her looks.
 //        voice_source 'elevenlabs': ElevenLabs reads the script in that voice first, and the photo speaks
 //        to that recording. Otherwise HeyGen reads the script itself in the chosen HeyGen voice.
 //   POST {action:'check'} → asks HeyGen about every video still being made; finished ones are saved
@@ -17,6 +17,9 @@ import {
   fail, supabaseConfig, requireAdmin, sbHeaders, namesMatching, safeName, heygenKey,
   uploadToShelf, insertShelfItem, providerMessage, elevenKey, elevenSpeak, ELEVEN_MAX_CHARS, logActivity,
 } from './_lib/hubShared.js'
+import { signPaths } from './_lib/studioImages.js'
+import { readLooks, readLook } from './_lib/looks.js'
+import { HEYGEN_ENGINE, HEYGEN_RESOLUTION, MOVEMENT_MAX } from './_lib/travisLine.js'
 
 export const config = { maxDuration: 300 }
 
@@ -87,21 +90,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       (await ar.json()).filter((a: any) => a.photo_url)
     const raymond = await raymondFace(cfg)
     if (raymond && !agents.some(a => a.name === raymond.name)) agents.push(raymond)
-    return res.status(200).json({ ok: true, agents, voices: savedVoices(), notes, key_name: key.name })
+    let looks: { id: string; name: string; photo_url: string | null }[] = []
+    try { looks = (await readLooks(cfg)).map(l => ({ id: `look:${l.id}`, name: l.name, photo_url: l.url })) }
+    catch (e: any) { notes.push(e?.message || 'My Looks could not be read.') }
+    return res.status(200).json({ ok: true, agents, looks, voices: savedVoices(), notes, key_name: key.name })
   }
 
   const { action } = (req.body || {}) as { action?: string }
 
   // ── Start a video ──────────────────────────────────────────────────────────
   if (action === 'create') {
-    const { title, script, agent_id, voice_id, aspect_ratio, video_type, voice_source, voice_name } = req.body as {
+    const { title, script, agent_id, voice_id, aspect_ratio, video_type, voice_source, voice_name, movement } = req.body as {
       title?: string; script?: string; agent_id?: string; voice_id?: string; aspect_ratio?: string; video_type?: string
-      voice_source?: string; voice_name?: string
+      voice_source?: string; voice_name?: string; movement?: string
     }
+    const moves = String(movement || '').trim()
+    if (moves.length > MOVEMENT_MAX) return fail(res, 400, `The Movement box holds up to ${MOVEMENT_MAX.toLocaleString()} characters.`)
     const text = (script || '').trim()
     if (!title?.trim()) return fail(res, 400, 'Give the video a title.')
     if (!text) return fail(res, 400, 'Paste a script first.')
-    if (!agent_id) return fail(res, 400, 'Choose an agent.')
+    if (!agent_id) return fail(res, 400, 'Choose a face.')
     if (!voice_id) return fail(res, 400, 'Choose a voice.')
     const aspect = ASPECTS.includes(aspect_ratio || '') ? aspect_ratio! : '9:16'
     const type = ['micro_drama', 'course', 'social', 'other'].includes(video_type || '') ? video_type! : 'other'
@@ -112,9 +120,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     try {
-      // The agent's own photo is the face. It is read from the agents table here, not taken from the page.
+      // The face is one of her looks or an agent's own photo. It is read here, not taken from the page.
       let agent: { name: string; photo_url: string | null } | null | undefined
-      if (agent_id === 'raymond') {
+      if (agent_id.startsWith('look:')) {
+        const look = await readLook(cfg, agent_id.slice(5))
+        if (!look) return fail(res, 400, 'That look no longer exists. Choose another.')
+        // HeyGen gets a one-hour link to this one picture.
+        const link = (await signPaths(cfg, [look.path]))[look.path]
+        if (!link) return fail(res, 500, 'That look could not be opened. Please try again.')
+        agent = { name: `My Look: ${look.name}`, photo_url: link }
+      } else if (agent_id === 'raymond') {
         agent = await raymondFace(cfg)
       } else {
         const agentRes = await fetch(
@@ -126,6 +141,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       if (!agent?.photo_url) return fail(res, 400, 'That agent has no photo saved, so there is no face to use.')
       const face = { type: 'url', url: agent.photo_url }
+      const shot = {
+        aspect_ratio: aspect, resolution: HEYGEN_RESOLUTION, engine: { type: HEYGEN_ENGINE },
+        ...(moves ? { motion_prompt: moves } : {}), title: title.trim(),
+      }
 
       let heygenBody: Record<string, unknown>
       if (useEleven) {
@@ -152,10 +171,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!up.ok || !assetId) {
           return fail(res, 502, `ElevenLabs made the voice (its characters were used), but HeyGen would not take the audio file: ${hgError(up)}`)
         }
-        // 3. The agent's photo speaks to that recording.
-        heygenBody = { type: 'image', image: face, audio_asset_id: assetId, aspect_ratio: aspect, title: title.trim() }
+        // 3. The picture speaks to that recording.
+        heygenBody = { type: 'image', image: face, audio_asset_id: assetId, ...shot }
       } else {
-        heygenBody = { type: 'image', image: face, voice_id, script: text, aspect_ratio: aspect, title: title.trim() }
+        heygenBody = { type: 'image', image: face, voice_id, script: text, ...shot }
       }
 
       const made = await hgJson('/v3/videos', key.value, {

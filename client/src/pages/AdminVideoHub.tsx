@@ -2,11 +2,14 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "../lib/supabase";
 import AdminLayout from "../components/AdminLayout";
 import { callApi } from "../lib/adminApi";
+import MyLooks from "../components/MyLooks";
+import TravisLine from "../components/TravisLine";
 
 // ─── Video Hub ────────────────────────────────────────────────────────────────
 // Originals live in the private Supabase bucket `hub-videos` (admin login only).
 // Each video (or voice-over) has one row in `video_hub_items`. Copies go to Bunny on request.
-// Sections: Travis's Videos (HeyGen, with HeyGen or ElevenLabs voices), manual upload, and Video Que.
+// Sections: Travis's Line (Send to Travis), My Looks (her pictures), Travis's Videos (HeyGen, with HeyGen or
+// ElevenLabs voices), manual upload, and Video Que.
 
 const BUCKET = "hub-videos";
 
@@ -121,6 +124,7 @@ function safeName(name: string): string {
 
 interface Choice { id: string; label: string }
 interface AgentChoice { id: string; name: string; role: string | null; photo_url: string }
+interface LookChoice { id: string; name: string; photo_url: string | null }
 interface VoiceChoice { voice_id: string; name: string; category: string | null; preview_url?: string | null; description?: string | null }
 
 const SIZE_OPTIONS: { value: string; label: string }[] = [
@@ -129,6 +133,7 @@ const SIZE_OPTIONS: { value: string; label: string }[] = [
   { value: "1:1", label: "Square (1:1)" },
 ];
 const VOICE_OVER_LIMIT = 10000;
+const MOVEMENT_MAX = 1200;
 
 // Upload with real progress (supabase-js standard upload has no progress callback).
 function uploadWithProgress(
@@ -192,6 +197,8 @@ export default function AdminVideoHub() {
   const [tvAvatar, setTvAvatar] = useState("");
   const [tvVoice, setTvVoice] = useState("");
   const [tvScript, setTvScript] = useState("");
+  const [tvLooks, setTvLooks] = useState<LookChoice[]>([]);
+  const [tvMovement, setTvMovement] = useState("");
   const [tvConfirm, setTvConfirm] = useState(false);
   const [tvBusy, setTvBusy] = useState(false);
   const [tvMessage, setTvMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -217,6 +224,16 @@ export default function AdminVideoHub() {
 
   useEffect(() => { loadItems(); }, [loadItems]);
 
+  // After a look is added, renamed or deleted, the face list is read again.
+  const reloadLooks = useCallback(async () => {
+    const hg = await callApi("/api/hub-heygen");
+    if (!hg.ok) return;
+    const looks: LookChoice[] = hg.body.looks || [];
+    const agents: AgentChoice[] = hg.body.agents || [];
+    setTvLooks(looks);
+    setTvAvatar(a => (a.startsWith("look:") && !looks.some(l => l.id === a) ? agents[0]?.id || "" : a));
+  }, []);
+
   // Load the avatar/voice choices and the ElevenLabs voices once.
   useEffect(() => {
     (async () => {
@@ -225,6 +242,7 @@ export default function AdminVideoHub() {
         const agents: AgentChoice[] = hg.body.agents || [];
         const voices: Choice[] = hg.body.voices || [];
         setTvAgents(agents);
+        setTvLooks(hg.body.looks || []);
         setTvVoices(voices);
         setTvNotes(hg.body.notes || []);
         setTvAvatar(a => a || agents[0]?.id || "");
@@ -279,13 +297,13 @@ export default function AdminVideoHub() {
         action: "create", title: tvTitle, script: tvScript, agent_id: tvAvatar,
         voice_id: tvVoice.slice(3), voice_source: tvVoice.startsWith("el:") ? "elevenlabs" : "heygen",
         voice_name: tvVoice.startsWith("el:") ? voVoices.find(v => v.voice_id === tvVoice.slice(3))?.name : undefined,
-        aspect_ratio: tvSize, video_type: tvType,
+        aspect_ratio: tvSize, video_type: tvType, movement: tvMovement,
       },
     });
     setTvBusy(false);
     if (!r.ok) return setTvMessage({ kind: "error", text: r.body?.error || `HeyGen could not start the video (${r.status}).` });
     setTvMessage({ kind: "ok", text: `“${tvTitle.trim()}” is being made. It shows in Video Que as Making… and lands there when HeyGen finishes.` });
-    setTvTitle(""); setTvScript("");
+    setTvTitle(""); setTvScript(""); setTvMovement("");
     await loadItems();
   };
 
@@ -293,7 +311,7 @@ export default function AdminVideoHub() {
     setTvMessage(null);
     if (!tvTitle.trim()) return setTvMessage({ kind: "error", text: "Give the video a title." });
     if (!tvScript.trim()) return setTvMessage({ kind: "error", text: "Paste a script first." });
-    if (!tvAvatar) return setTvMessage({ kind: "error", text: "Choose an agent." });
+    if (!tvAvatar) return setTvMessage({ kind: "error", text: "Choose a face." });
     if (!tvVoice) return setTvMessage({ kind: "error", text: "Choose a voice." });
     if (tvVoice.startsWith("el:") && tvScript.trim().length > VOICE_OVER_LIMIT) {
       return setTvMessage({ kind: "error", text: `This script is ${tvScript.trim().length.toLocaleString()} characters. ElevenLabs reads up to ${VOICE_OVER_LIMIT.toLocaleString()} at a time. Shorten it or split it into two videos.` });
@@ -459,6 +477,10 @@ export default function AdminVideoHub() {
           <span style={{ fontFamily: "'Montserrat', sans-serif", fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.05em", whiteSpace: "nowrap" }}>OPEN →</span>
         </a>
 
+        <TravisLine />
+
+        <MyLooks onChanged={reloadLooks} />
+
         {/* Travis's Videos — HeyGen */}
         <section style={{ background: "#FAFAF8", border: "1px solid rgba(212,175,55,0.4)", borderRadius: 12, padding: "1.25rem", marginBottom: "1.5rem" }}>
           <h2 style={{ fontFamily: "'Playfair Display', serif", color: NAVY, fontSize: "1.1rem", margin: "0 0 0.2rem" }}>Travis's Videos</h2>
@@ -484,17 +506,27 @@ export default function AdminVideoHub() {
               </select>
             </div>
             <div>
-              <label style={label} htmlFor="tv-avatar">Avatar (agent)</label>
+              <label style={label} htmlFor="tv-avatar">Face</label>
               <select id="tv-avatar" style={input} value={tvAvatar} onChange={e => setTvAvatar(e.target.value)} disabled={tvBusy || tvAgents.length === 0}>
-                {tvAgents.length === 0 && <option value="">No agents found</option>}
-                {tvAgents.map(a => <option key={a.id} value={a.id}>{a.name}{a.role ? ` — ${a.role}` : ""}</option>)}
+                {tvAgents.length === 0 && tvLooks.length === 0 && <option value="">No faces found</option>}
+                {tvLooks.length > 0 && (
+                  <optgroup label="My Looks">
+                    {tvLooks.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  </optgroup>
+                )}
+                {tvAgents.length > 0 && (
+                  <optgroup label="Agents">
+                    {tvAgents.map(a => <option key={a.id} value={a.id}>{a.name}{a.role ? ` — ${a.role}` : ""}</option>)}
+                  </optgroup>
+                )}
               </select>
               {(() => {
-                const chosen = tvAgents.find(a => a.id === tvAvatar);
-                if (!chosen) return null;
+                const isLook = tvAvatar.startsWith("look:");
+                const chosen = isLook ? tvLooks.find(l => l.id === tvAvatar) : tvAgents.find(a => a.id === tvAvatar);
+                if (!chosen?.photo_url) return null;
                 return (
                   <img src={chosen.photo_url} alt={`Photo of ${chosen.name}`} loading="lazy"
-                    style={{ marginTop: "0.5rem", width: 96, height: 96, objectFit: "cover", borderRadius: 10, border: "1px solid rgba(212,175,55,0.4)" }} />
+                    style={{ marginTop: "0.5rem", width: 96, height: isLook ? 170 : 96, objectFit: "cover", borderRadius: 10, border: "1px solid rgba(212,175,55,0.4)" }} />
                 );
               })()}
             </div>
@@ -536,6 +568,12 @@ export default function AdminVideoHub() {
             <label style={label} htmlFor="tv-script">Script</label>
             <textarea id="tv-script" style={{ ...input, minHeight: 150, resize: "vertical", fontFamily: "'Inter', sans-serif" }}
               value={tvScript} onChange={e => setTvScript(e.target.value)} disabled={tvBusy} placeholder="Paste the script here" />
+          </div>
+          <div style={{ marginTop: "0.9rem" }}>
+            <label style={label} htmlFor="tv-movement">Movement (gestures, expression, posture)</label>
+            <textarea id="tv-movement" style={{ ...input, minHeight: 70, resize: "vertical", fontFamily: "'Inter', sans-serif" }} maxLength={MOVEMENT_MAX}
+              value={tvMovement} onChange={e => setTvMovement(e.target.value)} disabled={tvBusy} placeholder="Optional" />
+            <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "rgba(10,35,66,0.55)", margin: "0.35rem 0 0" }}>Outfit and background come from the picture you choose.</p>
           </div>
           {voLoadError && (
             <p role="alert" style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "#B3261E", margin: "0.6rem 0 0" }}>ElevenLabs voices are not available: {voLoadError}</p>
