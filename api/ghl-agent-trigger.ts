@@ -1399,12 +1399,12 @@ async function runAmelia(): Promise<string|null> {
       return await runAgentToCSQ('amelia','Amelia Santos','Client Delivery',videoTask(lesson),'video_production',`${VOICE_DNA}\n\n${AMELIA_CODE}\n\n${buildVideoReading(modules,lessons,lesson,lessonText,deckText)}`,'normal',0,null,AMELIA_COURSE_MAX_TOKENS,AMELIA_MODEL);
     }
   }
+  if (dayOfWeek!=='Monday' && dayOfWeek!=='Friday') return null;
   const deliveryData = await fetchClientDeliveryData();
-  const videoType=dayOfWeek==='Monday'?'intro_video_script':dayOfWeek==='Friday'?'testimonial_video_framework':'social_video_brief';
+  const videoType=dayOfWeek==='Monday'?'intro_video_script':'testimonial_video_framework';
   const videoInstructions:Record<string,string>={
     intro_video_script:`60-90 second script for DeAnna's course introduction. Opening hook, who this is for, what they'll achieve using the DRU AI Transformation Pathway, one credential reference, CTA to assessment.druaiconsulting.com.`,
-    testimonial_video_framework:`Question sequence for client testimonial videos (5-7 questions). Structure: before state — discovery of DRU CLEAR™ — transformation — measurable outcome — recommendation. Note: no real testimonials exist yet — this is the framework for when they do.`,
-    social_video_brief:`30-60 second video concept for LinkedIn or Instagram Reels. First 3-second hook, core message tied to one DRU framework, visual direction, CTA to assessment.druaiconsulting.com.`
+    testimonial_video_framework:`Question sequence for client testimonial videos (5-7 questions). Structure: before state — discovery of DRU CLEAR™ — transformation — measurable outcome — recommendation. Note: no real testimonials exist yet — this is the framework for when they do.`
   };
   const agentKnowledge = await getAgentKnowledge();
   return await runAgentToCSQ('amelia','Amelia Santos','Client Delivery','daily_video_production','video_production',`${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Amelia Santos, Training Video Producer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}.\n\nREAL DELIVERY DATA:\n${deliveryData}\n\nHARD RULES:\n1. Do not invent view counts, engagement rates, or video performance metrics. No real video data exists yet — say so if relevant.\n2. If clients in journey = 0, testimonial frameworks are prep work only — label them as such, not as active production.\n3. You are producing creative briefs and scripts — that is real, valuable work. Just be honest about what stage the business is at.\n\nVIDEO TYPE: ${videoType}\n${videoInstructions[videoType]}\n**Production Checklist** — Three technical requirements for today's video type.\n**Today's Priority** — Single most important video asset to advance today.\n\nFormat: 250 words or fewer. Write in first person as Amelia.`,'normal',0,null,1500,'claude-sonnet-5-5');
