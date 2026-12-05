@@ -9,6 +9,8 @@
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { courseCardLabel } from "./_lib/simoneCourse.js";
+import { isCourseTask, putCourseCard } from "./_lib/courseCards.js";
+import type { CourseRow } from "./_lib/courseCards.js";
 export const config = { maxDuration: 300 };
 import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getGoverningDocuments, getAgentCorrections, REAL_STANDARD, REAL_FUNDED_EXAMPLE, DEANNA_MARKER_FOR_KWAME, DEANNA_MARKER_FOR_REVIEWERS, GRANT_CONTENT_MAX_TOKENS, GRANT_MODEL, rewriteMaxTokens } from './_lib/agentKnowledge.js';
 import { callClaude, askClaude } from './_lib/claude.js';
@@ -621,6 +623,74 @@ async function insertSupportReplyCard(item: Record<string, unknown>, content: st
   return approvalId;
 }
 
+// ─── Course lessons, decks and video scripts ─────────────────────────────────
+// These always reach DeAnna's Hub. Isabella Moreno checks and makes her corrections and the AI
+// Governance panel checks. When either one still objects, or a check breaks, the card carries the reason
+// and she decides (api/_lib/courseCards.ts).
+
+async function runCourseChain(item: Record<string, unknown>, agentKnowledge: string): Promise<{ approvalId: string; note: string | null }> {
+  const id = String(item.id);
+  const reasons: string[] = [];
+  const review: Record<string, unknown> = {};
+  const short = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/\s+/g, ' ').slice(0, 200);
+  let content = String(item.raw_output ?? '');
+
+  try {
+    let result = { cleared: false, flags: 'none', correctionNotes: '' };
+    for (let attempt = 0; attempt <= 2; attempt++) {
+      console.log(`[on-demand] Isabella attempt ${attempt + 1} for: ${item.agent_name}`);
+      result = await runIsabellaOnItem({ ...item, raw_output: content }, agentKnowledge);
+      if (result.cleared || attempt === 2) break;
+      const corrected = await runIsabellaCorrectionText(item, content, result.correctionNotes);
+      if (corrected) content = corrected;
+    }
+    review.isabella_flags = result.flags;
+    if (result.cleared) review.isabella_cleared_at = new Date().toISOString();
+    else {
+      review.correction_notes = result.correctionNotes;
+      reasons.push(`Isabella Moreno still objects: ${result.correctionNotes || result.flags}`);
+    }
+  } catch (error) {
+    console.error(`[on-demand] Isabella check failed for ${item.agent_name}:`, error);
+    reasons.push(`Isabella Moreno's check broke, so she has not cleared this. (${short(error)})`);
+  }
+  review.raw_output = content;
+
+  try {
+    const gov = await runGovernanceOnItem({ ...item, raw_output: content });
+    review.governance_cleared = gov.cleared;
+    review.governance_notes = gov.notes;
+    review.governance_flags = gov.flags;
+    review.governance_cleared_at = new Date().toISOString();
+    if (!gov.cleared) reasons.push(`The AI Governance panel objects: ${gov.notes || gov.flags}`);
+  } catch (error) {
+    console.error(`[on-demand] Governance check failed for ${item.agent_name}:`, error);
+    review.governance_cleared = false;
+    reasons.push(`The AI Governance panel's check broke, so the panel has not cleared this. (${short(error)})`);
+  }
+  await dbUpdate("chief_of_staff_queue", id, review);
+
+  if (reasons.length === 0) {
+    try {
+      const p = await runPipelineReviewOnItem({ ...item, raw_output: content });
+      await dbUpdate("chief_of_staff_queue", id, {
+        raymond_reviewed: true, raymond_action: p.action, priya_notes: p.priyaNotes,
+        travis_notes: p.travisNotes, raymond_notes: p.raymondNotes, pipeline_approved_at: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error(`[on-demand] Pipeline Review failed for ${item.agent_name}:`, error);
+    }
+  }
+
+  const note = reasons.length > 0 ? reasons.join('\n\n') : null;
+  const approvalId = await putCourseCard(item as unknown as CourseRow, content, note, true);
+  await dbUpdate("chief_of_staff_queue", id, {
+    raymond_processed: true, raymond_processed_at: new Date().toISOString(),
+    approval_id: approvalId, status: "raymond_processed",
+  });
+  return { approvalId, note };
+}
+
 // ─── Step 4: Twin synthesis → Intelligence Hub (Sonnet) ──────────────────────
 
 async function runTwinSynthesisOnItem(
@@ -830,6 +900,14 @@ ${DEANNA_MARKER_FOR_REVIEWERS} Treat a properly-marked [DEANNA: ...] placeholder
   // NOTE: lock is acquired by twin-on-demand.ts before this endpoint fires.
   // This handler owns releasing it on every exit path below (finally block).
   try {
+    if (initialItem && isCourseTask(initialItem.task)) {
+      const { approvalId, note } = await runCourseChain(initialItem, agentKnowledge);
+      await releaseLock();
+      console.log(`[on-demand] ✅ Course card in the Hub — ${initialItem.agent_name} | Card: ${approvalId}`);
+      res.status(200).json({ success: true, agent_name: initialItem.agent_name, approval_id: approvalId, final_csq_id: currentId, review_note: note });
+      return;
+    }
+
     // ── STEP -1: Kwame's research + draft (grant drafts only, when Kwame
     // hasn't written anything yet) ──────────────────────────────────────
     // Moved here from api/ghl-agent-trigger.ts (Aug 31, 2026). Research and

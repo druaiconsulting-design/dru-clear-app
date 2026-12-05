@@ -12,7 +12,7 @@ import { askClaude } from './_lib/claude.js';
 const INTERNAL_CATEGORIES = ['coaching','sales_support','lead_intelligence','proposals','product_knowledge','product_launch','digital_marketing','analytics_report','seo_sem','legal_briefing','expense_report','financial_report','tax_strategy','disclaimer_review','privacy_policy','contract_review','brand_monitoring','ai_intelligence','recruiting','onboarding','helpdesk','client_onboarding','community_management','feedback_coaching','creative_direction','course_architecture','presentation_design','video_production','issue_resolution','multichannel_comms'];
 const CLIENT_FACING_CATEGORIES = ['linkedin_post','instagram_post','facebook_post','twitter_post','tiktok_post','youtube_post','social_post','email_marketing','outreach','copywriting','press_release','localization','design_brief','content_creation','community_insight','community_lesson','community_challenge','community_edge','community_training','community_engagement'];
 
-interface CSQItem {
+export interface CSQItem {
   id: string; agent_id: string; agent_name: string; division: string;
   task: string; category: string; raw_output: string; priority: string;
   retry_count?: number; correction_notes?: string;
@@ -59,6 +59,27 @@ async function updateCSQ(id: string, updates: Record<string, unknown>): Promise<
   });
 }
 
+// The panel's rules for one item. It returns the verdict and saves nothing, so the queue run below and
+// the course steps (api/_lib/courseCards.ts) share the same review.
+export async function reviewWithGovernance(item: CSQItem, governingDocs: string): Promise<any> {
+  const isInternal = INTERNAL_CATEGORIES.includes(item.category);
+  const isClientFacing = CLIENT_FACING_CATEGORIES.includes(item.category);
+  let rulesBlock = '';
+  if (isInternal) {
+    rulesBlock = `INTERNAL OPERATIONAL CONTENT. Goes to AI Twin only. Never published.\nBLOCK ONLY IF: (1) specific factual error misleading DeAnna, (2) false credential claim about DeAnna, (3) named contractual obligation, (4) false financial figure vs known pricing: Strategic Diagnostic $3,497 | Executive Diagnostic $4,997 | Course $1,497-$12,997.\nIf NONE present, MUST return cleared:true.`;
+  } else if (isClientFacing) {
+    rulesBlock = `CLIENT-FACING CONTENT. Will be published or sent to clients/community subscribers.\nBLOCK ONLY IF: (1) income guarantee without disclaimer, (2) false credential claim, (3) named privacy violation, (4) contractual guarantee creating legal liability, (5) false financial figure vs known pricing.\nIf NONE present, MUST return cleared:true.`;
+  } else {
+    rulesBlock = `Unclassified. Apply internal rules. BLOCK ONLY IF factual error, false credential, named contractual obligation, or false financial figure. If NONE, MUST return cleared:true.`;
+  }
+
+  const raw = await callAnthropic(
+    `${GENIUS_MODE}\n\n${governingDocs}\n\nYou are the AI Governance and Legal & Finance panel for DRU AI Consulting. Isabella has already cleared trademark and service class compliance — FINAL. Do NOT re-check.\n${rulesBlock}\nAGENT: ${item.agent_name} | DIVISION: ${item.division} | CATEGORY: ${item.category} | TASK: ${item.task}\nCONTENT: ${item.raw_output}\nOutput ONLY this JSON:\nIf cleared: {"cleared":true,"compliance_score":9,"governance_notes":"Panel reviewed. No blocking conditions present.","legal_notes":"No legal risk detected.","flags":"none"}\nIf blocked: {"cleared":false,"compliance_score":3,"governance_notes":"Condition violated: [exact text]","legal_notes":"[issue]","flags":"[exact phrase]"}`,
+    4000
+  );
+  return JSON.parse(extractJSON(raw));
+}
+
 async function runGovernancePanel(): Promise<{ reviewed: number; cleared: number; blocked: number }> {
   const items = await getCSQItems('isabella_cleared');
   console.log(`[governance] Reviewing ${items.length} Isabella-cleared items...`);
@@ -70,23 +91,7 @@ async function runGovernancePanel(): Promise<{ reviewed: number; cleared: number
 
   for (const item of items) {
     try {
-      const isInternal = INTERNAL_CATEGORIES.includes(item.category);
-      const isClientFacing = CLIENT_FACING_CATEGORIES.includes(item.category);
-      let rulesBlock = '';
-      if (isInternal) {
-        rulesBlock = `INTERNAL OPERATIONAL CONTENT. Goes to AI Twin only. Never published.\nBLOCK ONLY IF: (1) specific factual error misleading DeAnna, (2) false credential claim about DeAnna, (3) named contractual obligation, (4) false financial figure vs known pricing: Strategic Diagnostic $3,497 | Executive Diagnostic $4,997 | Course $1,497-$12,997.\nIf NONE present, MUST return cleared:true.`;
-      } else if (isClientFacing) {
-        rulesBlock = `CLIENT-FACING CONTENT. Will be published or sent to clients/community subscribers.\nBLOCK ONLY IF: (1) income guarantee without disclaimer, (2) false credential claim, (3) named privacy violation, (4) contractual guarantee creating legal liability, (5) false financial figure vs known pricing.\nIf NONE present, MUST return cleared:true.`;
-      } else {
-        rulesBlock = `Unclassified. Apply internal rules. BLOCK ONLY IF factual error, false credential, named contractual obligation, or false financial figure. If NONE, MUST return cleared:true.`;
-      }
-
-      const raw = await callAnthropic(
-        `${GENIUS_MODE}\n\n${governingDocs}\n\nYou are the AI Governance and Legal & Finance panel for DRU AI Consulting. Isabella has already cleared trademark and service class compliance — FINAL. Do NOT re-check.\n${rulesBlock}\nAGENT: ${item.agent_name} | DIVISION: ${item.division} | CATEGORY: ${item.category} | TASK: ${item.task}\nCONTENT: ${item.raw_output}\nOutput ONLY this JSON:\nIf cleared: {"cleared":true,"compliance_score":9,"governance_notes":"Panel reviewed. No blocking conditions present.","legal_notes":"No legal risk detected.","flags":"none"}\nIf blocked: {"cleared":false,"compliance_score":3,"governance_notes":"Condition violated: [exact text]","legal_notes":"[issue]","flags":"[exact phrase]"}`,
-        4000
-      );
-
-      const result = JSON.parse(extractJSON(raw));
+      const result = await reviewWithGovernance(item, governingDocs);
 
       if (result.cleared) {
         cleared++;

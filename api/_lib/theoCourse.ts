@@ -3,11 +3,13 @@
 // He reads the lesson Simone Laurent wrote once DeAnna has approved it (the approved card in the Hub,
 // using DeAnna's edited version when she edited it), together with the live course records.
 // Amelia Santos then reads his approved deck, and the Hub builds the deck's PDF from his words
-// (api/course-deck-pdf.ts). The scheduled run (ghl-agent-trigger.ts) and the
-// on-demand run (twin-on-demand.ts) work from the same words and the same live course.
+// (api/course-deck-pdf.ts). Her approval of a lesson starts his deck (api/course-flow.ts); the morning
+// run (ghl-agent-trigger.ts) picks up an approved lesson that was missed. Those and the on-demand run
+// (twin-on-demand.ts) work from the same words and the same live course.
 
 import { sbGet, lessonHeading, lessonTask } from './simoneCourse.js';
 import type { CourseModule, CourseLesson } from './simoneCourse.js';
+import { isDeadClaim } from './courseClaims.js';
 
 export const THEO_COURSE_MAX_TOKENS = 5000;
 export const THEO_MODEL = 'claude-sonnet-5-5';
@@ -75,8 +77,8 @@ export function approvedDeckText(lesson: CourseLesson, approved: Map<string, str
 // The next lesson in course order that Simone's approved lesson exists for and that has no deck card
 // yet. Cards that Isabella rejected do not count.
 export async function pickNextDeckLesson(lessons: CourseLesson[], approvedLessons: Map<string, string>): Promise<CourseLesson | null> {
-  const rows = await sbGet(`chief_of_staff_queue?agent_id=eq.theo&task=like.${encodeURIComponent('course_deck M')}*&status=neq.rejected&select=task`);
-  const have = new Set(rows.map(r => String(r.task)));
+  const rows = await sbGet(`chief_of_staff_queue?agent_id=eq.theo&task=like.${encodeURIComponent('course_deck M')}*&status=neq.rejected&select=task,status,created_at`);
+  const have = new Set(rows.filter(r => !isDeadClaim(r)).map(r => String(r.task)));
   return lessons.find(l => approvedLessons.has(lessonTask(l)) && !have.has(deckTask(l))) ?? null;
 }
 

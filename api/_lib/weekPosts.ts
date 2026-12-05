@@ -67,7 +67,8 @@ export function chicagoWeekStart(now: Date = new Date()): Date {
 
 // excludeTodayFor: agent ids whose post from today is left out (Darius reads this before writing
 // today's post, and Ravi is handed today's Darius post separately).
-export async function getWeekPosts(opts: { excludeTodayFor?: string[]; maxCharsPerPost?: number } = {}): Promise<string> {
+// asOf (YYYY-MM-DD, a day of this week): reads the week as it stood on that day.
+export async function getWeekPosts(opts: { excludeTodayFor?: string[]; maxCharsPerPost?: number; asOf?: string } = {}): Promise<string> {
   const url = process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return '';
@@ -88,11 +89,12 @@ export async function getWeekPosts(opts: { excludeTodayFor?: string[]; maxCharsP
     const rows = await res.json();
     if (!Array.isArray(rows) || rows.length === 0) return '';
 
-    const today = chicagoDate(now);
+    const today = opts.asOf ?? chicagoDate(now);
     const posts: string[] = [];
     for (const row of rows as Record<string, string>[]) {
       if (row.status === 'rejected') continue;
       const wroteAt = new Date(row.created_at);
+      if (opts.asOf && chicagoDate(wroteAt) > opts.asOf) continue;
       if (excludeTodayFor.includes(row.agent_id) && chicagoDate(wroteAt) === today) continue;
       const text = cleanPostText(row.raw_output);
       if (!text) continue;

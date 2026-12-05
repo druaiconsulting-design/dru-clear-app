@@ -15,9 +15,7 @@ import { POST_REPLY_INSTRUCTION, ARTICLE_REPLY_INSTRUCTION, EMAIL_REPLY_FORMAT }
 import { subscribeLink, NIA_SUBSCRIBE_NOTE } from './_lib/subscribeLinks.js';
 import { prepareCamilaWeek, getLatestCamilaBrief } from './_lib/camilaInputs.js';
 import { getWeekPosts } from './_lib/weekPosts.js';
-import { SIMONE_CODE, COURSE_LESSON_MAX_TOKENS, SIMONE_MODEL, fetchCourse, pickNextLesson, fetchLessonSource, buildCourseReading, lessonTask } from './_lib/simoneCourse.js';
-import { fetchApprovedLessons, approvedLessonText, pickNextVideoLesson, buildVideoReading, videoTask, AMELIA_CODE, AMELIA_COURSE_MAX_TOKENS, AMELIA_MODEL } from './_lib/ameliaCourse.js';
-import { THEO_CODE, THEO_COURSE_MAX_TOKENS, THEO_MODEL, deckTask, fetchApprovedDecks, approvedDeckText, pickNextDeckLesson, buildDeckReading } from './_lib/theoCourse.js';
+import { runMorningCourse } from './_lib/courseCards.js';
 import crypto from 'crypto';
 import { callClaude, askClaude } from './_lib/claude.js';
 import { isDirectToDeanna } from './_lib/directToDeanna.js';
@@ -1295,119 +1293,20 @@ async function runFatima(): Promise<string|null> {
 
 // P7
 // Pulls real client delivery data for all Client Delivery agents.
-async function fetchClientDeliveryData(): Promise<string> {
-  const url = process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return 'Client delivery data unavailable.';
-  try {
-    // Real clients live in profiles.pathway_stage now (Aug 23, 2026 fix) -- the automated,
-    // GHL-driven system that matches the actual DRU AI Transformation Pathway(TM) IP, not
-    // the old client_journey_stages manual table, which had no confirmed source and no
-    // identity spine. 'Discover' (free assessment only) is excluded -- these are paying
-    // clients only, matching what "clients in journey" has always meant to the agents below.
-    const [clientRes, postsRes, lbRes, streakRes, enrollRes, progressRes] = await Promise.all([
-      fetch(`${url}/rest/v1/profiles?pathway_stage=in.(Diagnose,Design,Deploy,Dominate)&select=first_name,last_name,email,ghl_contact_id,pathway_stage,amount_paid,updated_at&order=updated_at.desc`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }),
-      fetch(`${url}/rest/v1/community_posts?select=id,created_at,profile_id&order=created_at.desc&limit=10`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }),
-      fetch(`${url}/rest/v1/community_leaderboard?select=user_id,total_points,rank&order=rank.asc&limit=5`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }),
-      fetch(`${url}/rest/v1/user_streaks?select=user_id,current_streak,longest_streak`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }),
-      fetch(`${url}/rest/v1/course_enrollments?select=id,created_at&order=created_at.desc`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }),
-      fetch(`${url}/rest/v1/course_progress?select=id,lesson_id,completed_at`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }),
-    ]);
-    const [clients, posts, lb, streaks, enrollments, progress]: [any[],any[],any[],any[],any[],any[]] = await Promise.all([clientRes.json(),postsRes.json(),lbRes.json(),streakRes.json(),enrollRes.json(),progressRes.json()]);
-
-    // Join each client back to their pre-payment history via ghl_contact_id -- the shared
-    // identity spine. Gives Keisha and the rest of Client Delivery real context (where they
-    // came from, how they scored, whether Aaliyah reached them) instead of a blank slate.
-    let historyByContactId: Record<string, { source_campaign?: string; outreach_count: number }> = {};
-    const contactIds = (Array.isArray(clients) ? clients : []).map((c:any) => c.ghl_contact_id).filter(Boolean);
-    if (contactIds.length > 0) {
-      const [scoringRes, outreachRes] = await Promise.all([
-        fetch(`${url}/rest/v1/lead_scoring_events?ghl_contact_id=in.(${contactIds.join(',')})&select=ghl_contact_id,source_campaign&order=created_at.desc`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }),
-        fetch(`${url}/rest/v1/outreach_log?ghl_contact_id=in.(${contactIds.join(',')})&select=ghl_contact_id`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }),
-      ]);
-      const scoringRows = scoringRes.ok ? await scoringRes.json() : [];
-      const outreachRows = outreachRes.ok ? await outreachRes.json() : [];
-      for (const row of (Array.isArray(scoringRows) ? scoringRows : [])) {
-        if (row.ghl_contact_id && !historyByContactId[row.ghl_contact_id]) {
-          historyByContactId[row.ghl_contact_id] = { source_campaign: row.source_campaign, outreach_count: 0 };
-        }
-      }
-      for (const row of (Array.isArray(outreachRows) ? outreachRows : [])) {
-        if (row.ghl_contact_id) {
-          if (!historyByContactId[row.ghl_contact_id]) historyByContactId[row.ghl_contact_id] = { outreach_count: 0 };
-          historyByContactId[row.ghl_contact_id].outreach_count++;
-        }
-      }
-    }
-    const clientList = Array.isArray(clients) && clients.length > 0
-      ? clients.map((c:any) => {
-          const name = `${c.first_name ?? ''} ${c.last_name ?? ''}`.trim() || c.email;
-          const h = c.ghl_contact_id ? historyByContactId[c.ghl_contact_id] : undefined;
-          const historyNote = h ? ` | came from: ${h.source_campaign ?? 'unknown'} | outreach sent: ${h.outreach_count}` : ' | no prior outreach history';
-          return `  - ${name} | ${c.pathway_stage} | $${c.amount_paid ?? 0}${historyNote}`;
-        }).join('\n')
-      : '  (none)';
-    const sevenDaysAgo = new Date(Date.now() - 7*24*60*60*1000).toISOString();
-    const recentPosts = Array.isArray(posts) ? posts.filter((p:any) => p.created_at >= sevenDaysAgo).length : 0;
-    const lines = [
-      'REAL CLIENT DELIVERY DATA — use only these numbers, never invent client counts, completion rates, or community metrics:',
-      `Clients in journey: ${Array.isArray(clients) ? clients.length : 0}`,
-      `Client list:\n${clientList}`,
-      `Community posts (all time): ${Array.isArray(posts) ? posts.length : 0} | Last 7 days: ${recentPosts}`,
-      `Leaderboard entries: ${Array.isArray(lb) ? lb.length : 0}`,
-      `Active streaks: ${Array.isArray(streaks) ? streaks.length : 0}`,
-      `Course enrollments: ${Array.isArray(enrollments) ? enrollments.length : 0}`,
-      `Course lessons completed: ${Array.isArray(progress) ? progress.length : 0}`,
-    ];
-    return lines.join('\n');
-  } catch { return 'Client delivery data unavailable.'; }
-}
-
 // Nov 18, 2026 (DeAnna's design): Simone writes the course, one lesson per run. She reads the live
 // course records and the lesson's licensed Training Manual and Instructor Guide, then writes the next
 // lesson in order that has no card yet. Her code and all of her reading live in api/_lib/simoneCourse.ts.
+// The course: Simone Laurent writes the next lesson each morning. Theo Nguyen and Amelia Santos start
+// as soon as DeAnna approves (api/course-flow.ts); their morning runs pick up an approved lesson that was
+// missed and otherwise write nothing. Writing, checks and the Hub card live in api/_lib/courseCards.ts.
 async function runSimone(): Promise<string|null> {
-  const { modules, lessons } = await fetchCourse();
-  const lesson = await pickNextLesson(lessons);
-  if (!lesson) { console.log('[simone] No lesson to write: every lesson has a card, or the course records could not be read.'); return null; }
-  const source = await fetchLessonSource(lesson.title);
-  if (!source.text) { console.error(`[simone] No licensed files found for ${lesson.title}`); return null; }
-  return await runAgentToCSQ('simone','Simone Laurent','Client Delivery',lessonTask(lesson),'course_architecture',`${VOICE_DNA}\n\n${SIMONE_CODE}\n\n${buildCourseReading(modules,lessons,lesson,source)}`,'normal',0,null,COURSE_LESSON_MAX_TOKENS,SIMONE_MODEL);
+  return (await runMorningCourse('simone','ghl-agent-trigger'))?.csq_id ?? null;
 }
 async function runTheo(): Promise<string|null> {
-  // Every day, Theo writes the deck for the next approved lesson that has no deck yet.
-  // His code and all of his reading live in api/_lib/theoCourse.ts.
-  // When every approved lesson already has a deck, he has nothing to write that day.
-  const { modules, lessons } = await fetchCourse();
-  const approvedLessons = await fetchApprovedLessons();
-  const lesson = await pickNextDeckLesson(lessons, approvedLessons);
-  if (!lesson) return null;
-  const lessonText = approvedLessonText(lesson, approvedLessons) ?? '';
-  return await runAgentToCSQ('theo','Theo Nguyen','Client Delivery',deckTask(lesson),'presentation_design',`${VOICE_DNA}\n\n${THEO_CODE}\n\n${buildDeckReading(modules,lessons,lesson,lessonText)}`,'normal',0,null,THEO_COURSE_MAX_TOKENS,THEO_MODEL);
+  return (await runMorningCourse('theo','ghl-agent-trigger'))?.csq_id ?? null;
 }
 async function runAmelia(): Promise<string|null> {
-  const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
-  const dayOfWeek=new Date().toLocaleDateString('en-US',{weekday:'long',timeZone:'America/Chicago'});
-  if (dayOfWeek!=='Friday') {
-    const { modules, lessons } = await fetchCourse();
-    const approved = await fetchApprovedLessons();
-    const approvedDecks = await fetchApprovedDecks();
-    const lesson = await pickNextVideoLesson(lessons, approved, approvedDecks);
-    if (lesson) {
-      const lessonText = approvedLessonText(lesson, approved) ?? '';
-      const deckText = approvedDeckText(lesson, approvedDecks) ?? '';
-      return await runAgentToCSQ('amelia','Amelia Santos','Client Delivery',videoTask(lesson),'video_production',`${VOICE_DNA}\n\n${AMELIA_CODE}\n\n${buildVideoReading(modules,lessons,lesson,lessonText,deckText)}`,'normal',0,null,AMELIA_COURSE_MAX_TOKENS,AMELIA_MODEL);
-    }
-  }
-  if (dayOfWeek!=='Monday' && dayOfWeek!=='Friday') return null;
-  const deliveryData = await fetchClientDeliveryData();
-  const videoType=dayOfWeek==='Monday'?'intro_video_script':'testimonial_video_framework';
-  const videoInstructions:Record<string,string>={
-    intro_video_script:`60-90 second script for DeAnna's course introduction. Opening hook, who this is for, what they'll achieve using the DRU AI Transformation Pathway, one credential reference, CTA to assessment.druaiconsulting.com.`,
-    testimonial_video_framework:`Question sequence for client testimonial videos (5-7 questions). Structure: before state — discovery of DRU CLEAR™ — transformation — measurable outcome — recommendation. Note: no real testimonials exist yet — this is the framework for when they do.`
-  };
-  const agentKnowledge = await getAgentKnowledge();
-  return await runAgentToCSQ('amelia','Amelia Santos','Client Delivery','daily_video_production','video_production',`${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Amelia Santos, Training Video Producer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}.\n\nREAL DELIVERY DATA:\n${deliveryData}\n\nHARD RULES:\n1. Do not invent view counts, engagement rates, or video performance metrics. No real video data exists yet — say so if relevant.\n2. If clients in journey = 0, testimonial frameworks are prep work only — label them as such, not as active production.\n3. You are producing creative briefs and scripts — that is real, valuable work. Just be honest about what stage the business is at.\n\nVIDEO TYPE: ${videoType}\n${videoInstructions[videoType]}\n**Production Checklist** — Three technical requirements for today's video type.\n**Today's Priority** — Single most important video asset to advance today.\n\nFormat: 250 words or fewer. Write in first person as Amelia.`,'normal',0,null,1500,'claude-sonnet-5-5');
+  return (await runMorningCourse('amelia','ghl-agent-trigger'))?.csq_id ?? null;
 }
 
 async function runAaliyahCCOutreach(signalType: string, contactEmail: string, contactFirstName: string, contactPhone: string): Promise<void> {

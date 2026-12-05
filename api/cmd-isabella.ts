@@ -13,7 +13,7 @@ import { askClaude } from './_lib/claude.js';
 import { isDirectToDeanna } from './_lib/directToDeanna.js';
 
 
-interface CSQItem {
+export interface CSQItem {
   id: string; agent_id: string; agent_name: string; division: string;
   task: string; category: string; raw_output: string; priority: string;
   retry_count?: number; correction_notes?: string; parent_csq_id?: string;
@@ -73,7 +73,7 @@ async function updateCSQ(id: string, updates: Record<string, unknown>): Promise<
 // This is the "first learning channel" -- automatic, no action needed from
 // DeAnna. csq_id is set (not approval_id) since this item lives in
 // chief_of_staff_queue, not approvals.
-async function writeAgentCorrection(agentName: string, note: string, csqId: string): Promise<void> {
+export async function writeAgentCorrection(agentName: string, note: string, csqId: string): Promise<void> {
   const url = process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return;
@@ -105,25 +105,18 @@ async function runIsabellaCorrectionText(item: CSQItem, currentContent: string, 
   }
 }
 
-async function processIsabellaItem(item: CSQItem): Promise<'cleared' | 'rejected' | 'error'> {
-  try {
-    // A grant_application_draft item can reach this cron as an empty
-    // placeholder -- ghl-agent-trigger.ts queues it instantly and hands off
-    // to process-on-demand.ts to actually research and write it (Aug 31,
-    // 2026). If the on-demand chain hasn't gotten to it yet, there's nothing
-    // here yet to review -- leave it pending rather than judging empty
-    // content, and let the next on-demand attempt or the next cron pass
-    // pick it up once Kwame has actually written something.
-    if (item.task === 'grant_application_draft' && !String(item.raw_output ?? '').trim()) {
-      console.log(`[isabella] Skipping empty grant placeholder, not yet drafted: ${item.id}`);
-      return 'error';
-    }
+export interface IsabellaReview { content: string; cleared: boolean; flags: string; notes: string; error?: string }
 
+// Isabella's two checks with up to two corrections. It returns her verdict and the latest text and saves
+// nothing, so the queue run below and the course steps (api/_lib/courseCards.ts) share the same review.
+// deadline: when given, no new correction is started after that moment.
+export async function reviewWithIsabella(item: CSQItem, options: { deadline?: number } = {}): Promise<IsabellaReview> {
+  let currentContent = item.raw_output;
+  let finalFlags = 'none';
+  let finalNotes = '';
+  let cleared = false;
+  try {
     const agentKnowledge = await getAgentKnowledge();
-    let currentContent = item.raw_output;
-    let finalFlags = 'none';
-    let finalNotes = '';
-    let cleared = false;
 
     for (let attempt = 0; attempt <= 2; attempt++) {
       const raw = await callTwin(
@@ -168,11 +161,36 @@ OR: {"cleared":false,"flags":"specific issue — name which check applies: trade
 
       if (result.cleared) { cleared = true; break; }
       if (attempt === 2) break;
+      if (options.deadline && Date.now() > options.deadline) break;
 
       console.log(`[isabella] Correction applied for ${item.agent_name} (attempt ${attempt + 1})`);
       const corrected = await runIsabellaCorrectionText(item, currentContent, finalNotes);
       if (corrected) currentContent = corrected;
     }
+    return { content: currentContent, cleared, flags: finalFlags, notes: finalNotes };
+  } catch (error) {
+    console.error(`[isabella] Sonnet call failed for ${item.agent_name}:`, error);
+    return { content: currentContent, cleared: false, flags: finalFlags, notes: finalNotes, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function processIsabellaItem(item: CSQItem): Promise<'cleared' | 'rejected' | 'error'> {
+  try {
+    // A grant_application_draft item can reach this cron as an empty
+    // placeholder -- ghl-agent-trigger.ts queues it instantly and hands off
+    // to process-on-demand.ts to actually research and write it (Aug 31,
+    // 2026). If the on-demand chain hasn't gotten to it yet, there's nothing
+    // here yet to review -- leave it pending rather than judging empty
+    // content, and let the next on-demand attempt or the next cron pass
+    // pick it up once Kwame has actually written something.
+    if (item.task === 'grant_application_draft' && !String(item.raw_output ?? '').trim()) {
+      console.log(`[isabella] Skipping empty grant placeholder, not yet drafted: ${item.id}`);
+      return 'error';
+    }
+
+    const review = await reviewWithIsabella(item);
+    if (review.error) return 'error';
+    const { content: currentContent, flags: finalFlags, notes: finalNotes, cleared } = review;
 
     if (cleared) {
       await updateCSQ(item.id, {
@@ -198,7 +216,7 @@ OR: {"cleared":false,"flags":"specific issue — name which check applies: trade
       return 'rejected';
     }
   } catch (error) {
-    console.error(`[isabella] Sonnet call failed for ${item.agent_name}:`, error);
+    console.error(`[isabella] Review could not be saved for ${item.agent_name}:`, error);
     return 'error';
   }
 }

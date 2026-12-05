@@ -31,7 +31,7 @@ export const config = { maxDuration: 300 };
 
 import { GENIUS_MODE, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, fetchBrandCopy, getAgentCorrections, FRAMEWORK_NAMES, BRAND_VOCABULARY } from './_lib/agentKnowledge.js';
 import { getLatestCamilaBrief } from './_lib/camilaInputs.js';
-import { getWeekPosts } from './_lib/weekPosts.js';
+import { getWeekPosts, chicagoWeekStart } from './_lib/weekPosts.js';
 import { askClaude } from './_lib/claude.js';
 
 const FRAMEWORK_KNOWLEDGE = `
@@ -412,14 +412,14 @@ async function sbGetRows(path: string): Promise<any[]> {
   return res.json();
 }
 
-// Darius's newest post from today (Central time) that has not been rejected.
+// Darius's newest post from the given day (Central time) that has not been rejected.
 // Returns his hook plus the LinkedIn, Facebook and Instagram versions as text.
-async function getTodaysDariusPost(todayCt: string): Promise<string> {
+async function getDariusPostFor(dayCt: string): Promise<string> {
   const rows = await sbGetRows(
-    'chief_of_staff_queue?agent_id=eq.darius&task=eq.generate_daily_linkedin_post&status=neq.rejected&order=created_at.desc&limit=1&select=raw_output,created_at'
+    'chief_of_staff_queue?agent_id=eq.darius&task=eq.generate_daily_linkedin_post&status=neq.rejected&order=created_at.desc&limit=30&select=raw_output,created_at'
   );
-  const row = rows[0];
-  if (!row || chicagoDate(new Date(row.created_at)) !== todayCt) return '';
+  const row = rows.find(r => chicagoDate(new Date(r.created_at)) === dayCt);
+  if (!row) return '';
   const raw = String(row.raw_output ?? '');
   try {
     const start = raw.indexOf('{');
@@ -517,8 +517,15 @@ async function runAmeliaGate(
   }
 }
 
-async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; result: string }> {
-  const now = new Date();
+// forDate (YYYY-MM-DD): writes the script for an earlier day of this week that has none, from that day's
+// Darius King post and this week's theme.
+async function runAmeliaVideoScript(forDate?: string): Promise<{ approvalId: string | null; result: string }> {
+  const realToday = chicagoDate(new Date());
+  if (forDate && (!/^\d{4}-\d{2}-\d{2}$/.test(forDate) || forDate > realToday || forDate < chicagoDate(chicagoWeekStart()))) {
+    console.log(`[travis-video-scripts] Amelia writes a missed script for a day of this week only; nothing written for ${forDate}`);
+    return { approvalId: null, result: 'date_outside_this_week' };
+  }
+  const now = forDate ? new Date(`${forDate}T18:00:00Z`) : new Date();
   const todayCt = chicagoDate(now);
   if (todayCt < AMELIA_START_DATE) {
     console.log(`[travis-video-scripts] Amelia starts ${AMELIA_START_DATE}; nothing written on ${todayCt}`);
@@ -530,11 +537,17 @@ async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; resu
   }
 
   const today = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
+  const title = `🎬 Amelia — Video Script and Captions | ${today}`;
+  if (forDate) {
+    const have = await sbGetRows(`approvals?source=eq.amelia_video_script&title=eq.${encodeURIComponent(title)}&status=neq.rejected&select=id&limit=1`);
+    if (have.length > 0) return { approvalId: have[0].id, result: 'already_written' };
+  }
   const brandMarks = await fetchBrandMarks();
   const { brief: camilaBrief, theme } = await getLatestCamilaBrief();
-  const dariusPost = await getTodaysDariusPost(todayCt);
-  // Dec 2, 2026: the week's earlier posts (today's Darius post is handed over separately below).
-  const weekPosts = await getWeekPosts({ excludeTodayFor: ['darius'] });
+  const dariusPost = await getDariusPostFor(todayCt);
+  if (forDate && !dariusPost) return { approvalId: null, result: 'no_darius_post_that_day' };
+  // Dec 2, 2026: the week's earlier posts (that day's Darius post is handed over separately below).
+  const weekPosts = await getWeekPosts({ excludeTodayFor: ['darius'], ...(forDate ? { asOf: forDate } : {}) });
   const scriptNotes = await getAgentCorrections('Amelia Santos', 'amelia_video_script');
 
   const themeSection = `This week's theme: ${theme}\n\nCamila Flores' weekly content strategy:\n${camilaBrief}`;
@@ -560,14 +573,14 @@ async function runAmeliaVideoScript(): Promise<{ approvalId: string | null; resu
   ].filter(Boolean).join('\n\n');
 
   return runAmeliaGate(
-    `🎬 Amelia — Video Script and Captions | ${today}`,
+    title,
     `Video script and captions — ${theme} | ${today}`,
     (feedback = '') => callHaiku(buildPrompt(feedback), 2000),
   );
 }
 
 // ── Handler ───────────────────────────────────────────────────────────────────
-const ROUTES: Record<string, () => Promise<{ approvalId: string | null; result: string }>> = {
+const ROUTES: Record<string, (forDate?: string) => Promise<{ approvalId: string | null; result: string }>> = {
   cron_darius_video_script: runDariusVideoScript,
   cron_nia_video_script:    runNiaVideoScript,
   cron_chloe_video_script:  runChloeVideoScript,
@@ -593,9 +606,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const runFn = ROUTES[trigger_type];
   if (!runFn) { res.status(400).json({ error: `Unknown trigger_type: ${trigger_type}` }); return; }
 
-  console.log(`[travis-video-scripts] ${trigger_type} triggered`);
+  // for_date writes a missed script for Amelia Santos and always needs the secret.
+  const forDate = trigger_type === 'cron_amelia_video_script' && req.body?.for_date ? String(req.body.for_date) : undefined;
+  if (forDate && (!process.env.CRON_SECRET || incomingSecret !== process.env.CRON_SECRET)) {
+    res.status(401).json({ error: 'Unauthorized' }); return;
+  }
+
+  console.log(`[travis-video-scripts] ${trigger_type} triggered${forDate ? ` for ${forDate}` : ''}`);
   try {
-    const result = await runFn();
+    const result = await runFn(forDate);
     res.status(202).json({ success: true, trigger_type, ...result });
   } catch (err: any) {
     console.error(`[travis-video-scripts] Unhandled error:`, err?.message ?? err);

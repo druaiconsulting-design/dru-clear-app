@@ -30,6 +30,7 @@ interface Approval {
   priority: Priority; category: string; platform: string | null;
   context: string | null; archived: boolean;
   week_theme: string | null;
+  review_note?: string | null;
   video_url: string | null;
   image_url: string | null;
   linkedin_content: string | null;
@@ -487,8 +488,22 @@ function getUpsellSignal(text: string): string | null {
   return text.slice(idx + 'UPSELL SIGNAL:'.length).trim() || null;
 }
 
+// Amelia Santos's video script for a course lesson.
+function isCourseVideoCard(approval: Approval): boolean {
+  return approval.agent_name === "Amelia Santos" && /^course_video M\d+ L\d+ — /.test(approval.trigger_type ?? "");
+}
+
+// The pill a card sits under. Course video scripts sit under Video Script, and Amelia Santos's Tuesday to
+// Sunday scripts for social posts sit under Social Media Post. The card and its buttons stay as they are.
+function pillCategory(approval: Approval): string {
+  if (isCourseVideoCard(approval)) return "video_script";
+  if (approval.category === "video_script" && approval.source === "amelia_video_script") return "social";
+  if (approval.category === "division_briefing") return "revenue_growth";
+  return approval.category;
+}
+
 function isApprovalCard(approval: Approval): boolean {
-  return APPROVAL_CATEGORIES.has(approval.category);
+  return APPROVAL_CATEGORIES.has(approval.category) || isCourseVideoCard(approval);
 }
 
 function isMultiPlatformCard(approval: Approval): boolean {
@@ -2048,9 +2063,19 @@ export default function AdminApprovals() {
     await supabase.from("approvals").update({ status:"rejected", archived: true }).eq("id", id);
     setRejectingId(null); setCorrectionNote(""); setSaving(null);
   };
+  // Her approval of a course lesson or deck starts the next step right then (api/course-flow.ts): the
+  // lesson's slides, or the lesson's video script. The morning run picks up anything this does not reach.
+  const startNextCourseStep = (approval: Approval): void => {
+    if (!/^course_(lesson|deck) M\d+ L\d+ — /.test(approval.trigger_type ?? "")) return;
+    void callApi("/api/course-flow", { method: "POST", body: { approval_id: approval.id } }).catch(() => {});
+  };
+
   const handleReadyToUse = async (id: string) => {
     setSaving(id);
-    await supabase.from("approvals").update({ status: "ready_to_use", archived: true }).eq("id", id);
+    const approval = approvals.find(a => a.id === id);
+    const { error } = await supabase.from("approvals").update({ status: "ready_to_use", archived: true }).eq("id", id);
+    if (error) { console.error("Ready to Use did not save:", error); setSaving(null); return; }
+    if (approval) startNextCourseStep(approval);
     setApprovals(prev => prev.filter(a => a.id !== id));
     setSaving(null);
   };
@@ -2127,6 +2152,7 @@ export default function AdminApprovals() {
     if (saveError && approval.category === "social") { setSaving(null); return; }
     setEditingId(null);
     setEditingPlatform(null);
+    if (!saveError) startNextCourseStep(approval);
 
     if (approval.category === "support_reply") {
       setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
@@ -2273,7 +2299,7 @@ export default function AdminApprovals() {
     }
   };
 
-  const presentCategories = [...new Set(approvals.map(a => a.category === "division_briefing" ? "revenue_growth" : a.category))];
+  const presentCategories = [...new Set(approvals.map(pillCategory))];
   const orderedCategories   = CATEGORY_ORDER.filter(c => presentCategories.includes(c));
   const remainingCategories = presentCategories.filter(c => !CATEGORY_ORDER.includes(c));
   const allCategories       = [...orderedCategories, ...remainingCategories];
@@ -2282,22 +2308,20 @@ export default function AdminApprovals() {
   // LinkedIn/Facebook/Instagram content (Darius, Nia, Yara) vs. Kwame's Proposals and Ingrid's
   // Press Releases, which share the tag for filing but never publish anywhere. Split by platform.
   const isProposalsPressCard = (a: Approval) => a.category === "social" && (a.platform === "Proposal" || a.platform === "Press");
-  const isSocialMediaPostCard = (a: Approval) => a.category === "social" && !isProposalsPressCard(a);
+  const isSocialMediaPostCard = (a: Approval) => pillCategory(a) === "social" && !isProposalsPressCard(a);
 
   const filtered = (() => {
     if (activeFilter === "knowledge") return approvals.filter(a => !isApprovalCard(a));
     if (activeFilter === "approvals") return approvals.filter(a => isApprovalCard(a));
-    if (activeFilter === "revenue_growth") return approvals.filter(a => a.category === "revenue_growth" || a.category === "division_briefing");
     if (activeFilter === "social") return approvals.filter(isSocialMediaPostCard);
     if (activeFilter === "proposals_press") return approvals.filter(isProposalsPressCard);
-    return approvals.filter(a => a.category === activeFilter);
+    return approvals.filter(a => pillCategory(a) === activeFilter);
   })();
 
   const getCategoryCount = (cat: string) => {
-    if (cat === "revenue_growth") return approvals.filter(a => a.category === "revenue_growth" || a.category === "division_briefing").length;
     if (cat === "social") return approvals.filter(isSocialMediaPostCard).length;
     if (cat === "proposals_press") return approvals.filter(isProposalsPressCard).length;
-    return approvals.filter(a => a.category === cat).length;
+    return approvals.filter(a => pillCategory(a) === cat).length;
   };
 
   const pending       = approvals.filter(a => a.status === "pending" && isApprovalCard(a)).length;
@@ -2519,6 +2543,14 @@ export default function AdminApprovals() {
                       <span style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.58rem", color:"rgba(10,35,66,0.35)", marginLeft:"0.5rem" }}>
                         Viewing {activePlatformTab} content
                       </span>
+                    </div>
+                  )}
+
+                  {/* Why a course card needs her decision */}
+                  {approval.review_note && (
+                    <div style={{ margin:"1rem 1rem 0", padding:"0.75rem 0.9rem", borderRadius:8, background:"rgba(194,24,91,0.07)", border:"1px solid rgba(194,24,91,0.35)" }}>
+                      <p style={{ fontFamily:"'Montserrat', sans-serif", color:"#C2185B", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, margin:"0 0 0.35rem" }}>Needs your decision</p>
+                      <p style={{ fontFamily:"'Inter', sans-serif", color:"#0A2342", fontSize:"0.78rem", lineHeight:1.6, margin:0, whiteSpace:"pre-wrap" as const }}>{approval.review_note}</p>
                     </div>
                   )}
 

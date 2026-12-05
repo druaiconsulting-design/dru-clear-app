@@ -3,12 +3,14 @@
 // She reads the lesson Simone Laurent wrote and the deck Theo Nguyen wrote for it, each once DeAnna has
 // approved it (the approved card in the Hub, using DeAnna's edited version when she edited it),
 // together with the live course records.
-// The scheduled run (ghl-agent-trigger.ts) and the on-demand run
+// Her approval of a deck starts the video script, any day of the week (api/course-flow.ts); the morning
+// run (ghl-agent-trigger.ts) picks up an approved deck that was missed. Those and the on-demand run
 // (twin-on-demand.ts) work from the same words and the same live course.
 
 import { sbGet, lessonHeading, lessonTask } from './simoneCourse.js';
 import type { CourseModule, CourseLesson } from './simoneCourse.js';
 import { approvedDeckText } from './theoCourse.js';
+import { isDeadClaim } from './courseClaims.js';
 
 export const AMELIA_COURSE_MAX_TOKENS = 4000;
 export const AMELIA_MODEL = 'claude-sonnet-5-5';
@@ -53,8 +55,8 @@ export function approvedLessonText(lesson: CourseLesson, approved: Map<string, s
 // The next lesson in course order whose lesson and deck are both approved and that has no video
 // script card yet. Cards that Isabella rejected do not count.
 export async function pickNextVideoLesson(lessons: CourseLesson[], approved: Map<string, string>, approvedDecks: Map<string, string>): Promise<CourseLesson | null> {
-  const rows = await sbGet(`chief_of_staff_queue?agent_id=eq.amelia&task=like.${encodeURIComponent('course_video M')}*&status=neq.rejected&select=task`);
-  const have = new Set(rows.map(r => String(r.task)));
+  const rows = await sbGet(`chief_of_staff_queue?agent_id=eq.amelia&task=like.${encodeURIComponent('course_video M')}*&status=neq.rejected&select=task,status,created_at`);
+  const have = new Set(rows.filter(r => !isDeadClaim(r)).map(r => String(r.task)));
   return lessons.find(l => approvedLessonText(l, approved) !== null && approvedDeckText(l, approvedDecks) !== null && !have.has(videoTask(l))) ?? null;
 }
 

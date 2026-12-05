@@ -45,6 +45,13 @@ interface CSQItem {
   priya_notes?: string; isabella_flags?: string; correction_notes?: string;
   governance_notes?: string; governance_flags?: string;
   context?: string;
+  approval_id?: string | null;
+}
+
+// Course cards are written as soon as the course step is checked (api/_lib/courseCards.ts); the queue row
+// holds that card's id.
+function hasCourseCard(item: CSQItem): boolean {
+  return courseCardLabel(item.task) !== null && !!item.approval_id;
 }
 
 interface MultiPlatformPost {
@@ -421,6 +428,8 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
   for (const item of items) {
     const isAlreadySocial = SOCIAL_DIVISIONS.includes(item.division) && CLIENT_FACING_CATEGORIES.includes(item.category);
     if (isAlreadySocial) continue;
+    // A course lesson, deck or script already has its own card from the moment it was checked.
+    if (hasCourseCard(item)) continue;
     const shouldSurface = CONTENT_ALWAYS_SURFACE.some(name =>
       item.agent_name.toLowerCase().includes(name.toLowerCase())
     );
@@ -512,7 +521,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
     await updateCSQ(item.id, {
       raymond_processed: true,
       raymond_synthesis: `Division card: ${item.division}`,
-      approval_id: divisionApprovalId,
+      approval_id: hasCourseCard(item) ? item.approval_id : divisionApprovalId,
       raymond_processed_at: new Date().toISOString(),
       status: 'raymond_processed',
     });

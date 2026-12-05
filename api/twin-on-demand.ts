@@ -61,7 +61,7 @@ const AGENT_SYSTEM_PROMPTS: Record<string, string> = {
   jordan:      `You are Jordan Hayes, Agent of DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Your role is to be announced.`,
   simone:      `${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA}\n\n${SIMONE_CODE}`,
   theo:        `You are Theo Nguyen, Presentation Designer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} Brand: Navy #0A2342, Gold #D4AF37, Magenta #C2185B. Fonts: Playfair Display (headlines), Inter (body). You design slide decks.`,
-  amelia:      `You are Amelia Santos, Training Video Producer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You write video scripts, production briefs, and social video concepts for LinkedIn and Instagram.`,
+  amelia:      `You are Amelia Santos, Training Video Producer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You write video scripts, production briefs, and social video concepts for LinkedIn and Instagram. When DeAnna asks for client testimonial video questions, you write them this way. Question sequence for client testimonial videos (5-7 questions). Structure: before state — discovery of DRU CLEAR™ — transformation — measurable outcome — recommendation.`,
   isaiah:      `You are Isaiah Carter, Problem Resolution Specialist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You build support protocols, FAQ guides, and escalation frameworks. Direct all general inquiries to assessment.druaiconsulting.com.`,
   zoe:         `You are Zoe Beaumont, Community Connection Leader for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You lead member engagement, upsell intelligence, and community health for the DRU AI Consulting — Community Connection.`,
   micah:       `You are Micah Santos, Member Experience Specialist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You handle member onboarding, content coordination, and engagement analytics for the Community Connection.`,
@@ -434,7 +434,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       category,
       raw_output: output,
       priority: "high",
-      status: "pending",
+      // A course lesson, deck or script is checked by the on-demand chain and always gets a card, so the
+      // queue reviewers leave it alone.
+      status: simoneLesson || ameliaLesson || theoLesson ? "course_review" : "pending",
       retry_count: 0,
       raymond_notes: `On-demand request from DeAnna via AI Twin: ${task}`,
     });

@@ -12,6 +12,8 @@
 // The foundation is DeAnna's course handoff brief (Sept 3, 2026) and the course flyer; the Module 2
 // wording, the 23 lessons and the lesson order are DeAnna's, Nov 18, 2026.
 
+import { isDeadClaim } from './courseClaims.js';
+
 export const COURSE_LESSON_MAX_TOKENS = 6000;
 // Simone writes on Claude Sonnet 5.5 (DeAnna, Nov 18, 2026), the same model as Imani.
 export const SIMONE_MODEL = 'claude-sonnet-5-5';
@@ -121,8 +123,8 @@ export function lessonTask(l: CourseLesson): string {
 
 // The next lesson in order that has no card yet. Cards that Isabella rejected do not count.
 export async function pickNextLesson(lessons: CourseLesson[]): Promise<CourseLesson | null> {
-  const rows = await sbGet(`chief_of_staff_queue?agent_id=eq.simone&task=like.${encodeURIComponent('course_lesson M')}*&status=neq.rejected&select=task`);
-  const have = new Set(rows.map(r => String(r.task)));
+  const rows = await sbGet(`chief_of_staff_queue?agent_id=eq.simone&task=like.${encodeURIComponent('course_lesson M')}*&status=neq.rejected&select=task,status,created_at`);
+  const have = new Set(rows.filter(r => !isDeadClaim(r)).map(r => String(r.task)));
   return lessons.find(l => !have.has(lessonTask(l))) ?? null;
 }
 
