@@ -4,7 +4,7 @@
 //   post    Darius King and Nia Robinson posts      Edit · Post · Schedule
 //   email   Jaylen Brooks and Nia Robinson emails   Edit · Send Email · Schedule
 //   design  Ravi Gupta designs                      Edit · Already created
-//   script  Amelia Santos video script and captions Edit · Already created
+//   script  Amelia Santos video script and captions Edit · Send to Travis · Already created
 
 export type CardFamily = "post" | "email" | "design" | "script";
 

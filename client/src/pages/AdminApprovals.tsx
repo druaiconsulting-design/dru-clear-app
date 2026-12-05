@@ -369,6 +369,7 @@ function getDraftHeading(approval: Approval): string {
 }
 
 function getStatusText(approval: Approval, status: "posting" | "posted" | "failed"): string {
+  if (cardFamily(approval) === "script")                return status === "posted" ? "✓ Sent to Travis"    : status === "posting" ? "Sending to Travis..." : "⚠ Send Failed";
   if (approval.category === "email")                   return status === "posted" ? "✓ Sent"                : status === "posting" ? "Sending..."         : "⚠ Send Failed";
   if (approval.category === "support_reply")           return status === "posted" ? "✓ Reply Sent"          : status === "posting" ? "Sending reply..."   : "⚠ Send Failed";
   if (approval.category === "outreach")                return status === "posted" ? "✓ Sent to Lead"       : status === "posting" ? "Sending..."         : "⚠ Send Failed";
@@ -1991,6 +1992,17 @@ export default function AdminApprovals() {
     setSaving(null);
   };
 
+  // Send to Travis (Dec 4, 2026): marks Amelia Santos's video script card approved, which is the
+  // signal Travis's 5-minute run (api/travis-render.ts, members app) waits for before he sends the
+  // script to HeyGen. The card stays in the Intelligence Hub, marked Sent to Travis.
+  const handleSendToTravis = async (id: string) => {
+    const approval = approvals.find(a => a.id === id);
+    if (!approval) return;
+    setSaving(id);
+    if (await commitCard(approval, { status: "approved" })) setPublishStatus(prev => ({ ...prev, [id]: "posted" }));
+    setSaving(null);
+  };
+
   // Move forward: files an email with missed sends under Emails in Archived, marked Send failed.
   const handleMoveForward = async (id: string) => {
     const approval = approvals.find(a => a.id === id);
@@ -2450,7 +2462,7 @@ export default function AdminApprovals() {
                           {getStatusText(approval, publishStatus[approval.id])}
                         </span>
                       )}
-                      {approval.status !== "pending" && !publishStatus[approval.id] && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.55rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:(approval.status === "approved" || approval.status === "posted" || approval.status === "ready_to_use") ? "#4CAF50" : (approval.status === "needs_your_input" || approval.status === "scheduled") ? "#D4AF37" : "#C2185B" }}>{approval.status === "needs_your_input" ? "Needs Your Feedback" : approval.status === "scheduled" && approval.scheduled_post_at ? `Scheduled for ${formatScheduledTime(approval.scheduled_post_at)} CT` : approval.status === "posted" ? "✓ Posted" : approval.status === "ready_to_use" ? "Ready to Use" : approval.status}</span>}
+                      {approval.status !== "pending" && !publishStatus[approval.id] && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.55rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:(approval.status === "approved" || approval.status === "posted" || approval.status === "ready_to_use") ? "#4CAF50" : (approval.status === "needs_your_input" || approval.status === "scheduled") ? "#D4AF37" : "#C2185B" }}>{approval.status === "needs_your_input" ? "Needs Your Feedback" : approval.status === "scheduled" && approval.scheduled_post_at ? `Scheduled for ${formatScheduledTime(approval.scheduled_post_at)} CT` : approval.status === "posted" ? "✓ Posted" : approval.status === "ready_to_use" ? "Ready to Use" : approval.status === "approved" && cardFamily(approval) === "script" ? "✓ Sent to Travis" : approval.status}</span>}
                       <span style={{ fontFamily:"'Inter', sans-serif", color:"rgba(255,255,255,0.4)", fontSize:"0.6rem" }}>{timeAgo(approval.created_at)}</span>
                     </div>
                   </div>
@@ -2990,6 +3002,12 @@ export default function AdminApprovals() {
                                 Schedule {schedulerOpenId === approval.id ? "▲" : "▾"}
                               </button>
                             </>
+                          )}
+                          {family === "script" && editingId !== approval.id && (
+                            <button onClick={() => handleSendToTravis(approval.id)} disabled={saving === approval.id}
+                              style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:saving === approval.id ? 0.6 : 1 }}>
+                              {saving === approval.id ? "..." : "Send to Travis"}
+                            </button>
                           )}
                           {!sends && editingId !== approval.id && (
                             <button onClick={() => handleAlreadyCreated(approval.id)} disabled={saving === approval.id}
