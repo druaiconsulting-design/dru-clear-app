@@ -9,6 +9,7 @@ import { buildCues, measureDuration, runFilm, segDur, sizeFor, toSrt, totalOf, t
 interface FScene {
   id: string; position: number; needs_s: number; clip_key: string | null; clip_url: string | null;
   audio_key: string | null; audio_url: string | null; audio_seconds: number | null; lines: { speaker: string; text: string }[];
+  clip_sound: boolean;
 }
 interface Flag { kind: string; where: string; quote: string; why: string; fix: string }
 interface AdCheck { hash: string; at: string; flags: Flag[] }
@@ -21,6 +22,7 @@ const VERSION_LABEL: Record<string, string> = { full: "Full film", cut30: "30-se
 const TARGET: Record<string, number> = { cut30: 30, cut15: 15 };
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const secs = (n: number) => `${r1(n)}s`;
+const noSoundNote = (positions: number[]) => positions.length ? `Sound is on for Scene ${positions.join(", ")}, but no sound was found in ${positions.length === 1 ? "that clip" : "those clips"}.` : "";
 
 export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: StepProps) {
   const [title, setTitle] = useState("");
@@ -111,7 +113,7 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
   const selected = ordered.filter(inVersion);
   const segs: Seg[] = selected.filter(s => s.clip_url).map(s => {
     const t = trimOf(s);
-    return { sceneId: s.id, position: s.position, clipUrl: s.clip_url as string, inS: t.in, outS: t.out, audioUrl: s.audio_url, audioSeconds: s.audio_seconds, lines: s.lines };
+    return { sceneId: s.id, position: s.position, clipUrl: s.clip_url as string, inS: t.in, outS: t.out, audioUrl: s.audio_url, audioSeconds: s.audio_seconds, lines: s.lines, clipSound: s.clip_sound };
   });
   const total = totalOf(segs);
   const fullTotal = ordered.reduce((n, s) => n + (s.clip_url ? segDur({ sceneId: "", position: 0, clipUrl: "", inS: trimOf(s).in, outS: trimOf(s).out, audioUrl: null, audioSeconds: null, lines: [] }) : 0), 0);
@@ -179,7 +181,8 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
     setMsg(null); setBusy("preview"); abort.current = new AbortController();
     const plan = makePlan();
     try {
-      await runFilm(plan, canvasRef.current, { record: false, signal: abort.current.signal, onProgress: (t, tt) => setProgress({ t, total: tt }), onStage: setStage });
+      const played = await runFilm(plan, canvasRef.current, { record: false, signal: abort.current.signal, onProgress: (t, tt) => setProgress({ t, total: tt }), onStage: setStage });
+      if (played.noClipSound.length) setMsg({ kind: "error", text: noSoundNote(played.noClipSound) });
     } catch (e: any) {
       if (e?.message !== "Stopped.") setMsg({ kind: "error", text: e?.message || "The preview could not play." });
     }
@@ -231,7 +234,7 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
       if (put.error) throw new Error(`The film could not be uploaded: ${put.error.message}`);
       const reg = await callApi(API, { method: "POST", body: { action: "register_export", project_id: projectId, path: up.body.path, mime: out.mime, version, seconds, expected_seconds: out.seconds, width: size.width, height: size.height, bytes: out.blob.size, verified } });
       if (!reg.ok) throw new Error(reg.body?.error || `The film was saved but could not be listed (${reg.status}).`);
-      setMsg({ kind: "ok", text: `${VERSION_LABEL[version]} is ready in Exports below${verified ? "" : ". Its length did not match the plan, so check it before using it"}.` });
+      setMsg({ kind: "ok", text: `${VERSION_LABEL[version]} is ready in Exports below${verified ? "" : ". Its length did not match the plan, so check it before using it"}.${out.noClipSound.length ? ` ${noSoundNote(out.noClipSound)}` : ""}` });
       await load(); await onChanged();
     } catch (e: any) {
       if (e?.message !== "Stopped.") setMsg({ kind: "error", text: e?.message || "The film could not be made." });
@@ -329,7 +332,7 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
             );
           })}
         </div>
-        <p style={{ ...small, marginTop: 8 }}>Audio track · {musicUrl ? "recordings with music underneath" : "recordings"} · 0s to {secs(total)}</p>
+        <p style={{ ...small, marginTop: 8 }}>Audio track · {[segs.some(s => s.clipSound) ? "clip sound" : "", "recordings", musicUrl ? "music underneath" : ""].filter(Boolean).join(", ")} · 0s to {secs(total)}</p>
       </div>
 
       {warnings.length > 0 && (

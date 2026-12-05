@@ -1,6 +1,8 @@
 // DRU AI Leadership Ecosystem — api/hub-studio-video.ts
 // Micro Drama Studio, Stage 5: the Video step. Admin only.
 //   GET  ?view=video&id=<project>   → each scene's starting frame, prompt, settings and clip (as links the page can play)
+// Each scene has a Sound setting (extra.video_sound, on unless switched off): it asks Higgsfield for a clip with sound,
+// and the Finish step keeps that sound in the film.
 //   POST {action: ...} — save_clip_settings, make_clip, check_clip, cancel_clip, approve_clip, delete_clip, upload_clip
 // Clips are made by Higgsfield (Seedance 2.5 image-to-video). A clip is started, then checked on until it is ready; the finished
 // file is copied into the private studio-media storage because Higgsfield deletes its copy after 7 days.
@@ -16,7 +18,7 @@ export const config = { maxDuration: 300 }
 const HF = 'https://api.higgsfield.ai'
 const MODEL_PATH = 'bytedance/seedance-2.5/image-to-video'
 // Measured on the real Higgsfield bill (Nov 9, 2026): a 6-second 720p clip with sound off cost $2.36, which is $0.3933 per second.
-// Other resolutions have not been measured, so they use the same rate as an estimate.
+// Other resolutions, and clips with sound, have not been measured, so they use the same rate as an estimate.
 const FROM_USD_PER_SECOND = 2.36 / 6
 const RESOLUTIONS = ['480p', '720p', '1080p']
 const MAX_UPLOAD_BYTES = 3 * 1024 * 1024
@@ -50,6 +52,7 @@ const defaultPrompt = (s: any) => [
 ].filter(Boolean).join(' ')
 
 const sceneSeconds = (s: any) => Math.max(0, Number(s.end_s || 0) - Number(s.start_s || 0))
+const hasRecording = (s: any) => !!s.extra?.audio_path && s.extra?.audio_approved === true && s.extra?.audio_text === String(s.dialogue || '')
 
 async function syncVideoStep(cfg: Cfg, projectId: string): Promise<string[]> {
   const [proj, scenes] = await Promise.all([
@@ -86,7 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!UUID.test(id)) return fail(res, 400, 'That project is not valid.')
       const [proj, sc] = await Promise.all([
         one(cfg, 'micro_drama_projects', id, 'id,settings'),
-        rest(cfg, `micro_drama_scenes?project_id=eq.${id}&select=id,position,start_s,end_s,what_we_see,emotional_beat,camera,frame_path,extra&order=position.asc&limit=2000`),
+        rest(cfg, `micro_drama_scenes?project_id=eq.${id}&select=id,position,start_s,end_s,what_we_see,emotional_beat,camera,dialogue,frame_path,extra&order=position.asc&limit=2000`),
       ])
       if (!proj) return fail(res, 404, 'That project was not found.')
       if (!sc.ok) return fail(res, 500, `The scenes could not be read (${sc.status}).`)
@@ -103,6 +106,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           id: s.id, position: s.position, scene_seconds: sceneSeconds(s),
           frame_key: s.frame_path || null, frame_url: s.frame_path ? urls[s.frame_path] || null : null, frame_approved: x.frame_approved === true,
           prompt, length, resolution,
+          sound: x.video_sound !== false, has_recording: hasRecording(s),
+          made_silent: !!x.video_path && x.video_source !== 'upload' && made?.sound !== true,
           status: x.video_status || (x.video_path ? 'completed' : 'none'), error: x.video_error || null,
           clip_key: x.video_path || null, clip_url: x.video_path ? urls[x.video_path] || null : null, source: x.video_source || (x.video_path ? 'made' : null),
           cost_usd: typeof x.video_cost === 'number' ? x.video_cost : null, approved: x.video_approved === true && !!x.video_path,
@@ -126,6 +131,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (typeof b.prompt === 'string') x.video_prompt = str(b.prompt, 4000)
       if (b.length !== undefined) x.video_length = clampLength(b.length, 5)
       if (RESOLUTIONS.includes(b.resolution)) x.video_resolution = b.resolution
+      if (typeof b.sound === 'boolean') x.video_sound = b.sound
       const r = await patchExtra(cfg, scene.id, x)
       return r.ok ? res.status(200).json({ ok: true }) : fail(res, 500, `That could not be saved (${r.status}).`)
     }
@@ -178,6 +184,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const prompt = typeof x.video_prompt === 'string' ? x.video_prompt : defaultPrompt(scene)
       const length = clampLength(x.video_length, sceneSeconds(scene) || 5)
       const resolution = RESOLUTIONS.includes(x.video_resolution) ? x.video_resolution : '720p'
+      const sound = x.video_sound !== false
 
       const frame = await readStudioFile(cfg, scene.frame_path)
       if (!frame) return fail(res, 500, 'This scene\'s frame could not be read from storage.')
@@ -191,7 +198,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const put = await fetch(slot.upload_url, { method: 'PUT', headers: (slot.upload_headers && typeof slot.upload_headers === 'object' ? slot.upload_headers : { 'Content-Type': frame.mime }) as Record<string, string>, body: frame.bytes as any })
       if (!put.ok) return fail(res, 502, `The picture could not be sent to Higgsfield (${put.status}).`)
 
-      const body: Record<string, unknown> = { image_url: slot.public_url, duration: length, resolution, output_format: 'mp4', generate_audio: false }
+      const body: Record<string, unknown> = { image_url: slot.public_url, duration: length, resolution, output_format: 'mp4', generate_audio: sound }
       if (prompt.trim()) body.prompt = prompt.trim()
       const r = await fetch(`${HF}/${MODEL_PATH}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify(body) })
       if (!r.ok) {
@@ -204,7 +211,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       Object.assign(x, {
         video_status: job.status || 'queued', video_request_id: job.request_id, video_status_url: job.status_url, video_cancel_url: job.cancel_url || null,
         video_error: null, video_started_at: new Date().toISOString(), video_prompt: prompt, video_length: length, video_resolution: resolution,
-        video_pending: { prompt, frame_path: scene.frame_path, length, resolution },
+        video_pending: { prompt, frame_path: scene.frame_path, length, resolution, sound },
       })
       const s = await patchExtra(cfg, scene.id, x)
       if (!s.ok) return fail(res, 500, `The clip started but could not be recorded (${s.status}). Request number: ${job.request_id}.`)
@@ -249,7 +256,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const s = await patchExtra(cfg, scene.id, x)
         if (!s.ok) { await deleteStudioFile(cfg, path); return fail(res, 500, `The clip could not be saved (${s.status}).`) }
         if (old) await deleteStudioFile(cfg, old)
-        await logActivity(cfg, { project_id: scene.project_id, provider: 'higgsfield', action: 'clip', detail: `Scene ${scene.position}`, units_label: `${length} seconds · ${pending.resolution || x.video_resolution || '720p'} · Seedance 2.5`, est_cost_usd: cost })
+        await logActivity(cfg, { project_id: scene.project_id, provider: 'higgsfield', action: 'clip', detail: `Scene ${scene.position}`, units_label: `${length} seconds · ${pending.resolution || x.video_resolution || '720p'} · ${pending.sound === true ? 'with sound' : 'sound off'} · Seedance 2.5`, est_cost_usd: cost })
         await syncVideoStep(cfg, scene.project_id)
         return res.status(200).json({ ok: true, status: 'completed', cost_usd: cost })
       }

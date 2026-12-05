@@ -141,6 +141,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const scenes = rows.map(s => ({
         id: s.id, position: s.position, needs_s: sceneSeconds(s) || 6,
         clip_key: clipOk(s) ? s.extra.video_path : null, clip_url: clipOk(s) ? urls[s.extra.video_path] || null : null,
+        clip_sound: s.extra?.video_sound !== false,
         audio_key: audioOk(s) ? s.extra.audio_path : null, audio_url: audioOk(s) ? urls[s.extra.audio_path] || null : null,
         audio_seconds: typeof s.extra?.audio_seconds === 'number' ? s.extra.audio_seconds : null,
         lines: parseLines(s.dialogue, sound).lines,

@@ -1,16 +1,19 @@
-// The Finish step's film maker. It runs in the browser: the approved clips play in order on a canvas, each scene's recording and the music
-// play through the browser's audio, and (when rendering) the canvas and the audio are recorded into one MP4 (WebM where the browser cannot make MP4).
+// The Finish step's film maker. It runs in the browser: the approved clips play in order on a canvas, each clip's own sound (when the scene's
+// Sound switch is on), each scene's recording and the music play through the browser's audio, and (when rendering) the canvas and the audio are recorded into one MP4 (WebM where the browser cannot make MP4).
 // With record off it is the free preview: the same thing plays on screen and nothing is saved.
 
 export interface Seg {
   sceneId: string; position: number; clipUrl: string; inS: number; outS: number;
   audioUrl: string | null; audioSeconds: number | null; lines: { speaker: string; text: string }[];
+  clipSound?: boolean;
 }
 export interface EndCard { on: boolean; cta: string; website: string; seconds: number; logoUrl: string | null }
 export interface Plan { segs: Seg[]; musicUrl: string | null; width: number; height: number; fps: number; endcard: EndCard; captions: boolean }
 export interface Cue { start: number; end: number; text: string }
 
 export const MUSIC_VOLUME = 0.25;
+// A clip's own sound plays in full, or quietly underneath when the scene has its own recording.
+export const CLIP_VOLUME_UNDER_RECORDING = 0.2;
 
 export const segDur = (s: Seg) => Math.max(0.1, s.outS - s.inS);
 export function segStarts(segs: Seg[]): number[] {
@@ -80,6 +83,14 @@ async function decode(ctx: AudioContext, url: string): Promise<AudioBuffer> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`A recording could not be loaded (${r.status}).`);
   return ctx.decodeAudioData(await r.arrayBuffer());
+}
+
+// The sound inside a clip file. Gives null when the file has no sound the browser can read.
+async function decodeClipSound(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`A clip's sound could not be loaded (${r.status}).`);
+  const data = await r.arrayBuffer();
+  try { return await ctx.decodeAudioData(data); } catch { return null; }
 }
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -166,7 +177,7 @@ export function measureDuration(blob: Blob): Promise<number> {
 }
 
 export interface RunOptions { record: boolean; onProgress?: (t: number, total: number) => void; signal?: AbortSignal; onStage?: (text: string) => void }
-export interface RunResult { blob: Blob | null; mime: string | null; seconds: number }
+export interface RunResult { blob: Blob | null; mime: string | null; seconds: number; noClipSound: number[] }
 
 export async function runFilm(plan: Plan, canvas: HTMLCanvasElement, opts: RunOptions): Promise<RunResult> {
   const { segs, width: W, height: H, fps } = plan;
@@ -185,8 +196,9 @@ export async function runFilm(plan: Plan, canvas: HTMLCanvasElement, opts: RunOp
   const actx = new AC();
   const cleanup: (() => void)[] = [() => { actx.close().catch(() => {}); }];
   try {
-    const [videos, buffers, music, logo] = await Promise.all([
+    const [videos, clipSounds, buffers, music, logo] = await Promise.all([
       Promise.all(segs.map(s => loadVideo(s.clipUrl))),
+      Promise.all(segs.map(s => (s.clipSound ? decodeClipSound(actx, s.clipUrl) : Promise.resolve(null)))),
       Promise.all(segs.map(s => (s.audioUrl ? decode(actx, s.audioUrl) : Promise.resolve(null)))),
       plan.musicUrl ? decode(actx, plan.musicUrl) : Promise.resolve(null),
       plan.endcard.on && plan.endcard.logoUrl ? loadImage(plan.endcard.logoUrl) : Promise.resolve(null),
@@ -210,6 +222,16 @@ export async function runFilm(plan: Plan, canvas: HTMLCanvasElement, opts: RunOp
     opts.onStage?.(opts.record ? "Putting the film together. Keep this tab open." : "Playing…");
     const startAt = actx.currentTime + 0.6;
     const sources: AudioScheduledSourceNode[] = [];
+    // Scenes whose Sound switch is on but whose clip file gave no sound.
+    const noClipSound = segs.filter((s, i) => s.clipSound && !clipSounds[i]).map(s => s.position);
+    segs.forEach((s, i) => {
+      const own = clipSounds[i];
+      if (!own || s.inS >= own.duration) return;
+      const g = actx.createGain(); g.gain.value = buffers[i] ? CLIP_VOLUME_UNDER_RECORDING : 1; g.connect(sink);
+      const src = actx.createBufferSource(); src.buffer = own; src.connect(g);
+      src.start(startAt + starts[i], s.inS, segDur(s));
+      sources.push(src);
+    });
     segs.forEach((s, i) => {
       const buf = buffers[i];
       if (!buf) return;
@@ -255,8 +277,8 @@ export async function runFilm(plan: Plan, canvas: HTMLCanvasElement, opts: RunOp
         }
         opts.onProgress?.(Math.max(0, tt), total);
         if (t >= total) {
-          if (!recorder) { resolve({ blob: null, mime: null, seconds: total }); return; }
-          recorder.onstop = () => resolve({ blob: new Blob(chunks, { type: mime!.split(";")[0] }), mime: mime!.split(";")[0], seconds: total });
+          if (!recorder) { resolve({ blob: null, mime: null, seconds: total, noClipSound }); return; }
+          recorder.onstop = () => resolve({ blob: new Blob(chunks, { type: mime!.split(";")[0] }), mime: mime!.split(";")[0], seconds: total, noClipSound });
           recorder.stop();
           return;
         }

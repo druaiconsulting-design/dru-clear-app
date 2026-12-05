@@ -4,10 +4,12 @@ import { btn, card, h2, input, label, small, type StepProps } from "./ui";
 
 // Step 7 — Video. One short clip per scene, made by Higgsfield (Seedance 2.5) from the scene's approved Storyboard frame.
 // Making a clip uses Higgsfield API funds. Playing a finished clip is free.
+// Each scene's Sound switch asks Higgsfield for a clip with sound and keeps that sound in the finished film.
 interface Scene {
   id: string; position: number; scene_seconds: number; frame_key: string | null; clip_key: string | null; frame_url: string | null; frame_approved: boolean;
   prompt: string; length: number; resolution: string; status: string; error: string | null;
   clip_url: string | null; source: string | null; cost_usd: number | null; approved: boolean; needs_review: boolean; estimate_usd: number;
+  sound: boolean; has_recording: boolean; made_silent: boolean;
 }
 
 const API = "/api/hub-studio-video";
@@ -33,6 +35,8 @@ export default function VideoStep({ projectId, stepsDone, onChanged, onGoto }: S
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const checking = useRef(false);
+  // Settings are saved one at a time, so a quick second change cannot overwrite the first.
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   const uploadFor = useRef<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   // Each reload hands out fresh temporary links. Keeping the first link for a given picture or clip stops the players restarting.
@@ -93,8 +97,15 @@ export default function VideoStep({ projectId, stepsDone, onChanged, onGoto }: S
   function edit(id: string, patch: Partial<Scene>) {
     setScenes(list => (list || []).map(s => (s.id === id ? { ...s, ...patch } : s)));
   }
-  async function saveSettings(s: Scene) {
-    await post({ action: "save_clip_settings", scene_id: s.id, prompt: s.prompt, length: s.length, resolution: s.resolution }, "The settings could not be saved");
+  function saveSettings(s: Scene, sound?: boolean) {
+    const run = saveQueue.current.then(() => post({ action: "save_clip_settings", scene_id: s.id, prompt: s.prompt, length: s.length, resolution: s.resolution, sound }, "The settings could not be saved"));
+    saveQueue.current = run.catch(() => {});
+    return run;
+  }
+  function toggleSound(s: Scene) {
+    const sound = !s.sound;
+    edit(s.id, { sound });
+    saveSettings({ ...s, sound }, sound);
   }
 
   async function makeClip(s: Scene) {
@@ -169,7 +180,7 @@ export default function VideoStep({ projectId, stepsDone, onChanged, onGoto }: S
       </div>
 
       <div style={{ ...card, marginBottom: "1rem", padding: "0.8rem 1.1rem" }}>
-        <p style={small}>Playing a finished clip is free. Making a clip uses Higgsfield API funds, which are separate from your Higgsfield subscription. Your real Higgsfield bill for a 6-second clip at 720p with sound off was $2.36, about $0.39 per second, and the estimates here use that rate. Other resolutions have not been measured yet. Every clip is logged on the Usage tab. Clips are made without sound, because your Audio recordings are added later.</p>
+        <p style={small}>Playing a finished clip is free. Making a clip uses Higgsfield API funds, which are separate from your Higgsfield subscription. Your real Higgsfield bill for a 6-second clip at 720p with sound off was $2.36, about $0.39 per second, and the estimates here use that rate. Other resolutions, and clips with sound, have not been measured yet. Every clip is logged on the Usage tab. With Sound on, Higgsfield makes the clip with sound and the finished film keeps it. Where a scene has your ElevenLabs recording, the clip's sound plays quietly underneath.</p>
         {stepsDone.includes("video") && <p style={{ ...small, color: "#1B6E3C", marginTop: 6 }}>✓ Video done. Every scene has an approved clip.</p>}
         {keyError && <p style={{ ...small, color: "#B3261E", marginTop: 6 }}>{keyError}</p>}
       </div>
@@ -263,13 +274,18 @@ export default function VideoStep({ projectId, stepsDone, onChanged, onGoto }: S
                           </select>
                         </div>
                         <div style={{ width: 110 }}>
-                          <label style={label}>Sound</label>
-                          <input style={{ ...input, background: "#F1F1EE" }} value="Off" disabled readOnly />
+                          <span style={label}>Sound</span>
+                          <button type="button" role="switch" aria-checked={s.sound} aria-label={`Scene ${s.position} sound`} style={{ ...btn(s.sound, isPending), width: "100%" }} disabled={isPending} onClick={() => toggleSound(s)}>
+                            {s.sound ? "On" : "Off"}
+                          </button>
                         </div>
                       </div>
 
+                      {s.sound && s.has_recording && <p style={{ ...small, color: "#0A2342", marginTop: 8 }}>This scene has your ElevenLabs recording, so the clip's sound plays quietly underneath. Switch Sound off to avoid two voices.</p>}
+                      {s.sound && s.made_silent && !isPending && <p style={{ ...small, color: "#B3261E", marginTop: 8 }}>This clip was made without sound. To get sound, press Make again, which uses Higgsfield funds.</p>}
+
                       <p style={{ ...small, marginTop: 8 }}>
-                        Estimate: about {money(Math.round(s.length * FROM_USD_PER_SECOND * 100) / 100)}{s.resolution === "720p" ? " (measured at 720p)." : " (measured at 720p; this resolution is not measured yet)."}
+                        Estimate: about {money(Math.round(s.length * FROM_USD_PER_SECOND * 100) / 100)}{s.resolution === "720p" ? " (measured at 720p with sound off" : " (measured at 720p with sound off; this resolution is not measured yet"}{s.sound ? "; sound is not measured yet)." : ")."}
                         {s.cost_usd !== null ? ` This clip was logged at ${money(s.cost_usd)}.` : ""}
                       </p>
 
