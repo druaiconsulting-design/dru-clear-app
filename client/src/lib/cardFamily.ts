@@ -4,7 +4,8 @@
 //   post    Darius King and Nia Robinson posts      Edit · Post · Schedule
 //   email   Jaylen Brooks and Nia Robinson emails   Edit · Send Email · Schedule
 //   design  Ravi Gupta designs                      Edit · Already created
-//   script  Amelia Santos video script and captions Edit · Send to Travis · Already created
+//   script  Video script cards from Darius King, Nia Robinson, Chloe Dubois, Zara Ahmed and
+//           Amelia Santos                          Edit · Send to Travis · Already created
 
 export type CardFamily = "post" | "email" | "design" | "script";
 
@@ -12,12 +13,13 @@ type CardShape = { category: string; agent_name: string; platform: string | null
 
 const POST_AGENTS = ["Darius King", "Nia Robinson"];
 const POST_PLATFORMS = ["LinkedIn", "Facebook", "Instagram"];
+const SCRIPT_SOURCES = ["darius_video_script", "nia_video_script", "chloe_video_script", "zara_video_script", "amelia_video_script"];
 
 export function cardFamily(a: CardShape): CardFamily | null {
   if (a.category === "email") return "email";
   if (a.category === "social" && POST_AGENTS.includes(a.agent_name) && POST_PLATFORMS.includes(a.platform ?? "")) return "post";
   if (a.category === "social" && a.agent_name === "Ravi Gupta" && a.platform === "Design") return "design";
-  if (a.category === "video_script" && a.source === "amelia_video_script") return "script";
+  if (a.category === "video_script" && SCRIPT_SOURCES.includes(a.source)) return "script";
   return null;
 }
 

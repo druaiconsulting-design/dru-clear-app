@@ -2557,13 +2557,16 @@ export default function AdminApprovals() {
                       {editingId === approval.id ? (
                         <>
                           <textarea id={family ? `edit-box-${approval.id}` : undefined} value={isMulti && editingPlatform ? editAll[activePlatformTab] : editText} onChange={e => isMulti && editingPlatform ? setEditAll(prev => ({ ...prev, [activePlatformTab]: e.target.value })) : setEditText(e.target.value)} style={{ width:"100%", minHeight:isBriefing ? 200 : 100, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none", ...(family ? { height:"50vh" } : {}) }} />
-                          <textarea
-                            value={correctionNote}
-                            onChange={e => setCorrectionNote(e.target.value)}
-                            placeholder={family ? `Note to ${approval.agent_name} (optional — goes to their corrections)` : isMulti && editingPlatform ? "What was off? (required to publish or schedule — this trains the agent)" : "What was off? (required — this trains the agent)"}
-                            rows={2}
-                            style={{ width:"100%", marginTop:"0.5rem", fontFamily:"'Montserrat', sans-serif", fontSize:"0.7rem", padding:"0.5rem", borderRadius:6, border:"1px solid rgba(212,175,55,0.4)", resize:"vertical" as const, boxSizing:"border-box" as const, background:"#FFFFFF", color:"#0A2342" }}
-                          />
+                          {/* Video script cards open with the script alone, except Amelia Santos's, whose note goes to her video scripts. */}
+                          {(family !== "script" || noteLane(approval)) && (
+                            <textarea
+                              value={correctionNote}
+                              onChange={e => setCorrectionNote(e.target.value)}
+                              placeholder={family ? `Note to ${approval.agent_name} (optional — goes to their corrections)` : isMulti && editingPlatform ? "What was off? (required to publish or schedule — this trains the agent)" : "What was off? (required — this trains the agent)"}
+                              rows={2}
+                              style={{ width:"100%", marginTop:"0.5rem", fontFamily:"'Montserrat', sans-serif", fontSize:"0.7rem", padding:"0.5rem", borderRadius:6, border:"1px solid rgba(212,175,55,0.4)", resize:"vertical" as const, boxSizing:"border-box" as const, background:"#FFFFFF", color:"#0A2342" }}
+                            />
+                          )}
                         </>
                       ) : approval.source === "adaeze_grants_full_list" ? (
                         <div>
@@ -2762,7 +2765,7 @@ export default function AdminApprovals() {
                           style={{ width:"100%", maxHeight:320, borderRadius:6, background:"#000", display:"block" }}
                         />
                         <p style={{ fontFamily:"'Inter', sans-serif", color:"rgba(10,35,66,0.4)", fontSize:"0.62rem", margin:"0.5rem 0 0", lineHeight:1.5 }}>
-                          This is the raw HeyGen render. Approving queues it for Bunny upload — Travis handles the upload and post on his next run.
+                          This is the raw HeyGen render. Approving queues it for Bunny upload — Travis handles the upload on his next run.
                         </p>
                       </div>
                     </div>
