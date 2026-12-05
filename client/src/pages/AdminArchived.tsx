@@ -3,13 +3,14 @@ import { createClient } from "@supabase/supabase-js";
 import AdminLayout from "../components/AdminLayout";
 import SdReportCard from "../components/SdReportCard";
 import { cardFamily, courseCardKind, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
+import { PILL_LABELS, PILL_ORDER, pillCategory, isProposalsPressCard } from "../lib/pills";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
   import.meta.env.VITE_SUPABASE_ANON_KEY
 );
 
-type ApprovalStatus = "pending" | "approved" | "rejected" | "edited" | "ready_to_use" | "read" | "scheduled" | "posted" | "sent" | "send_failed" | "already_created";
+type ApprovalStatus = "pending" | "approved" | "rejected" | "edited" | "ready_to_use" | "archived" | "read" | "scheduled" | "posted" | "sent" | "send_failed" | "already_created";
 type Priority       = "URGENT" | "HIGH" | "NORMAL";
 
 interface Approval {
@@ -30,15 +31,6 @@ const DIVISION_COLORS: Record<string, string> = {
 
 const PRIORITY_COLORS: Record<Priority, string> = {
   URGENT:"#C2185B", HIGH:"#D4AF37", NORMAL:"rgba(10,35,66,0.3)",
-};
-
-const CATEGORY_LABELS: Record<string, string> = {
-  daily_briefing:"Daily Briefing", business_outlook_corrections:"Business Outlook Corrections", revenue_growth:"Revenue & Growth",
-  content_brand:"Content & Brand", marketing:"Marketing",
-  legal_finance:"Legal & Finance", ai_governance:"AI Governance",
-  hr:"HR", client_delivery:"Client Delivery", customer_support:"Customer Support",
-  social:"Social Media", email:"Email", proposal:"Proposal", content:"Content",
-  grants:"Grants", other:"Other",
 };
 
 // Support Tickets closed on the Support Tickets page land here.
@@ -84,16 +76,14 @@ export default function AdminArchived() {
   const [approvals, setApprovals]       = useState<Approval[]>([]);
   const [loading, setLoading]           = useState(true);
   const [restoring, setRestoring]       = useState<string | null>(null);
-  const [activeFilter, setActiveFilter] = useState<string>("all");
   const [expandedIds, setExpandedIds]   = useState<Set<string>>(new Set());
   const [copiedId, setCopiedId]         = useState<string | null>(null);
   const [editingId, setEditingId]       = useState<string | null>(null);
   const [editText, setEditText]         = useState("");
   const [saving, setSaving]             = useState<string | null>(null);
-  const [archivedOpen, setArchivedOpen]   = useState(false);
   const [rejectedOpen, setRejectedOpen]   = useState(false);
   const [grantsOpen, setGrantsOpen]       = useState(false);
-  const [readyToUseOpen, setReadyToUseOpen] = useState(false);
+  const [openBanners, setOpenBanners]       = useState<Set<string>>(new Set());
   const [socialOpen, setSocialOpen]         = useState(true);
   const [emailsOpen, setEmailsOpen]         = useState(true);
   const [coursesOpen, setCoursesOpen]       = useState(true);
@@ -111,7 +101,7 @@ export default function AdminArchived() {
       .select("*")
       .eq("archived", true)
       .or("category.is.null,category.neq.support_reply")
-      .or("status.in.(ready_to_use,read,rejected,needs_your_input,scheduled,posted,approved,sent,send_failed,already_created),category.eq.sd_report")
+      .or("status.in.(ready_to_use,archived,read,rejected,needs_your_input,scheduled,posted,approved,sent,send_failed,already_created),category.eq.sd_report")
       .order("created_at", { ascending: false });
     if (error) console.error("Failed to fetch archived:", error);
     else setApprovals((data as Approval[]) || []);
@@ -142,8 +132,8 @@ export default function AdminArchived() {
   // Sept 1, 2026 fix. A grant card can carry a status this page never knew
   // about (needs_your_input) and previously had nowhere to render at all once
   // archived. Grouping by category instead means any grant card, whatever its
-  // status, always has a real, findable home. Excluded from readItems/
-  // rejectedItems below so a grant card never shows twice.
+  // status, always has a real, findable home. Kept out of the
+  // other banners so a grant card never shows twice.
   // SD/ED Reports get their own banner by category too (Oct 27, 2026): a sent
   // report's card is archived by the database the moment its status becomes
   // "sent", and it is excluded from the other lists so it never shows twice.
@@ -152,7 +142,7 @@ export default function AdminArchived() {
   // holds sent, scheduled and send-failed emails. Courses holds Simone Laurent's lesson cards, Theo
   // Nguyen's slide cards and Amelia Santos's course video script cards. Cards in these three banners
   // show nowhere else.
-  const FILED = ["approved", "posted", "scheduled", "already_created", "ready_to_use", "sent", "send_failed"];
+  const FILED = ["approved", "posted", "scheduled", "already_created", "ready_to_use", "archived", "sent", "send_failed"];
   const isEmailItem  = (a: Approval) => a.category === "email" && FILED.includes(a.status);
   const isCourseItem = (a: Approval) => courseCardKind(a) !== null && FILED.includes(a.status);
   const isSocialItem = (a: Approval) => {
@@ -161,14 +151,33 @@ export default function AdminArchived() {
     if (family && family !== "email") return FILED.includes(a.status);
     return a.category === "social" && (a.status === "scheduled" || a.status === "posted") && !!a.scheduled_post_at;
   };
-  const socialItems   = approvals.filter(isSocialItem);
-  const emailItems    = approvals.filter(isEmailItem);
-  const courseItems   = approvals.filter(isCourseItem);
-  const readyToUse    = approvals.filter(a => a.status === "ready_to_use" && a.category !== "sd_report" && a.category !== "grant_applications" && !isCourseItem(a) && !isSocialItem(a) && !isEmailItem(a));
-  const readItems     = approvals.filter(a => a.status === "read" && a.category !== "grant_applications" && a.category !== "sd_report");
+
+  // Every other card she archives or presses Read on goes to a banner named for its pill (Dec 5, 2026).
+  // A card whose pill already has a banner above joins it. A new banner shows while it holds a card.
+  // Business Outlook Corrections, Grant Application Drafts and SD/ED Reports keep their own handling.
+  const bannerKey = (a: Approval): string | null => {
+    if (isSocialItem(a)) return "social";
+    if (isEmailItem(a)) return "email";
+    if (isCourseItem(a)) return "courses";
+    if (!FILED.includes(a.status) && a.status !== "read") return null;
+    if (["business_outlook_corrections", "grant_applications", "sd_report"].includes(a.category)) return null;
+    return isProposalsPressCard(a) ? "proposals_press" : pillCategory(a);
+  };
+  const inBanner      = (key: string) => approvals.filter(a => bannerKey(a) === key);
+  const socialItems   = inBanner("social");
+  const emailItems    = inBanner("email");
+  const courseItems   = inBanner("courses");
+  const otherKeys     = Array.from(new Set(approvals.map(bannerKey)))
+    .filter((key): key is string => !!key && !["social", "email", "courses"].includes(key))
+    .sort((x, y) => PILL_ORDER.indexOf(x) - PILL_ORDER.indexOf(y));
   const rejectedItems = approvals.filter(a => a.status === "rejected" && a.category !== "grant_applications" && a.category !== "sd_report");
   const grantItems    = approvals.filter(a => a.category === "grant_applications");
   const reportItems   = approvals.filter(a => a.category === "sd_report");
+  const toggleBanner  = (key: string) => setOpenBanners(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
 
   // Restoring a grant card must not drop it into generic "pending" -- that
   // status belongs to the old whole-division question picker (built long
@@ -268,34 +277,6 @@ export default function AdminArchived() {
     setSaving(null);
   };
 
-  const SOCIAL_MEDIA_PLATFORMS = new Set(['LinkedIn','Facebook','Instagram','X','TikTok','YouTube','Social','Email','Press','Localization','Outreach']);
-
-  const getFiltered = () => {
-    if (activeFilter === "all")              return readyToUse;
-    if (activeFilter === "social_media")     return readyToUse.filter(a => a.category === "social" && SOCIAL_MEDIA_PLATFORMS.has(a.platform ?? ''));
-    if (activeFilter === "design")           return readyToUse.filter(a => a.platform === "Design");
-    if (activeFilter === "copy")             return readyToUse.filter(a => a.platform === "Copy");
-    if (activeFilter === "course")           return readyToUse.filter(a => a.platform === "Course");
-    if (activeFilter === "video")            return readyToUse.filter(a => a.platform === "Video");
-    if (activeFilter === "proposal")         return readyToUse.filter(a => a.platform === "Proposal");
-    if (activeFilter === "client_delivery")  return readyToUse.filter(a => a.category === "client_delivery" || (a.category === "content_review" && a.division === "Client Delivery"));
-    if (activeFilter === "customer_support") return readyToUse.filter(a => a.category === "customer_support");
-    if (activeFilter === "marketing")        return readyToUse.filter(a => a.category === "marketing" || (a.category === "content_review" && a.division === "Marketing"));
-    if (activeFilter === "content_brand")    return readyToUse.filter(a => a.category === "content_brand");
-    if (activeFilter === "grants")           return readyToUse.filter(a => a.category === "grants");
-    return readyToUse;
-  };
-  const filtered = getFiltered();
-
-  const tabStyle = (active: boolean) => ({
-    fontFamily:"'Montserrat', sans-serif", fontSize:"0.65rem", fontWeight:700,
-    letterSpacing:"0.08em", textTransform:"uppercase" as const,
-    padding:"0.4rem 0.875rem", borderRadius:20, cursor:"pointer", border:"none",
-    background: active ? "#D4AF37" : "rgba(10,35,66,0.06)",
-    color: active ? "#0A2342" : "rgba(10,35,66,0.6)",
-    transition:"all 0.15s ease",
-  });
-
   // Restore to Hub brings the card back brand new: pending, with its text, photo and video and all of
   // its buttons. The old mark, schedule and posting or sending record are cleared. The photo and video
   // links held in an old schedule are kept on the card so the media stays attached.
@@ -337,7 +318,8 @@ export default function AdminArchived() {
     if (approval.status === "send_failed") return "SEND FAILED";
     if (approval.status === "sent") return dated("SENT");
     if (approval.status === "already_created") return "ALREADY CREATED";
-    if (approval.status === "ready_to_use") return "READY TO USE";
+    if (approval.status === "read") return "READ";
+    if (approval.status === "archived" || approval.status === "ready_to_use") return "ARCHIVED";
     if (approval.category === "email") return dated("SENT");
     if (approval.category === "social") return cardFamily(approval) === "design" ? "ALREADY CREATED" : dated("POSTED");
     return "APPROVED";
@@ -364,7 +346,7 @@ export default function AdminArchived() {
           <span style={{ fontFamily:"'Inter', sans-serif", color:"rgba(255,255,255,0.3)", fontSize:"0.6rem" }}>{timeAgo(approval.created_at)}</span>
         </div>
         <div style={{ padding:"0.875rem 1rem" }}>
-          {courseCardKind(approval) && approval.task_brief && (
+          {!["social", "email"].includes(bannerKey(approval) ?? "") && approval.task_brief && (
             <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.9)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, margin:"0 0 0.5rem" }}>{approval.task_brief}</p>
           )}
           {sends && <p style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.66rem", color:failed ? "#C2185B" : "rgba(10,35,66,0.55)", margin:"0 0 0.6rem" }}>{sendCounts(sends)}{sends.error ? ` · ${sends.error}` : ""}</p>}
@@ -488,9 +470,6 @@ export default function AdminArchived() {
         <div style={{ marginBottom:"1.5rem", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap" as const, gap:"1rem" }}>
           <div>
             <h1 style={{ fontFamily:"'Playfair Display', serif", color:"#0A2342", fontSize:"1.75rem", fontWeight:700, lineHeight:1.2, marginBottom:"0.2rem" }}>Archived Queue</h1>
-            <p style={{ color:"rgba(10,35,66,0.45)", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem" }}>
-              {readyToUse.length} items ready to use — restore any item to move it back to the active queue
-            </p>
           </div>
           <div onClick={() => window.location.href = "/admin-approvals"}
             style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.72rem", fontWeight:700, color:"#D4AF37", border:"1px solid rgba(212,175,55,0.35)", borderRadius:8, padding:"0.6rem 1.25rem", letterSpacing:"0.06em", cursor:"pointer" }}>
@@ -614,71 +593,12 @@ export default function AdminArchived() {
           </div>
         )}
 
-        {/* Archived section — read items, collapsible */}
-        {!loading && readItems.length > 0 && (
-          <div style={{ marginBottom:"1.25rem" }}>
-            <button
-              onClick={() => setArchivedOpen(prev => !prev)}
-              style={{ width:"100%", background:"rgba(10,35,66,0.04)", border:"1px solid rgba(10,35,66,0.1)", borderRadius:10, padding:"1rem 1.25rem", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", fontFamily:"'Montserrat', sans-serif" }}>
-              <span style={{ fontSize:"0.72rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"rgba(10,35,66,0.5)" }}>
-                Archived ({readItems.length})
-              </span>
-              <span style={{ color:"rgba(10,35,66,0.4)", fontSize:"0.75rem" }}>{archivedOpen ? "▲" : "▼"}</span>
-            </button>
-            {archivedOpen && (
-              <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.75rem", marginTop:"0.75rem" }}>
-                {readItems.map(approval => renderCard(approval))}
-              </div>
-            )}
+        {/* One banner for each other pill that has an archived card */}
+        {!loading && otherKeys.map(key => (
+          <div key={key}>
+            {renderBanner(PILL_LABELS[key] ?? key, inBanner(key), openBanners.has(key), () => toggleBanner(key))}
           </div>
-        )}
-
-        {/* Ready to Use section — collapsible, matches Grant/Archived/Rejected pattern */}
-        {!loading && readyToUse.length > 0 && (
-          <div style={{ marginBottom:"1.25rem" }}>
-            <button
-              onClick={() => setReadyToUseOpen(prev => !prev)}
-              style={{ width:"100%", background:"rgba(212,175,55,0.06)", border:"1px solid rgba(212,175,55,0.25)", borderRadius:10, padding:"1rem 1.25rem", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", fontFamily:"'Montserrat', sans-serif" }}>
-              <span style={{ fontSize:"0.72rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#8A6E1A" }}>
-                Ready to Use ({readyToUse.length})
-              </span>
-              <span style={{ color:"rgba(212,175,55,0.6)", fontSize:"0.75rem" }}>{readyToUseOpen ? "▲" : "▼"}</span>
-            </button>
-            {readyToUseOpen && (
-              <div style={{ marginTop:"0.75rem" }}>
-                {/* Filter Pills — Ready to Use items only */}
-                <div style={{ display:"flex", gap:"0.5rem", marginBottom:"0.75rem", flexWrap:"wrap" as const }}>
-                  {[
-                    { key:"client_delivery",  label:"Client Delivery",  count: readyToUse.filter(a => a.category === "client_delivery" || (a.category === "content_review" && a.division === "Client Delivery")).length },
-                    { key:"customer_support", label:"Customer Support", count: readyToUse.filter(a => a.category === "customer_support").length },
-                    { key:"marketing",        label:"Marketing",        count: readyToUse.filter(a => a.category === "marketing" || (a.category === "content_review" && a.division === "Marketing")).length },
-                    { key:"content_brand",    label:"Content & Brand",  count: readyToUse.filter(a => a.category === "content_brand").length },
-                    { key:"grants",           label:"Grants",           count: readyToUse.filter(a => a.category === "grants").length },
-                    { key:"social_media",     label:"Social Media",     count: readyToUse.filter(a => a.category === "social" && SOCIAL_MEDIA_PLATFORMS.has(a.platform ?? '')).length },
-                    { key:"design",           label:"Design",           count: readyToUse.filter(a => a.platform === "Design").length },
-                    { key:"copy",             label:"Copy",             count: readyToUse.filter(a => a.platform === "Copy").length },
-                    { key:"course",           label:"Course",           count: readyToUse.filter(a => a.platform === "Course").length },
-                    { key:"video",            label:"Video",            count: readyToUse.filter(a => a.platform === "Video").length },
-                    { key:"proposal",         label:"Proposal",         count: readyToUse.filter(a => a.platform === "Proposal").length },
-                  ].filter(pill => pill.count > 0).map(pill => (
-                    <button key={pill.key} onClick={() => setActiveFilter(prev => prev === pill.key ? "all" : pill.key)} style={tabStyle(activeFilter === pill.key)}>
-                      {pill.label} ({pill.count})
-                    </button>
-                  ))}
-                </div>
-                <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.75rem" }}>
-                  {filtered.length === 0 ? (
-                    <div style={{ textAlign:"center" as const, padding:"3rem", color:"rgba(10,35,66,0.3)", fontFamily:"'Inter', sans-serif", fontSize:"0.85rem" }}>
-                      {activeFilter === "all" ? "No items ready to use" : `No items in ${CATEGORY_LABELS[activeFilter] ?? activeFilter}`}
-                    </div>
-                  ) : (
-                    filtered.map(approval => renderCard(approval))
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        ))}
 
         {/* Rejected section — collapsible */}
         {!loading && rejectedItems.length > 0 && (

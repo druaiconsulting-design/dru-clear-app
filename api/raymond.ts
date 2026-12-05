@@ -1,7 +1,7 @@
 // api/raymond.ts
 // Daily Synthesis — Raymond Holloway, Master Orchestrator and Chief of Staff
 // Runs daily at 19:00 UTC via pg_cron job dru-raymond-synthesis-daily (formerly dru-twin-synthesis-daily → cmd-twin.ts)
-// Picks up pipeline_approved items, produces division cards + the Business Outlook Corrections card
+// Picks up pipeline_approved items, produces division cards, agents' own cards + the Business Outlook Corrections card
 // Fires ONE GHL notification to DeAnna when complete
 //
 // CARDS (Oct 2026 rewiring):
@@ -12,11 +12,14 @@
 //   - Division cards = the agents' own actual work, lightly formatted by Raymond.
 //     Raymond removes metadata preambles but NEVER summarizes, compresses, or rewrites deliverables.
 //     No "Done:" prefix. The work speaks for itself.
+//   - Marketing and Client Delivery have no division card (Dec 5, 2026). Each agent's work is on
+//     that agent's own card; Andre Mitchell, Hyun-Ji Kim and Luca Romano each get a report card under
+//     Marketing.
 //   - "Needs Attention" section (inside division cards): last 24 hours ONLY (date-filtered). One brief
 //     line per agent showing a truncated slice of the actual reason for Isabella's rejected work.
 //     Flagged agents also get a warning mark inline on their card block.
-//   - SMS: goes out every day division cards are waiting; names Business Outlook Corrections too on
-//     days that card exists.
+//   - SMS: goes out every day division cards or Marketing and Client Delivery agents' cards are waiting;
+//     names Business Outlook Corrections too on days that card exists.
 //
 // PHASE 2: Detects Darius multi-platform JSON → populates linkedin_content, facebook_content, instagram_caption
 // The AI Twin no longer runs daily synthesis — she is the face of all video content and retains on-demand chat (twin.ts).
@@ -28,6 +31,12 @@ export const config = { maxDuration: 300 };
 
 const SOCIAL_DIVISIONS = ['Content & Brand', 'Marketing'];
 const CLIENT_FACING_CATEGORIES = ['linkedin_post','instagram_post','facebook_post','twitter_post','tiktok_post','youtube_post','social_post','email_marketing','outreach','copywriting','press_release','localization','design_brief','content_creation','community_insight','community_lesson','community_challenge','community_edge','community_training','community_engagement','linkedin_article','newsletter_nonmember','newsletter_freetier','newsletter_navigator','newsletter_accelerator'];
+
+// These divisions have no division summary card. Each agent's work is on that agent's own card.
+const NO_SUMMARY_DIVISIONS = ['Marketing', 'Client Delivery'];
+
+// Headings of the agents' own report cards, by agent id.
+const OWN_REPORT_TITLES: Record<string, string> = { andre: 'SEO/SEM', hyunji: 'Analytics & ROI', luca: 'Digital Marketing' };
 
 // Private-notes marker: for agents other than Nia and Jaylen, text after it is kept in
 // original_content and left out of the sendable `output`. Nia's and Jaylen's text goes through
@@ -100,6 +109,15 @@ async function writeApproval(record: Record<string, unknown>): Promise<string | 
   if (!res.ok) { console.error(`[approvals] Write failed: ${await res.text()}`); return null; }
   const data = await res.json();
   return data?.[0]?.id ?? null;
+}
+
+// Nia Robinson, Jaylen Brooks and the other agents named in CONTENT_ALWAYS_SURFACE have their own card.
+function isAlwaysSurfaced(item: CSQItem): boolean {
+  return CONTENT_ALWAYS_SURFACE.some(name => item.agent_name.toLowerCase().includes(name.toLowerCase()));
+}
+
+function isSocialCardItem(item: CSQItem): boolean {
+  return SOCIAL_DIVISIONS.includes(item.division) && CLIENT_FACING_CATEGORIES.includes(item.category);
 }
 
 function getDivisionCategory(division: string): string {
@@ -233,7 +251,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
 
   // Division cards — each agent's actual work, lightly formatted
   const divisionSynthesisPromises = Object.entries(byDivision)
-    .filter(([division]) => division !== 'Community Connection' && division !== 'Content & Brand')
+    .filter(([division]) => division !== 'Community Connection' && division !== 'Content & Brand' && !NO_SUMMARY_DIVISIONS.includes(division))
     .map(async ([division, divItems]) => {
       // Agent outputs only
       // Exclude grants items — Adaeze gets her own standalone Grants card, so she must not
@@ -266,12 +284,11 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
           ? `\n\n---\n\nNeeds Attention\n${flagLines.join('\n')}`
           : '';
 
-        const divisionHeader = division === 'Client Delivery' ? 'Client Delivery — Daily Update' : division;
-        const synthesis = `${divisionHeader}\n\n${agentBlocks}${needsAttentionSection}`;
+        const synthesis = `${division}\n\n${agentBlocks}${needsAttentionSection}`;
         const id = await writeApproval({
           source: 'raymond_synthesis', trigger_type: 'cron_raymond_synthesis',
           agent_name: division, agent_role: 'Division Report', division,
-          task_brief: division === 'Client Delivery' ? `Client Delivery — Daily Update | ${today}` : `${division} — ${divItems.length} agent${divItems.length > 1 ? 's' : ''} | ${today}`,
+          task_brief: `${division} — ${divItems.length} agent${divItems.length > 1 ? 's' : ''} | ${today}`,
           output: synthesis, status: 'pending', notify_deanna: true,
           priority: divItems.some(i => i.priority === 'critical') ? 'high' : 'normal',
           category: getDivisionCategory(division), platform: null,
@@ -319,40 +336,9 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
     }
   } catch (err) { console.error('[raymond] Business Outlook Corrections failed:', err); }
 
-  // GHL notification (SMS + email) -- one per day, goes out every day division cards are waiting.
-  // Names Business Outlook Corrections only on days that card exists.
-  // Only HIGH ALERT for genuinely critical items -- not routine high-priority work.
-  // Agents self-flag most work as 'high' daily, which previously triggered HIGH ALERT every run
-  // and blocked DeAnna's standard SMS notification. 'critical' is reserved for true blockers.
-  const hasHighPriority = items.some(i => i.priority === 'critical');
-  const divisionCount = Object.keys(approvalMap).length;
-  if (divisionCount > 0 || correctionsApprovalId) {
-    const divisionPart = divisionCount > 0 ? `${divisionCount} division card${divisionCount === 1 ? '' : 's'}` : '';
-    const waiting = [divisionPart, correctionsApprovalId ? 'Business Outlook Corrections' : ''].filter(Boolean).join(' + ');
-    const label = hasHighPriority
-      ? `🚨 HIGH ALERT — Intelligence Hub ready. ${waiting}. Action required.`
-      : `Intelligence Hub is ready. ${waiting} waiting for review.`;
-    const webhookUrl = process.env.GHL_NOTIFICATION_WEBHOOK_URL;
-    if (webhookUrl) {
-      try {
-        await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: 'druaiconsulting@gmail.com', phone: '+19796186671',
-            first_name: 'DeAnna', last_name: 'Upshaw',
-            agent_name: 'Raymond Holloway', task: 'Intelligence Hub',
-            approval_id: correctionsApprovalId ?? Object.values(approvalMap)[0], summary: label, triggered_at: triggeredAt,
-            review_url: 'https://app.druaiconsulting.com/admin-approvals',
-            sms_body: `DRU AI Consulting | ${label}\n\nReview: app.druaiconsulting.com/admin-approvals`,
-            email_subject: `DRU AI Consulting — ${hasHighPriority ? '🚨 High Alert — ' : ''}Intelligence Hub Ready`,
-            email_body: `${label}\n\nReview and approve:\nhttps://app.druaiconsulting.com/admin-approvals\n\n— DRU AI Leadership Ecosystem`,
-          }),
-        });
-        console.log(`[raymond] ONE daily notification sent — ${hasHighPriority ? 'HIGH ALERT' : 'standard'}`);
-      } catch (error) { console.warn('[raymond] Daily notification failed (non-fatal):', error); }
-    }
-  }
+  // The card made for each Marketing and Client Delivery queue item, by queue item id.
+  const ownCardIds: Record<string, string> = {};
+  const noteOwnCard = (item: CSQItem, id: string | null) => { if (id) ownCardIds[item.id] = id; };
 
   // Social media approval cards
   // PHASE 2: Detect Darius multi-platform JSON → populate new columns
@@ -364,7 +350,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
 
         if (multiPlatform) {
           // Multi-platform card — Darius Phase 2 structured output
-          await writeApproval({
+          const cardId = await writeApproval({
             source: `${item.agent_id}_social`, trigger_type: item.task,
             agent_name: item.agent_name, agent_role: item.division, division: item.division,
             task_brief: item.context ? `${item.context} — Social — ${item.agent_name} | ${today}` : `Social — ${item.agent_name} | ${today}`,
@@ -376,6 +362,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
             status: 'pending', notify_deanna: false,
             priority: 'normal', category: 'social', platform: 'LinkedIn',
           });
+          noteOwnCard(item, cardId);
           console.log(`[raymond] Multi-platform social card: ${item.agent_name} (LinkedIn + Facebook + Instagram${multiPlatform.spanish_content ? ' + Spanish' : ''})`);
         } else {
           // Single-platform card — existing behavior for all other agents
@@ -402,7 +389,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
             internalNotes = '';
           }
           postContent = postContent.split(/\n{2,}/).map((p: string) => p.replace(/\n/g, ' ').trim()).filter((p: string) => p.length > 0).join('\n\n');
-          await writeApproval({
+          const cardId = await writeApproval({
             source: `${item.agent_id}_social`, trigger_type: item.task,
             agent_name: item.agent_name, agent_role: item.division, division: item.division,
             task_brief: item.context ? `${item.context} — ${platformLabel} — ${item.agent_name} | ${today}` : `${platformLabel} — ${item.agent_name} | ${today}`,
@@ -415,6 +402,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
             // An article publishes to LinkedIn, so its card carries the LinkedIn platform.
             platform: platformLabel === 'LinkedIn Article' ? 'LinkedIn' : platformLabel,
           });
+          noteOwnCard(item, cardId);
           console.log(`[raymond] Social card: ${item.agent_name} → ${platformLabel}${internalNotes ? ' (internal notes split off)' : ''}`);
         }
       } catch (err) { console.error(`[raymond] Social card failed for ${item.agent_name}:`, err); }
@@ -426,14 +414,10 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
   // Chloe and Kwame get their own Copy/Proposal folders — same platform-tag mechanism
   // as Ravi's Designs folder — since their work is reusable deliverable content, not a report.
   for (const item of items) {
-    const isAlreadySocial = SOCIAL_DIVISIONS.includes(item.division) && CLIENT_FACING_CATEGORIES.includes(item.category);
-    if (isAlreadySocial) continue;
+    if (isSocialCardItem(item)) continue;
     // A course lesson, deck or script already has its own card from the moment it was checked.
     if (hasCourseCard(item)) continue;
-    const shouldSurface = CONTENT_ALWAYS_SURFACE.some(name =>
-      item.agent_name.toLowerCase().includes(name.toLowerCase())
-    );
-    if (shouldSurface) {
+    if (isAlwaysSurfaced(item)) {
       try {
         const isChloe  = item.agent_name.toLowerCase().includes('chloe');
         const isKwame  = item.agent_name.toLowerCase().includes('kwame') && item.task !== 'grant_application_draft';
@@ -462,7 +446,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
           jaylenOutput = jaylenOutput.split(/\n{2,}/).map((p: string) => p.replace(/\n/g, ' ').trim()).filter((p: string) => p.length > 0).join('\n\n');
         }
 
-        await writeApproval({
+        const cardId = await writeApproval({
           source: `${item.agent_id}_content`,
           trigger_type: item.task,
           agent_name: item.agent_name,
@@ -482,11 +466,34 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
           category: isKwameGrant ? 'grant_applications' : isJaylen ? 'email' : (isChloe || isKwame) ? 'social' : 'content_review',
           platform: isKwameGrant ? null : isChloe ? 'Copy' : isKwame ? 'Proposal' : isJaylen ? 'Email' : null,
         });
+        noteOwnCard(item, cardId);
         console.log(`[raymond] ${isKwameGrant ? 'Grant Application' : isJaylen ? 'Email' : (isChloe || isKwame) ? 'Folder' : 'CONTENT_ALWAYS_SURFACE'} standalone card: ${item.agent_name}`);
       } catch (err) {
         console.error(`[raymond] Standalone card failed for ${item.agent_name}:`, err);
       }
     }
+  }
+
+  // Agents' own report cards: every other Marketing and Client Delivery item gets its own card, holding
+  // that agent's work as written.
+  let ownReports = 0;
+  for (const item of items) {
+    if (!NO_SUMMARY_DIVISIONS.includes(item.division)) continue;
+    if (item.category === 'grants' || item.category === 'grant_applications') continue;
+    if (isSocialCardItem(item) || hasCourseCard(item) || isAlwaysSurfaced(item)) continue;
+    try {
+      const title = OWN_REPORT_TITLES[item.agent_id] ?? item.task.replace(/_/g, ' ').replace(/ ?briefing/gi, '').trim();
+      const cardId = await writeApproval({
+        source: `${item.agent_id}_own_report`, trigger_type: item.task,
+        agent_name: item.agent_name, agent_role: title, division: item.division,
+        task_brief: `${title} — ${item.agent_name} | ${today}`,
+        output: cleanForCard(item.raw_output), status: 'pending', notify_deanna: true,
+        priority: item.priority === 'critical' ? 'high' : 'normal',
+        category: getDivisionCategory(item.division), platform: null,
+      });
+      noteOwnCard(item, cardId);
+      if (cardId) { ownReports++; console.log(`[raymond] Own report card: ${item.agent_name} — ${title}`); }
+    } catch (err) { console.error(`[raymond] Own report card failed for ${item.agent_name}:`, err); }
   }
 
   // Grants: Adaeze's findings always get their own standalone "Grants" card,
@@ -515,19 +522,61 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
     }
   }
 
+  // GHL notification (SMS + email) -- one per day, goes out every day cards are waiting.
+  // Names Business Outlook Corrections only on days that card exists.
+  // Only HIGH ALERT for genuinely critical items -- not routine high-priority work.
+  // Agents self-flag most work as 'high' daily, which previously triggered HIGH ALERT every run
+  // and blocked DeAnna's standard SMS notification. 'critical' is reserved for true blockers.
+  const hasHighPriority = items.some(i => i.priority === 'critical');
+  // The count is the division cards plus the Marketing and Client Delivery agents' cards (social posts and
+  // emails have their own place and are not counted).
+  const agentCardIds = items
+    .filter(i => NO_SUMMARY_DIVISIONS.includes(i.division) && !isSocialCardItem(i) && i.category !== 'grants' && i.category !== 'grant_applications')
+    .map(i => hasCourseCard(i) ? i.approval_id as string : ownCardIds[i.id])
+    .filter(Boolean);
+  const waitingIds = [...Object.values(approvalMap), ...agentCardIds];
+  const cardCount = waitingIds.length;
+  if (cardCount > 0 || correctionsApprovalId) {
+    const cardPart = cardCount > 0 ? `${cardCount} card${cardCount === 1 ? '' : 's'}` : '';
+    const waiting = [cardPart, correctionsApprovalId ? 'Business Outlook Corrections' : ''].filter(Boolean).join(' + ');
+    const label = hasHighPriority
+      ? `🚨 HIGH ALERT — Intelligence Hub ready. ${waiting}. Action required.`
+      : `Intelligence Hub is ready. ${waiting} waiting for review.`;
+    const webhookUrl = process.env.GHL_NOTIFICATION_WEBHOOK_URL;
+    if (webhookUrl) {
+      try {
+        await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: 'druaiconsulting@gmail.com', phone: '+19796186671',
+            first_name: 'DeAnna', last_name: 'Upshaw',
+            agent_name: 'Raymond Holloway', task: 'Intelligence Hub',
+            approval_id: correctionsApprovalId ?? waitingIds[0], summary: label, triggered_at: triggeredAt,
+            review_url: 'https://app.druaiconsulting.com/admin-approvals',
+            sms_body: `DRU AI Consulting | ${label}\n\nReview: app.druaiconsulting.com/admin-approvals`,
+            email_subject: `DRU AI Consulting — ${hasHighPriority ? '🚨 High Alert — ' : ''}Intelligence Hub Ready`,
+            email_body: `${label}\n\nReview and approve:\nhttps://app.druaiconsulting.com/admin-approvals\n\n— DRU AI Leadership Ecosystem`,
+          }),
+        });
+        console.log(`[raymond] ONE daily notification sent — ${hasHighPriority ? 'HIGH ALERT' : 'standard'}`);
+      } catch (error) { console.warn('[raymond] Daily notification failed (non-fatal):', error); }
+    }
+  }
+
   // Mark all items raymond_processed
   for (const item of items) {
-    const divisionApprovalId = approvalMap[item.division] ?? null;
+    const ownCard = NO_SUMMARY_DIVISIONS.includes(item.division);
     await updateCSQ(item.id, {
       raymond_processed: true,
-      raymond_synthesis: `Division card: ${item.division}`,
-      approval_id: hasCourseCard(item) ? item.approval_id : divisionApprovalId,
+      raymond_synthesis: ownCard ? `Own card: ${item.agent_name}` : `Division card: ${item.division}`,
+      approval_id: hasCourseCard(item) ? item.approval_id : ownCard ? ownCardIds[item.id] ?? null : approvalMap[item.division] ?? null,
       raymond_processed_at: new Date().toISOString(),
       status: 'raymond_processed',
     });
   }
 
-  const cardsCreated = Object.keys(approvalMap).length + (correctionsApprovalId ? 1 : 0);
+  const cardsCreated = Object.keys(approvalMap).length + ownReports + (correctionsApprovalId ? 1 : 0);
   console.log(`[raymond] Synthesis complete — ${cardsCreated} cards written`);
   return { cards_created: cardsCreated, items_synthesized: items.length };
 }

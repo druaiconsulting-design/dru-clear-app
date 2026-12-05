@@ -3,8 +3,8 @@
 // Chloe and Isabella reviews are finished. DeAnna pastes her finished draft into the
 // "DeAnna's Finished Draft" box and presses Send to Kwame. Her words stay exactly as
 // she wrote them: nothing reviews, rewrites or reorders them. Her draft becomes the
-// card's body (under the grant header, with the status line "ready to use"), and the
-// new card replaces Kwame's old card, for her records.
+// card's body (under the grant header), and the new card replaces Kwame's old card, for
+// her records.
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 export const config = { maxDuration: 60 };
@@ -70,7 +70,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       ? `**Submission (email):** [Click to open a pre-filled email to ${grantRow?.submission_email}](mailto:${encodeURIComponent(String(grantRow?.submission_email))}?subject=${encodeURIComponent(`Grant Application — DRU AI Consulting — ${cleanName}`)}&body=${encodeURIComponent(finishedDraft)}) -- review before sending, nothing sends automatically.`
       : `**Submission (portal):** This funder takes applications through their own site, not email. Apply directly here: ${grantRow?.source_url ?? 'source URL not found'}`;
 
-    const finalOutput = `${buildDraftHeader(cleanName, grantRow)}\n\n**Application status:** ready to use\n\n---\n\n${finishedDraft}\n\n---\n\n${submissionLine}`;
+    const finalOutput = `${buildDraftHeader(cleanName, grantRow)}\n\n---\n\n${finishedDraft}\n\n---\n\n${submissionLine}`;
 
     const today = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "America/Chicago" });
 
