@@ -37,7 +37,7 @@ const FRAMEWORKS = [
   {
     id: "dru-clear", badge: "The Connector", badgeColor: "#D4AF37",
     name: "DRU CLEAR™", tagline: "Align for AI Execution", theme: null,
-    image: "/DRU%20CLEAR%20.png", price: "$7,500", paymentUrl: PAYMENT_DRU_CLEAR_URL,
+    image: "https://raw.githubusercontent.com/druaiconsulting-design/druaiconsulting-website/main/dru-clear.png", price: "$7,500", paymentUrl: PAYMENT_DRU_CLEAR_URL,
     intro: "Every organization has a starting point. DRU CLEAR™ is the framework that finds it — and builds the bridge from where you are to where AI can take you.\n\nAs the flagship framework of the DRU AI Leadership Ecosystem, DRU CLEAR™ is the transformation pathway that connects all four frameworks into a unified, executable strategy. It is not just an assessment — it is a complete AI readiness diagnosis, strategy design, and execution alignment system built for organizations ready to lead in the AI era.",
     dimensions: [
       { label: "Clarity",    desc: "Define your AI vision with precision. Where are you going, why does it matter, and what does success look like across your entire organization?" },
@@ -53,7 +53,7 @@ const FRAMEWORKS = [
     id: "5c-cultural-dna", badge: "Culture", badgeColor: "#C2185B",
     name: "5C Cultural DNA", tagline: "Communication · Connection · Collaboration · Coaching · Culture Transformation",
     theme: "Learn IT. Live IT. Lead IT. Leadership Thinking with AI.",
-    image: "/5C%20.png", price: "$6,000", paymentUrl: PAYMENT_5C_URL,
+    image: "https://raw.githubusercontent.com/druaiconsulting-design/druaiconsulting-website/main/5c-cultural-dna.png", price: "$6,000", paymentUrl: PAYMENT_5C_URL,
     intro: "Most organizations don't have an AI problem — they have a culture problem. Before any technology can transform a business, the people, communication patterns, and leadership behaviors have to be ready to receive it.\n\nThe 5C Cultural DNA framework helps organizations discover and address cultural dysfunction, silos, and communication breakdowns that silently block progress.",
     dimensions: [
       { label: "Communication",       desc: "The foundation. How leaders and teams exchange information, share vision, and create clarity around AI strategy across every level of the organization." },
@@ -68,7 +68,7 @@ const FRAMEWORKS = [
   {
     id: "5d-leadership", badge: "Leadership", badgeColor: "#1E88E5",
     name: "5D Leadership", tagline: "Transformational Leadership Across Five Critical Dimensions",
-    theme: null, image: "/5D%20Leadership%20visual%20model%20design.png", price: "$6,500", paymentUrl: PAYMENT_5D_URL,
+    theme: null, image: "https://raw.githubusercontent.com/druaiconsulting-design/druaiconsulting-website/main/5d-leadership.png", price: "$6,500", paymentUrl: PAYMENT_5D_URL,
     intro: "Most leadership development programs focus on skills. 5D Leadership focuses on the whole leader — building from the inside out across five critical dimensions that determine whether leadership actually transforms an organization or just manages it.\n\nThis AI-infused leadership methodology ensures that personal mastery, team effectiveness, organizational strength, and strategic impact all develop together — not in isolation.",
     dimensions: [
       { label: "I. Self",         desc: "Personal mastery. How a leader thinks, decides, and shows up — the foundation everything else is built on." },
@@ -84,7 +84,7 @@ const FRAMEWORKS = [
     id: "ai-sales-mastery", badge: "Sales", badgeColor: "#C2185B",
     name: "AI Sales Mastery", tagline: "DISC Behavioral Insights + AI for Revenue Acceleration",
     theme: "Personality Mastery + AI = Sales That Feel Natural, Trusted, and Effective.",
-    image: "/AI%20Sales%20Mastery%20framework%20infographic.png", price: "$6,000", paymentUrl: PAYMENT_AI_SALES_URL,
+    image: "https://raw.githubusercontent.com/druaiconsulting-design/druaiconsulting-website/main/ai-sales-mastery.png", price: "$6,000", paymentUrl: PAYMENT_AI_SALES_URL,
     intro: "The future of sales is not louder — it's smarter. AI Sales Mastery combines the proven power of DISC behavioral insights with AI to create a sales approach that feels natural, builds trust, and accelerates revenue without pressure tactics or guesswork.\n\nWhen you understand how your client thinks, decides, and communicates — and you use AI to personalize that understanding at scale — selling stops feeling like selling.",
     dimensions: [
       { label: "Hyper-Personalized Outreach at Scale", desc: "Reach the right person with the right message at the right time — every time — without losing the human touch." },

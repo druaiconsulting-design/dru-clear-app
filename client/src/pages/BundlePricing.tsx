@@ -20,7 +20,7 @@ const FRAMEWORKS = [
     name: "DRU CLEAR™",
     tagline: "Align for AI Execution",
     theme: null,
-    image: "/DRU%20CLEAR%20.png",
+    image: "https://raw.githubusercontent.com/druaiconsulting-design/druaiconsulting-website/main/dru-clear.png",
     price: "$7,500",
     intro: "Every organization has a starting point. DRU CLEAR™ is the framework that finds it — and builds the bridge from where you are to where AI can take you.\n\nAs the flagship framework of the DRU AI Leadership Ecosystem, DRU CLEAR™ is the transformation pathway that connects all four frameworks into a unified, executable strategy.",
     dimensions: [
@@ -40,7 +40,7 @@ const FRAMEWORKS = [
     name: "5C Cultural DNA",
     tagline: "Communication · Connection · Collaboration · Coaching · Culture Transformation",
     theme: "Learn IT. Live IT. Lead IT. Leadership Thinking with AI.",
-    image: "/5C%20.png",
+    image: "https://raw.githubusercontent.com/druaiconsulting-design/druaiconsulting-website/main/5c-cultural-dna.png",
     price: "$6,000",
     intro: "Most organizations don't have an AI problem — they have a culture problem. The 5C Cultural DNA framework helps organizations discover and address cultural dysfunction, silos, and communication breakdowns that silently block progress.",
     dimensions: [
@@ -60,7 +60,7 @@ const FRAMEWORKS = [
     name: "5D Leadership",
     tagline: "Transformational Leadership Across Five Critical Dimensions",
     theme: null,
-    image: "/5D%20Leadership%20visual%20model%20design.png",
+    image: "https://raw.githubusercontent.com/druaiconsulting-design/druaiconsulting-website/main/5d-leadership.png",
     price: "$6,500",
     intro: "5D Leadership focuses on the whole leader — building from the inside out across five critical dimensions that determine whether leadership actually transforms an organization or just manages it.",
     dimensions: [
@@ -80,7 +80,7 @@ const FRAMEWORKS = [
     name: "AI Sales Mastery",
     tagline: "DISC Behavioral Insights + AI for Revenue Acceleration",
     theme: "Personality Mastery + AI = Sales That Feel Natural, Trusted, and Effective.",
-    image: "/AI%20Sales%20Mastery%20framework%20infographic.png",
+    image: "https://raw.githubusercontent.com/druaiconsulting-design/druaiconsulting-website/main/ai-sales-mastery.png",
     price: "$6,000",
     intro: "AI Sales Mastery combines the proven power of DISC behavioral insights with AI to create a sales approach that feels natural, builds trust, and accelerates revenue without pressure tactics or guesswork.",
     dimensions: [
