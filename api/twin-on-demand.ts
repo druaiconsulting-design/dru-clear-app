@@ -18,7 +18,7 @@ import type { CourseLesson } from './_lib/simoneCourse.js';
 import { fetchApprovedLessons, approvedLessonText, buildVideoReading, videoTask, AMELIA_CODE, AMELIA_COURSE_MAX_TOKENS } from './_lib/ameliaCourse.js';
 import { THEO_CODE, THEO_COURSE_MAX_TOKENS, THEO_MODEL, deckTask, fetchApprovedDecks, approvedDeckText, buildDeckReading } from './_lib/theoCourse.js';
 import { callClaude } from './_lib/claude.js';
-import { getZaraSeriesState, fetchZaraSource, buildZaraSeriesBlock, ZARA_LESSON_FORMAT, ZARA_SUMMARY_PAGE, ZARA_MAX_TOKENS, ZARA_TASK } from './_lib/zaraSeries.js';
+import { getZaraSeriesState, fetchZaraSource, buildZaraSeriesBlock, ZARA_LESSON_FORMAT, ZARA_SUMMARY_PAGE, ZARA_EXAMPLE_PDF, ZARA_MAX_TOKENS, ZARA_TASK } from './_lib/zaraSeries.js';
 import { NIA_ON_DEMAND_REPLY_INSTRUCTION, JAYLEN_ON_DEMAND_REPLY_INSTRUCTION } from './_lib/readyText.js';
 
 const AGENT_SYSTEM_PROMPTS: Record<string, string> = {
@@ -422,7 +422,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       // Zara follows DeAnna's 20-part order (api/_lib/zaraSeries.ts) unless DeAnna names a part in her request.
       const series = await getZaraSeriesState(String(task));
       const source = await fetchZaraSource(series);
-      courseReading = `\n\n${buildZaraSeriesBlock(series, source)}\n\n${ZARA_LESSON_FORMAT}\n\n${ZARA_SUMMARY_PAGE}`;
+      courseReading = `\n\n${buildZaraSeriesBlock(series, source)}\n\n${ZARA_LESSON_FORMAT}\n\n${ZARA_SUMMARY_PAGE}\n\n${ZARA_EXAMPLE_PDF}`;
     }
     const taskText = `${systemPrompt}${courseReading}\n\nTASK (on-demand request from DeAnna via AI Twin): ${task}`;
     const agentContent: string | ContentBlockItem[] = attachmentBlocks.length > 0

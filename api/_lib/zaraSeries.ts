@@ -219,3 +219,99 @@ REFLECTION — one question that looks across both lessons.
 
 Closing lines — Want to continue on your DRU AI Transformation Pathway journey with a custom-made, just-for-you roadmap? Click here frameworks.druaiconsulting.com
 `;
+
+// The example PDF Zara sees: the text of "5 Leadership AI Lessons to Take Initiative Part 2" (PDF #6), with the page
+// headers, footers and date left to the layout. It shows the shape, length and voice of the format.
+export const ZARA_EXAMPLE_PDF = `Example of the ACC Bi-Weekly PDF format — the text of "5 Leadership AI Lessons to Take Initiative Part 2". Let its shape guide you: the order of the parts, the length of each part, the voice, and how short the action steps are. Your PDF is built fresh from this edition's framework part and source material, so its title, lessons, scenes and words are your own. Your PDF carries 2 lessons numbered LESSON 1 and LESSON 2 (the example's two lessons are numbered 4 and 5 because it is the second half of a five-lesson series), and your last page lists your 2 lessons (the example's last page lists all five).
+
+----- example: cover -----
+5 Leadership AI Lessons to Take Initiative
+Part 2
+Take Initiative > Activity > Advantage
+Two of the five strategies that distinguish successful leaders who use AI to compound strengths — with action steps and reflection prompts built in.
+
+----- example: lesson page -----
+LESSON 4
+Strategy & Activity Compounding
+
+INSIGHT
+When an organization develops a comprehensive AI strategy and employs it, it achieves significant collaboration and gains a competitive advantage. The key lies in how AI is approached and integrated into the organization's objectives.
+
+A compound strategy can be achieved when:
+1. AI initiatives are intentionally aligned with the organization's strategic priorities.
+2. They have clearly defined ownership.
+3. They develop cumulatively over time.
+4. They lead to results that are significantly amplified.
+
+The capability matures into a reliable, scalable, and sustainable asset for the organization. This is the distinction that the DRU AI Transformation Pathway endeavors to establish.
+
+Adoption is a starting point, not a destination. The question is whether you're building toward something deliberate.
+
+WHAT IT LOOKS LIKE IN PRACTICE
+You systematically review the AI activities within your organization, both through formal procedures and informal observations. The findings are unexpected: three individuals are utilizing AI for meeting summaries, while a member of the marketing team employs it for content drafting. These activities are isolated, lacking integration with each other or with your primary objectives. Rather than discontinuing these efforts, a more effective approach is to map out these initiatives, establish meaningful connections, and develop a strategic pathway towards deliberate and coordinated AI utilization. This exemplifies leadership in harnessing AI effectively.
+
+BE PROACTIVE
+Establish a purposeful trajectory from your current position to your desired destination. Integrate AI initiatives with your strategic priorities, designate explicit responsibilities, and establish milestones that indicate your progress.
+
+THIS WEEK'S ACTION
+- Audit what AI activity is already happening in your org — formally or informally.
+- Map it against your top three priorities.
+- Anything that doesn't connect is distraction. The rest is your foundation.
+
+REFLECTION
+Would you be able to articulate your AI strategy in a single sentence, if requested?
+
+----- example: second lesson page -----
+LESSON 5
+Leaders Learning & Winning With AI
+
+INSIGHT
+Leadership with AI necessitates leaders who comprehend the capabilities involved at a strategic leadership level. They must be able to ask pertinent questions, assess appropriate investments, and establish an organizational culture where learning is expected at all tiers, beginning with top management.
+
+When leaders first invest in their own AI literacy, something shifts. Decisions stop being either rubber-stamped or blocked. Real judgment enters the room. The organization gains a leader who can tell the difference between what's possible and what's hype.
+
+Everything Rises and Falls on Leadership. AI literacy is no exception.
+
+WHAT IT LOOKS LIKE IN PRACTICE
+A leader dedicates an hour every day to utilizing an AI tool on an authentic task. This task constitutes a genuine component of her actual work. They are notably surprised by its capabilities. Additionally, they are surprised by the areas where it produces inaccuracies. Both observations are valuable. They depart with specific questions they would not have previously contemplated — and with a markedly altered perception of what being AI-ready signifies for their team.
+
+BE PROACTIVE
+Begin by enhancing your personal understanding of AI. Dedicate time to engaging with the available tools. Observe their capabilities and limitations carefully. Pose the questions you have been hesitant to ask. Currently, the leading innovators are those who demonstrate the greatest curiosity and honesty.
+
+THIS WEEK'S ACTION
+- Spend at least 60 minutes using an AI tool on a task.
+- Notice exactly where it surprises you.
+- Bring that observation into the Accelerator Circle.
+
+REFLECTION
+Is there an AI-related question you've been hesitant to ask because it feels outside your comfort zone?
+
+----- example: last page -----
+The 5 Leadership AI Lessons to Take to Initiative
+What It Looks Like When You Put It All Together
+
+Leadership with AI isn't a single decision. It's a direction — one you build through a series of moves that compound on each other over time.
+
+Lesson 1: Clarity Comes from Starting, Jump In! Clarity arises from careful planning and decisive action. A single pilot program will impart considerable knowledge. Allocate sufficient time to implement one.
+Lesson 2: When You Own An AI Strategy, Everything Changes. Lead the pathway. See the possibilities, enjoy the journey.
+Lesson 3: Establish the Foundation for AI Development. Leaders who foster an environment conducive to growth and cultivate a culture of open dialogue are prepared to elevate the organization to a higher level.
+Lesson 4: Strategy & Activity Compounding. When an organization develops a comprehensive AI strategy and employs it, it achieves significant collaboration and gains a competitive advantage.
+Lesson 5: Leaders Learning & Winning with AI. Stay curious, learn, take action, dominate, and win.
+
+WHAT IT LOOKS LIKE IN PRACTICE
+Eighteen months from now, you will reflect on this week as the moment when you chose to lead differently with AI — not because you had all the answers, but because you selected the path that resonated most and took the initial step. This is the typical beginning of Leadership with AI.
+
+BE PROACTIVE
+Select the most resonant action, execute the corresponding step, and incorporate your insights into the Circle. Subsequently, choose the next action. The leaders who achieve the greatest progress are the ones who took the initial step.
+
+THIS WEEK'S ACTION
+- Review all lessons and select the urgent one.
+- Write down the specific action you will take this week.
+- Share it in the Accelerator Circle.
+
+REFLECTION
+Looking at all five lessons together — which one would have the biggest impact on how your organization works with AI?
+
+Want to continue on your DRU AI Transformation Pathway journey with a custom-made, just-for-you roadmap? Click here
+frameworks.druaiconsulting.com
+----- end of example -----`;

@@ -15,7 +15,7 @@ import { POST_REPLY_INSTRUCTION, ARTICLE_REPLY_INSTRUCTION, EMAIL_REPLY_FORMAT }
 import { subscribeLink, NIA_SUBSCRIBE_NOTE } from './_lib/subscribeLinks.js';
 import { prepareCamilaWeek, getLatestCamilaBrief } from './_lib/camilaInputs.js';
 import { getWeekPosts } from './_lib/weekPosts.js';
-import { getZaraSeriesState, fetchZaraSource, buildZaraSeriesBlock, ZARA_LESSON_FORMAT, ZARA_SUMMARY_PAGE, ZARA_MAX_TOKENS, ZARA_MODEL } from './_lib/zaraSeries.js';
+import { getZaraSeriesState, fetchZaraSource, buildZaraSeriesBlock, ZARA_LESSON_FORMAT, ZARA_SUMMARY_PAGE, ZARA_EXAMPLE_PDF, ZARA_MAX_TOKENS, ZARA_MODEL } from './_lib/zaraSeries.js';
 import { runMorningCourse } from './_lib/courseCards.js';
 import crypto from 'crypto';
 import { callClaude, askClaude } from './_lib/claude.js';
@@ -1385,6 +1385,8 @@ ${ZARA_LESSON_FORMAT}
 Lead with what is possible throughout — write every statement as active, affirmative, forward-moving language, the kind that names what's true and what to do next rather than what to fear or avoid. Vocabulary register is elevated and deliberate ("achieved significant advancement," "meticulously prepared") while staying warm, not stiff. Vary sentence rhythm — semicolons for flow, short punchy statements for emphasis. Write every word as DeAnna herself would — this must sound like DeAnna authored it, not a content writer approximating her.
 
 ${ZARA_SUMMARY_PAGE}
+
+${ZARA_EXAMPLE_PDF}
 
 Write the complete article; this is the full PDF content.`,
     'normal',0,null,ZARA_MAX_TOKENS,ZARA_MODEL);
