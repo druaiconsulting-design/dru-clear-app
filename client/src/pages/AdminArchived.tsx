@@ -158,13 +158,13 @@ export default function AdminArchived() {
 
   // Every other card she archives or presses Read on goes to a banner named for its pill (Dec 5, 2026).
   // A card whose pill already has a banner above joins it. A new banner shows while it holds a card.
-  // Business Outlook Corrections, Grant Application Drafts and SD/ED Reports keep their own handling.
+  // Grant Application Drafts and SD/ED Reports keep their own handling. Business Outlook Corrections has its own banner (Dec 6, 2026).
   const bannerKey = (a: Approval): string | null => {
     if (isSocialItem(a)) return "social";
     if (isEmailItem(a)) return "email";
     if (isCourseItem(a)) return "courses";
     if (!FILED.includes(a.status) && a.status !== "read") return null;
-    if (["business_outlook_corrections", "grant_applications", "sd_report"].includes(a.category)) return null;
+    if (["grant_applications", "sd_report"].includes(a.category)) return null;
     return isProposalsPressCard(a) ? "proposals_press" : pillCategory(a);
   };
   const inBanner      = (key: string) => approvals.filter(a => bannerKey(a) === key);
