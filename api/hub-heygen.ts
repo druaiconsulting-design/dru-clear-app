@@ -2,13 +2,14 @@
 // Video Hub: Travis's videos made with HeyGen (HeyGen's current v3 API).
 //   GET  ?action=options → the faces (her My Looks pictures, and the agents with name, role and photo from
 //        the agents table) and the HeyGen voices saved in the team's Shared variables
-//   POST {action:'create', title, script, agent_id, voice_id, aspect_ratio, video_type, voice_source?, voice_name?, movement?}
+//   POST {action:'create', title, script, agent_id, voice_id, aspect_ratio, video_type, voice_source?, voice_name?, movement?, watermark?}
 //        → starts the video in HeyGen (the picture animated with Avatar 6 Turbo at 1080p, following the
 //        Movement box) and puts a "Making…" item on the shelf. agent_id 'look:<id>' is one of her looks.
 //        voice_source 'elevenlabs': ElevenLabs reads the script in that voice first, and the photo speaks
 //        to that recording. Otherwise HeyGen reads the script itself in the chosen HeyGen voice.
 //   POST {action:'check'} → asks HeyGen about every video still being made; finished ones are saved
-//        onto the shelf as originals
+//        onto the shelf as originals. One that asked for the logo waits there (status 'stamping') while her
+//        browser adds it.
 // Admin only: the caller's Supabase login must belong to DeAnna.
 // Nothing here posts to social or touches Travis's older approval path.
 
@@ -20,6 +21,7 @@ import {
 import { readLooks } from './_lib/looks.js'
 import { raymondFace, resolveFace } from './_lib/faces.js'
 import { HEYGEN_ENGINE, HEYGEN_RESOLUTION, MOVEMENT_MAX } from './_lib/travisLine.js'
+import { watermarkChoice } from './_lib/watermarkChoice.js'
 
 export const config = { maxDuration: 300 }
 
@@ -178,6 +180,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         notes: `Made by Travis with HeyGen · face: ${agent.name} · voice: ${useEleven ? `ElevenLabs ${voice_name || voice_id}` : 'HeyGen voice'}`,
         script_text: text,
         provider_video_id: videoId,
+        watermark: watermarkChoice((req.body as any).watermark),
       })
       if (saved.error) {
         return fail(res, 500, `HeyGen started the video (HeyGen video number ${videoId}) but Video Que could not record it: ${saved.error}`)
@@ -200,10 +203,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }).catch(() => undefined)
 
     const listRes = await fetch(
-      `${cfg.url}/rest/v1/video_hub_items?source=eq.heygen&status=eq.making&select=id,title,provider_video_id`,
+      `${cfg.url}/rest/v1/video_hub_items?source=eq.heygen&status=eq.making&select=id,title,provider_video_id,watermark`,
       { headers: sbHeaders(cfg.serviceKey) }
     )
-    const pending: { id: string; title: string; provider_video_id: string | null }[] = listRes.ok ? await listRes.json() : []
+    const pending: { id: string; title: string; provider_video_id: string | null; watermark: unknown }[] = listRes.ok ? await listRes.json() : []
     let finished = 0, failed = 0, stillMaking = 0
     const problems: string[] = []
 
@@ -260,7 +263,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           method: 'PATCH',
           headers: { ...sbHeaders(cfg.serviceKey), Prefer: 'return=minimal' },
           body: JSON.stringify({
-            status: 'ready',
+            status: watermarkChoice(item.watermark) ? 'stamping' : 'ready',
             storage_path: path,
             file_name: `${safeName(item.title)}.mp4`,
             file_size_bytes: bytes.length,

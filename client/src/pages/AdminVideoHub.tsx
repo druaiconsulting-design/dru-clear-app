@@ -6,12 +6,16 @@ import MyLooks from "../components/MyLooks";
 import TravisLine from "../components/TravisLine";
 import { MOVEMENT_MAX, HEYGEN_MOVEMENT_FORMAT, characterCount } from "../lib/videoCard";
 import { readHiggsJob, joinParts, type HiggsJob } from "../lib/joinParts";
+import WatermarkBoxes from "../components/WatermarkBoxes";
+import { DEFAULT_WATERMARK, watermarkNote, type WatermarkChoice } from "../lib/watermark";
+import { stampItem } from "../lib/stampItem";
 
 // ─── Video Hub ────────────────────────────────────────────────────────────────
 // Originals live in the private Supabase bucket `hub-videos` (admin login only).
 // Each video (or voice-over) has one row in `video_hub_items`. Copies go to Bunny on request.
 // Sections: Travis's Line (Send to Travis), My Looks (her pictures), Travis's Videos (HeyGen, with HeyGen or
 // ElevenLabs voices, or Higgsfield with ElevenLabs voices), manual upload, and Video Que.
+// A video made with a watermark waits in Video Que until Add the logo (or Join the parts) puts it on, in this browser.
 
 const BUCKET = "hub-videos";
 
@@ -35,6 +39,7 @@ interface HubItem {
   script_text: string | null;
   provider_video_id: string | null;
   error_detail: string | null;
+  watermark: (WatermarkChoice & { applied?: "white" | "gold" }) | null;
 }
 
 type Destination = "social" | "course" | "members";
@@ -195,6 +200,7 @@ export default function AdminVideoHub() {
   // Travis's Videos (HeyGen or Higgsfield)
   const [tvMaker, setTvMaker] = useState<Maker>("heygen");
   const [tvDirection, setTvDirection] = useState("");
+  const [tvMark, setTvMark] = useState<WatermarkChoice>(DEFAULT_WATERMARK);
   const [tvRes, setTvRes] = useState("720p");
   const [tvEstimate, setTvEstimate] = useState<HiggsEstimate | null>(null);
   const [joining, setJoining] = useState<{ id: string; stage: string } | null>(null);
@@ -323,7 +329,7 @@ export default function AdminVideoHub() {
       body: {
         action: "create", title: tvTitle, script: tvScript, agent_id: tvAvatar, voice_id: tvVoice.slice(3),
         voice_name: voVoices.find(v => v.voice_id === tvVoice.slice(3))?.name,
-        aspect_ratio: tvSize, video_type: tvType, resolution: tvRes, direction: tvDirection,
+        aspect_ratio: tvSize, video_type: tvType, resolution: tvRes, direction: tvDirection, watermark: tvMark,
       },
     });
     setTvBusy(false);
@@ -332,7 +338,10 @@ export default function AdminVideoHub() {
     if (r.body.warning) {
       setTvMessage({ kind: "error", text: `“${name}” was only partly started: ${r.body.warning} It is in Video Que, where the missing clip can be made again.` });
     } else {
-      setTvMessage({ kind: "ok", text: `“${name}” is being made. It shows in Video Que as Making…${r.body.clips > 1 ? ` When all ${r.body.clips} clips are ready, press Join the parts there.` : " and lands there when Higgsfield finishes."}` });
+      const next = r.body.clips > 1
+        ? ` When all ${r.body.clips} clips are ready, press Join the parts there.${tvMark.logo !== "none" ? " Your logo goes on while they are joined." : ""}`
+        : ` and lands there when Higgsfield finishes.${tvMark.logo !== "none" ? " Then press Add the logo there." : ""}`;
+      setTvMessage({ kind: "ok", text: `“${name}” is being made. It shows in Video Que as Making…${next}` });
     }
     setTvTitle(""); setTvScript(""); setTvDirection("");
   };
@@ -344,7 +353,7 @@ export default function AdminVideoHub() {
     try {
       await new Promise(resolve => setTimeout(resolve, 60));
       if (!joinCanvas.current) throw new Error("The page was not ready. Press Join the parts again.");
-      const film = await joinParts(job, joinCanvas.current, stage => setJoining({ id: item.id, stage }));
+      const film = await joinParts(job, joinCanvas.current, stage => setJoining({ id: item.id, stage }), item.watermark || undefined);
       setJoining({ id: item.id, stage: "Saving the joined video…" });
       const { data: sess } = await supabase.auth.getSession();
       const token = sess.session?.access_token;
@@ -356,7 +365,7 @@ export default function AdminVideoHub() {
       uploaded = path;
       const r = await callApi("/api/hub-higgsfield", {
         method: "POST",
-        body: { action: "joined", item_id: item.id, storage_path: path, length_seconds: film.seconds, file_size_bytes: file.size, mime_type: film.mime },
+        body: { action: "joined", item_id: item.id, storage_path: path, length_seconds: film.seconds, file_size_bytes: file.size, mime_type: film.mime, logo: film.logo || undefined },
       });
       if (!r.ok) throw new Error(r.body?.error || `The joined video could not be recorded (${r.status}).`);
       uploaded = "";
@@ -368,6 +377,33 @@ export default function AdminVideoHub() {
     } finally {
       setJoining(null);
     }
+  };
+
+  // Puts the watermark on a finished video that is waiting for it. The video plays once while it is recorded.
+  const addLogo = async (item: HubItem) => {
+    setQueNote(null);
+    if (playing?.id === item.id) setPlaying(null);
+    setJoining({ id: item.id, stage: "Getting ready…" });
+    try {
+      await new Promise(resolve => setTimeout(resolve, 60));
+      if (!joinCanvas.current) throw new Error("The page was not ready. Press Add the logo again.");
+      const note = await stampItem(item.id, joinCanvas.current, stage => setJoining({ id: item.id, stage }));
+      await loadItems();
+      if (note) setQueNote({ id: item.id, kind: "ok", text: "Your logo is on." });
+    } catch (e) {
+      setQueNote({ id: item.id, kind: "error", text: e instanceof Error ? e.message : "The logo could not be added." });
+    } finally {
+      setJoining(null);
+    }
+  };
+
+  const useWithoutLogo = async (item: HubItem) => {
+    setQueNote(null);
+    setBusyId(item.id);
+    const r = await callApi("/api/hub-watermark", { method: "POST", body: { action: "skip", item_id: item.id } });
+    setBusyId(null);
+    if (!r.ok) setQueNote({ id: item.id, kind: "error", text: r.body?.error || `That could not be saved (${r.status}).` });
+    await loadItems();
   };
 
   const sendAgain = async (item: HubItem) => {
@@ -391,12 +427,12 @@ export default function AdminVideoHub() {
         action: "create", title: tvTitle, script: tvScript, agent_id: tvAvatar,
         voice_id: tvVoice.slice(3), voice_source: tvVoice.startsWith("el:") ? "elevenlabs" : "heygen",
         voice_name: tvVoice.startsWith("el:") ? voVoices.find(v => v.voice_id === tvVoice.slice(3))?.name : undefined,
-        aspect_ratio: tvSize, video_type: tvType, movement: tvMovement,
+        aspect_ratio: tvSize, video_type: tvType, movement: tvMovement, watermark: tvMark,
       },
     });
     setTvBusy(false);
     if (!r.ok) return setTvMessage({ kind: "error", text: r.body?.error || `HeyGen could not start the video (${r.status}).` });
-    setTvMessage({ kind: "ok", text: `“${tvTitle.trim()}” is being made. It shows in Video Que as Making… and lands there when HeyGen finishes.` });
+    setTvMessage({ kind: "ok", text: `“${tvTitle.trim()}” is being made. It shows in Video Que as Making… and lands there when HeyGen finishes.${tvMark.logo !== "none" ? " Then press Add the logo there." : ""}` });
     setTvTitle(""); setTvScript(""); setTvMovement("");
     await loadItems();
   };
@@ -711,6 +747,12 @@ export default function AdminVideoHub() {
               <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "rgba(10,35,66,0.55)", margin: "0.2rem 0 0" }}>Each Higgsfield clip runs up to 30 seconds. A longer script is split between sentences, and you join the clips in Video Que.</p>
             </div>
           )}
+          <div style={{ marginTop: "0.9rem" }}>
+            <WatermarkBoxes id="tv-mark" value={tvMark} disabled={tvBusy} onChange={setTvMark} labelStyle={label} fieldStyle={input} />
+            {tvMark.logo !== "none" && (
+              <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "rgba(10,35,66,0.55)", margin: "0.35rem 0 0" }}>Your browser adds the logo after the video is made. Video Que shows the button to press.</p>
+            )}
+          </div>
           {voLoadError && (
             <p role="alert" style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "#B3261E", margin: "0.6rem 0 0" }}>ElevenLabs voices are not available: {voLoadError}</p>
           )}
@@ -843,6 +885,24 @@ export default function AdminVideoHub() {
                                   : <button style={{ ...btn(true, !!joining), marginTop: 6 }} disabled={!!joining} onClick={() => join(item, job)}>Join the parts</button>}
                               </div>
                             )}
+                            {item.status === "stamping" && (
+                              <div>
+                                <p role="status" style={{ ...line, color: "#8A6D00" }}>
+                                  {joining?.id === item.id ? joining.stage : "Your logo goes on next. Press Add the logo, and keep this tab open and on screen for about the length of the video."}
+                                </p>
+                                {joining?.id === item.id
+                                  ? <canvas ref={joinCanvas} style={{ width: 120, marginTop: 6, borderRadius: 8, background: "#000" }} />
+                                  : (
+                                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+                                      <button style={btn(true, !!joining || busyId === item.id)} disabled={!!joining || busyId === item.id} onClick={() => addLogo(item)}>Add the logo</button>
+                                      <button style={btn(false, !!joining || busyId === item.id)} disabled={!!joining || busyId === item.id} onClick={() => useWithoutLogo(item)}>Use it without the logo</button>
+                                    </div>
+                                  )}
+                              </div>
+                            )}
+                            {item.status === "ready" && item.watermark?.applied && (
+                              <p style={{ ...line, color: "rgba(10,35,66,0.6)" }}>{watermarkNote(item.watermark.applied, item.watermark)}</p>
+                            )}
                             {item.status === "failed" && (
                               <p role="alert" style={{ ...line, color: "#B3261E" }}>{maker} could not make this video: {item.error_detail || "no reason given"}</p>
                             )}
@@ -876,11 +936,13 @@ export default function AdminVideoHub() {
                       )}
                     </div>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {(item.status === "ready" || (item.status === "stamping" && joining?.id !== item.id)) && (
+                        <button style={btn(false, busyId === item.id)} disabled={busyId === item.id} onClick={() => togglePlay(item)}>
+                          {playing?.id === item.id ? "Close" : "Play"}
+                        </button>
+                      )}
                       {item.status === "ready" && (
                         <>
-                          <button style={btn(false, busyId === item.id)} disabled={busyId === item.id} onClick={() => togglePlay(item)}>
-                            {playing?.id === item.id ? "Close" : "Play"}
-                          </button>
                           <button style={btn(false, busyId === item.id)} disabled={busyId === item.id} onClick={() => download(item)}>Download</button>
                           {!isAudio(item) && (
                             <button style={btn(true, !!sending)} disabled={!!sending} onClick={() => setSendMenuId(sendMenuId === item.id ? null : item.id)}>Send to…</button>
@@ -893,7 +955,7 @@ export default function AdminVideoHub() {
                           <button style={btn(false)} onClick={() => setConfirmDelete(null)}>Keep it</button>
                         </>
                       ) : (
-                        <button style={btn(false, busyId === item.id)} disabled={busyId === item.id} onClick={() => setConfirmDelete(item.id)}>Delete</button>
+                        <button style={btn(false, busyId === item.id || joining?.id === item.id)} disabled={busyId === item.id || joining?.id === item.id} onClick={() => setConfirmDelete(item.id)}>Delete</button>
                       )}
                     </div>
                   </div>

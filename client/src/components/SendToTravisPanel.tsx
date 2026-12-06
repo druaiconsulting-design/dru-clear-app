@@ -1,9 +1,11 @@
-// Send to Travis (Dec 5, 2026): the face, voice and movement choices for one video script card.
+// Send to Travis (Dec 5, 2026): the face, voice, movement and watermark choices for one video script card.
 // Nothing is picked ahead of time and nothing is saved to a team member. The Movement box starts with
 // the card's HeyGen_movement when there is one.
 import { useEffect, useState } from "react";
 import { callApi } from "../lib/adminApi";
 import { HEYGEN_MOVEMENT_FORMAT, characterCount } from "../lib/videoCard";
+import WatermarkBoxes from "./WatermarkBoxes";
+import { DEFAULT_WATERMARK, type WatermarkChoice } from "../lib/watermark";
 
 interface Face { key: string; name: string; group: "twin" | "looks" | "team"; photo_url: string | null; note?: string }
 interface CardInfo {
@@ -14,7 +16,7 @@ interface CardInfo {
 interface SavedVoice { id: string; label: string; preview_url: string | null }
 interface ElevenVoice { voice_id: string; name: string; category: string | null; preview_url?: string | null; description?: string | null }
 
-export interface TravisChoice { face: string; voice_source: "heygen" | "elevenlabs"; voice_id: string; voice_name: string; movement: string }
+export interface TravisChoice { face: string; voice_source: "heygen" | "elevenlabs"; voice_id: string; voice_name: string; movement: string; watermark: WatermarkChoice }
 
 const FACE_GROUPS = [["twin", "My twin"], ["looks", "My Looks"], ["team", "Video team"]] as const;
 const clock = (s: number) => (s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${s % 60} s`);
@@ -31,6 +33,7 @@ export default function SendToTravisPanel({ approvalId, busy, onSend, onCancel }
   const [voice, setVoice] = useState("");
   const [info, setInfo] = useState<CardInfo | null>(null);
   const [movement, setMovement] = useState("");
+  const [watermark, setWatermark] = useState<WatermarkChoice>(DEFAULT_WATERMARK);
   const [loading, setLoading] = useState(true);
   const [problems, setProblems] = useState<string[]>([]);
 
@@ -117,13 +120,17 @@ export default function SendToTravisPanel({ approvalId, busy, onSend, onCancel }
               ? <p role="alert" style={{ ...small, color: "#C2185B" }}>⚠ {estimate.tooLong}</p>
               : <p style={small}>About {clock(estimate.seconds)} · about ${estimate.cost.toFixed(2)} of the ${info!.limit.toFixed(2)} daily limit.</p>)}
           </div>
+          <div style={{ gridColumn: "1 / -1" }}>
+            <WatermarkBoxes id={`travis-mark-${approvalId}`} value={watermark} disabled={busy} onChange={setWatermark} labelStyle={label} fieldStyle={field} />
+            {watermark.logo !== "none" && <p style={small}>Your browser adds the logo when you press Approve + Upload on the finished video.</p>}
+          </div>
         </div>
       )}
       {problems.map(p => <p key={p} style={{ ...small, color: "#C2185B" }}>⚠ {p}</p>)}
       <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end", marginTop: "0.875rem" }}>
         <button onClick={onCancel} disabled={busy} style={{ fontFamily: "'Montserrat', sans-serif", fontSize: "0.62rem", fontWeight: 700, padding: "0.45rem 1rem", borderRadius: 6, cursor: "pointer", border: "1px solid rgba(10,35,66,0.2)", background: "transparent", color: "rgba(10,35,66,0.6)" }}>Cancel</button>
         <button
-          onClick={() => ready && onSend({ face, voice_source: savedVoice ? "heygen" : "elevenlabs", voice_id: voice.slice(3), voice_name: voiceName, movement })}
+          onClick={() => ready && onSend({ face, voice_source: savedVoice ? "heygen" : "elevenlabs", voice_id: voice.slice(3), voice_name: voiceName, movement, watermark })}
           disabled={!ready || busy}
           style={{ fontFamily: "'Montserrat', sans-serif", fontSize: "0.62rem", fontWeight: 700, padding: "0.45rem 1.25rem", borderRadius: 6, cursor: ready && !busy ? "pointer" : "default", border: "none", background: "#D4AF37", color: "#0A2342", opacity: ready && !busy ? 1 : 0.5 }}>
           {busy ? "Sending..." : "Send with these"}

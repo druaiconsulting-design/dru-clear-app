@@ -3,6 +3,8 @@
 //   POST {action:'approve', approval_id}  Approve + Upload: saves the finished video in Video Que (the
 //        original stays there), copies it to the Social library in Bunny with the Video Hub's own steps
 //        and shared keys, then marks the card approved. Posting is DeAnna's own step.
+//                 A video sent with a watermark is saved first and answered with needs_logo: her browser
+//                 adds the logo, then asks again, and only the copy with the logo goes to Bunny.
 //   POST {action:'status', approval_id}   what the approved card needs: a private link to play the
 //        original, and the ID of its copy in Bunny.
 // Safe to press again after a problem: a video already in Video Que or already in Bunny is reused.
@@ -13,6 +15,7 @@ import { randomUUID } from 'crypto'
 import {
   fail, supabaseConfig, requireAdmin, sbHeaders, safeName, heygenKey, uploadToShelf, insertShelfItem, BUCKET,
 } from './_lib/hubShared.js'
+import { watermarkChoice } from './_lib/watermarkChoice.js'
 import { copyItemToBunny, type BunnyCopy } from './_lib/bunnyCopy.js'
 
 export const config = { maxDuration: 300 }
@@ -48,10 +51,11 @@ async function productionRow(supa: Supa, approvalId: string) {
   return found[0]
 }
 
+// A video waiting for its logo counts as saved, so it is never saved twice.
 async function shelfItem(supa: Supa, heygenVideoId: string) {
   const found = await rows(
     supa,
-    `video_hub_items?source=eq.heygen&status=eq.ready&provider_video_id=eq.${encodeURIComponent(heygenVideoId)}&select=*&order=created_at.asc&limit=1`
+    `video_hub_items?source=eq.heygen&status=in.(ready,stamping)&provider_video_id=eq.${encodeURIComponent(heygenVideoId)}&select=*&order=created_at.asc&limit=1`
   )
   return found[0]
 }
@@ -90,13 +94,15 @@ async function saveToVideoQue(supa: Supa, row: any): Promise<any> {
   if (up.ok === false) throw new Error(up.error)
 
   const aspect = row.render_settings?.aspect_ratio
+  const mark = watermarkChoice(row.render_settings?.watermark)
   const saved = await insertShelfItem(supa, {
     title,
     video_type: 'social',
     source: 'heygen',
     aspect_ratio: typeof aspect === 'string' && aspect ? aspect : '9:16',
     storage_path: path,
-    status: 'ready',
+    status: mark ? 'stamping' : 'ready',
+    watermark: mark,
     file_name: fileName,
     file_size_bytes: bytes.length,
     mime_type: 'video/mp4',
@@ -144,6 +150,11 @@ async function approve(supa: Supa, approvalId: string, res: VercelResponse) {
   try {
     const item = await saveToVideoQue(supa, row)
     itemId = item.id
+    if (item.status === 'stamping') {
+      // The card keeps waiting until the browser has added the logo and asks again.
+      await change(supa, `travis_video_production?id=eq.${row.id}`, { status: 'rendered', error_detail: null })
+      return res.status(200).json({ ok: true, needs_logo: true, item_id: itemId })
+    }
     const existing = (Array.isArray(item.bunny_copies) ? item.bunny_copies as BunnyCopy[] : []).find(c => c.destination === 'social')
     if (existing) {
       copy = existing

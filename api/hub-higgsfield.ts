@@ -3,10 +3,10 @@
 // recording and the Higgsfield_direction go to Higgsfield. A clip runs 4 to 30 seconds, so a longer script is
 // split between sentences into several clips; the page joins them in the browser.
 //   POST {action:'plan', script, resolution}  → how many clips, about how long, and the estimated cost. Nothing is spent.
-//   POST {action:'create', title, script, agent_id, voice_id, voice_name?, resolution, aspect_ratio, video_type, direction?}
+//   POST {action:'create', title, script, agent_id, voice_id, voice_name?, resolution, aspect_ratio, video_type, direction?, watermark?}
 //   POST {action:'check'}                     → asks Higgsfield about clips still being made and saves finished ones
 //   POST {action:'retry', item_id}            → sends the failed clips again, with the recordings already made
-//   POST {action:'joined', item_id, storage_path, length_seconds, file_size_bytes, mime_type}
+//   POST {action:'joined', item_id, storage_path, length_seconds, file_size_bytes, mime_type, logo?}
 //   POST {action:'delete', item_id}           → removes the video, its clips and its recordings
 // Where each clip stands is kept on the Video Que item (provider_video_id). Recordings sit in studio-media,
 // clips in hub-videos. Admin only. Nothing here posts to social.
@@ -24,6 +24,7 @@ import {
 } from './_lib/higgsfieldPlan.js'
 import { saveStudioFile, readStudioFile, deleteStudioFile, fetchPhoto } from './_lib/studioImages.js'
 import { resolveFace } from './_lib/faces.js'
+import { watermarkChoice } from './_lib/watermarkChoice.js'
 import { UUID, type Cfg } from './_lib/studioData.js'
 
 export const config = { maxDuration: 300 }
@@ -169,12 +170,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const path = String(b.storage_path || '')
       const ext = /^\d{4}\/[A-Za-z0-9._-]+\.(mp4|webm)$/.exec(path)?.[1]
       if (!ext) return fail(res, 400, 'The joined film was not saved where it was expected.')
+      const mark = watermarkChoice(item.watermark)
+      if (mark && b.logo !== 'white' && b.logo !== 'gold') return fail(res, 400, 'The joined film is missing your logo. Reload the page and press Join the parts again.')
       const there = await fetch(`${cfg.url}/storage/v1/object/sign/${BUCKET}/${encodePath(path)}`, { method: 'POST', headers: sbHeaders(cfg.serviceKey), body: JSON.stringify({ expiresIn: 60 }) })
       if (!there.ok) return fail(res, 400, 'The joined film is not in storage. Press Join the parts again.')
       const saved = await patchItem(cfg, item.id, {
         status: 'ready', storage_path: path, file_name: `${safeName(item.title)}.${ext}`,
         file_size_bytes: Math.round(Number(b.file_size_bytes)) || null, mime_type: ext === 'mp4' ? 'video/mp4' : 'video/webm',
         length_seconds: Math.round(Number(b.length_seconds)) || null, error_detail: null,
+        ...(mark ? { watermark: { ...mark, applied: b.logo } } : {}),
         provider_video_id: JSON.stringify({ ...job, parts: job.parts.map(({ clip_path, audio_path, ...p }) => ({ ...p, audio_path: '' })) }),
       }, 'joining')
       if (!saved) return fail(res, 500, 'The joined film could not be recorded. Press Join the parts again.')
@@ -255,7 +259,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const saved = await insertShelfItem(cfg, {
         title, video_type: type, source: 'higgsfield', aspect_ratio: aspect, storage_path: '', status: 'saving',
         notes: `Made by Travis with Higgsfield · face: ${face.name} · voice: ElevenLabs ${voiceName} · ${resolution}`,
-        script_text: script, provider_video_id: JSON.stringify(job),
+        script_text: script, provider_video_id: JSON.stringify(job), watermark: watermarkChoice(b.watermark),
       })
       if (saved.error || !saved.id) {
         await removeWorkFiles(cfg, job)
@@ -332,8 +336,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         body: JSON.stringify({ status: 'making', updated_at: new Date().toISOString() }),
       }).catch(() => undefined)
 
-      const list = await fetch(`${cfg.url}/rest/v1/video_hub_items?source=eq.higgsfield&status=eq.making&select=id,title,provider_video_id`, { headers: sbHeaders(cfg.serviceKey) })
-      const items: { id: string; title: string; provider_video_id: string | null }[] = list.ok ? await list.json() : []
+      const list = await fetch(`${cfg.url}/rest/v1/video_hub_items?source=eq.higgsfield&status=eq.making&select=id,title,provider_video_id,watermark`, { headers: sbHeaders(cfg.serviceKey) })
+      const items: { id: string; title: string; provider_video_id: string | null; watermark: unknown }[] = list.ok ? await list.json() : []
       let finished = 0, failed = 0, stillMaking = 0, progressed = 0
       const problems: string[] = []
 
@@ -392,7 +396,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           } else if (single) {
             const part = job.parts[0]
             await patchItem(cfg, item.id, {
-              status: 'ready', storage_path: part.clip_path, file_name: `${safeName(item.title)}.mp4`, file_size_bytes: part.bytes ?? null,
+              status: watermarkChoice(item.watermark) ? 'stamping' : 'ready', storage_path: part.clip_path, file_name: `${safeName(item.title)}.mp4`, file_size_bytes: part.bytes ?? null,
               mime_type: 'video/mp4', length_seconds: part.seconds, error_detail: null, provider_video_id: JSON.stringify(job),
             })
             if (part.audio_path) await deleteStudioFile(cfg, part.audio_path)

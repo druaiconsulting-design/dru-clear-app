@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { jsPDF } from "jspdf";
 import { Document, Packer, Paragraph as DocxParagraph, TextRun, ImageRun, Table as DocxTable, TableRow, TableCell, WidthType, ShadingType, BorderStyle, AlignmentType, convertInchesToTwip } from "docx";
 import { createClient } from "@supabase/supabase-js";
@@ -15,6 +15,7 @@ import { isNewCard, useApprovedReports } from "../lib/newCards";
 import NewBadge from "../components/NewBadge";
 import TravisApprovedVideo from "../components/TravisApprovedVideo";
 import SendToTravisPanel, { type TravisChoice } from "../components/SendToTravisPanel";
+import { stampItem } from "../lib/stampItem";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -819,6 +820,10 @@ export default function AdminApprovals() {
   const [correctionNote, setCorrectionNote]   = useState("");
   const [publishStatus, setPublishStatus]     = useState<Record<string, "posting" | "posted" | "failed">>({});
   const [cardError, setCardError]             = useState<Record<string, string>>({});
+  // The watermark going onto one of Travis's videos during Approve + Upload.
+  const [logoStamp, setLogoStamp]             = useState<string | null>(null);
+  const logoCanvas = useRef<HTMLCanvasElement>(null);
+  const logoBusy = useRef(false);
   // Build PDF on Theo's lesson deck cards: the Hub builds the slides and PDF and adds it to the lesson's Resources.
   const [deckBuild, setDeckBuild] = useState<Record<string, { state: "building" | "done" | "failed"; note: string }>>({});
   // Slide pictures on Theo's lesson deck cards: DeAnna picks the slides that get one; the Hub makes it from Theo's visual direction, or she uploads her own.
@@ -1698,15 +1703,39 @@ export default function AdminApprovals() {
     } catch { return false; }
   };
 
+  // Puts the watermark on the video saved in Video Que. Returns what went wrong, or "" when the logo is on.
+  const addTravisLogo = async (itemId: string): Promise<string> => {
+    if (logoBusy.current) return "Another video is getting its logo right now. Press Approve + Upload again when it finishes.";
+    logoBusy.current = true;
+    setLogoStamp("Getting ready…");
+    try {
+      await new Promise(resolve => setTimeout(resolve, 60));
+      if (!logoCanvas.current) throw new Error("The page was not ready. Press Approve + Upload again.");
+      await stampItem(itemId, logoCanvas.current, setLogoStamp);
+      return "";
+    } catch (e) {
+      return e instanceof Error ? e.message : "The logo could not be added. Press Approve + Upload again.";
+    } finally {
+      logoBusy.current = false;
+      setLogoStamp(null);
+    }
+  };
+
   // Approve + Upload on Travis's video card (Dec 4, 2026): /api/hub-travis-video saves the video in Video Que,
   // copies it to the Social library in Bunny, then marks the card approved. On a problem the card stays waiting.
+  // A video sent with a watermark gets it here first, and only the copy with the logo goes to Bunny.
   const uploadTravisVideo = async (id: string) => {
     setCardError(prev => ({ ...prev, [id]: "" }));
     setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
+    const approve = () => callApi("/api/hub-travis-video", { method: "POST", body: { action: "approve", approval_id: id } });
     let error = "";
     try {
-      const res = await callApi("/api/hub-travis-video", { method: "POST", body: { action: "approve", approval_id: id } });
-      if (!res.ok) error = res.body?.error || `The upload failed (${res.status}).`;
+      let res = await approve();
+      if (res.ok && res.body?.needs_logo) {
+        error = await addTravisLogo(res.body.item_id);
+        if (!error) res = await approve();
+      }
+      if (!error && (!res.ok || res.body?.needs_logo)) error = res.body?.error || `The upload failed (${res.status}).`;
     } catch {
       error = "The connection dropped. Wait a few minutes, then refresh to see whether the video was copied.";
     }
@@ -2880,7 +2909,7 @@ export default function AdminApprovals() {
                           style={{ width:"100%", maxHeight:320, borderRadius:6, background:"#000", display:"block" }}
                         />
                         <p style={{ fontFamily:"'Inter', sans-serif", color:"rgba(10,35,66,0.4)", fontSize:"0.62rem", margin:"0.5rem 0 0", lineHeight:1.5 }}>
-                          This is the raw HeyGen render. Approving saves it in Video Que and copies it to the Social library in Bunny.
+                          This is the raw HeyGen render. Approving saves it in Video Que and copies it to the Social library in Bunny. If you chose a watermark when you sent it to Travis, your browser adds it first, so keep this tab open and on screen for about the length of the video.
                         </p>
                       </div>
                     </div>
@@ -3349,6 +3378,13 @@ export default function AdminApprovals() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {logoStamp !== null && (
+          <div style={{ position:"fixed" as const, right:16, bottom:16, zIndex:1000, display:"flex", gap:"0.75rem", alignItems:"center", maxWidth:"calc(100vw - 32px)", background:"#071A2E", border:"1px solid rgba(212,175,55,0.5)", borderRadius:10, padding:"0.75rem" }}>
+            <canvas ref={logoCanvas} style={{ width:72, borderRadius:6, background:"#000", flexShrink:0 }} />
+            <p role="status" style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.72rem", lineHeight:1.5, color:"#FAFAF8", margin:0, maxWidth:240 }}>{logoStamp}</p>
           </div>
         )}
 

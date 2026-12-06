@@ -178,6 +178,94 @@ async function pickFromFilm(plan: Plan, videos: HTMLVideoElement[], starts: numb
   return pickLogo(seen);
 }
 
+// Puts the watermark on one finished video. The video plays once in the browser and is recorded with the logo drawn
+// over it. Its sound is taken from the playback itself, so whatever the video plays is what the copy keeps.
+export async function stampFilm(source: Blob, choice: WatermarkChoice, canvas: HTMLCanvasElement, opts: Pick<RunOptions, "onProgress" | "onStage" | "signal">): Promise<{ blob: Blob; mime: string; seconds: number; logo: "white" | "gold" }> {
+  const mime = pickRecorderMime();
+  if (!mime) throw new Error("This browser cannot record video. Use Chrome, Edge or Safari.");
+  const left = "The tab left the screen, so the logo was not added. Keep this tab open and on screen, then try again.";
+  if (document.hidden) throw new Error(left);
+  opts.onStage?.("Opening the video…");
+  const AC: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
+  const actx = new AC();
+  const url = URL.createObjectURL(source);
+  const cleanup: (() => void)[] = [() => { URL.revokeObjectURL(url); actx.close().catch(() => {}); }];
+  try {
+    const v = await loadVideo(url);
+    const length = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : await measureDuration(source);
+    if (!length || !v.videoWidth || !v.videoHeight) throw new Error("This video could not be read in the browser.");
+    const W = Math.round(v.videoWidth / 2) * 2, H = Math.round(v.videoHeight / 2) * 2;
+    canvas.width = W; canvas.height = H;
+    const c = canvas.getContext("2d");
+    if (!c) throw new Error("This browser could not start the picture canvas.");
+
+    let logo = choice.logo as "white" | "gold";
+    if (choice.logo === "auto") {
+      opts.onStage?.("Choosing the watermark…");
+      const whole: Plan = {
+        segs: [{ sceneId: "1", position: 1, clipUrl: url, inS: 0, outS: length, audioUrl: null, audioSeconds: null, lines: [] }],
+        musicUrl: null, width: W, height: H, fps: 30, captions: false, endcard: { on: false, cta: "", website: "", seconds: 0, logoUrl: null },
+      };
+      logo = await pickFromFilm(whole, [v], [0], length, choice.corner);
+    }
+    const mark = await loadImage(LOGO_URL[logo]);
+    if (!mark) throw new Error("The watermark logo could not be loaded. Reload the page and try again.");
+    await seekTo(v, 0);
+
+    v.muted = false;
+    const dest = actx.createMediaStreamDestination();
+    actx.createMediaElementSource(v).connect(dest);
+    const stream = canvas.captureStream(30);
+    dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 128_000 });
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    cleanup.push(() => { v.pause(); try { if (recorder.state !== "inactive") recorder.stop(); } catch { /* already stopped */ } });
+
+    const draw = () => {
+      c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+      drawCover(c, v, W, H);
+      const box = logoBox(choice.corner, W, H);
+      c.save(); c.globalAlpha = OPACITY; c.drawImage(mark, box.x, box.y, box.w, box.h); c.restore();
+    };
+
+    await actx.resume();
+    draw();
+    recorder.start(500);
+    try { await v.play(); } catch { throw new Error("The browser did not start the video. Press the button again."); }
+    opts.onStage?.("Adding your logo. Keep this tab open and on screen.");
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      let seen = -1, movedAt = performance.now(), done = false;
+      const fail = (why: string) => { if (!done) { done = true; stopWatching(); reject(new Error(why)); } };
+      const hidden = () => { if (document.hidden) fail(left); };
+      document.addEventListener("visibilitychange", hidden);
+      const watch = window.setInterval(() => {
+        if (v.currentTime !== seen) { seen = v.currentTime; movedAt = performance.now(); }
+        else if (!v.ended && performance.now() - movedAt > 15000) fail("The video stopped playing partway, so the logo was not added. Try again.");
+      }, 1000);
+      const stopWatching = () => { window.clearInterval(watch); document.removeEventListener("visibilitychange", hidden); };
+      const frame = () => {
+        if (done) return;
+        if (opts.signal?.aborted) { fail("Stopped."); return; }
+        draw();
+        opts.onProgress?.(Math.min(v.currentTime, length), length);
+        if (v.ended) {
+          done = true; stopWatching();
+          recorder.onstop = () => resolve(new Blob(chunks, { type: mime.split(";")[0] }));
+          recorder.stop();
+          return;
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    return { blob, mime: mime.split(";")[0], seconds: length, logo };
+  } finally {
+    cleanup.reverse().forEach(f => f());
+  }
+}
+
 export function pickRecorderMime(): string | null {
   if (typeof MediaRecorder === "undefined") return null;
   const list = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
