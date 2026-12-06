@@ -353,13 +353,13 @@ Day-by-day direction for Darius:
 - Friday: audience angle
 Name the audience each day speaks to. CTA alignment: all posts drive to assessment.druaiconsulting.com
 
-## NIA ROBINSON — Thought Leadership & Newsletter (Wed/Thu/Fri/Sat/Sun)
+## NIA ROBINSON — Thought Leadership & Newsletter (Tue/Wed/Fri/Sat/Sun)
 Match each day's structure to the theme:
-- Wednesday LinkedIn post angle (200-300 words, educational)
-- Thursday LEAD, CLARITY, WIN! Newsletter theme for all 3 editions:
+- Tuesday LEAD, CLARITY, WIN! Newsletter theme for all 3 editions:
   · Non-member edition: what problem to surface, how deep to go, hook direction
   · Navigator edition: which framework concept to apply, what action step to suggest
   · Accelerator edition: which strategic implementation angle to take
+- Wednesday LinkedIn post angle (200-300 words, educational)
 - Friday native article topic and angle (500-700 words)
 - Saturday LinkedIn post angle (framework spotlight direction)
 - Sunday LinkedIn post angle (executive insight direction)

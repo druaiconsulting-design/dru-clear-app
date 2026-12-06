@@ -743,16 +743,17 @@ async function runTwinSynthesisOnItem(
     // else gets a generic content_review card. Either way, the content is verbatim.
     // Readable label for Jaylen's specific email editions, so the card heading says which one
     // this is (non-member sequence stage, or which tier's weekly email) instead of just "Email."
+    const JAYLEN_SEQUENCE_DAY: Record<string, string> = { jaylen_sequence_1: ' Day 0', jaylen_sequence_2: ' Day 3', jaylen_sequence_3: ' Day 7', jaylen_sequence_4: ' Day 10', jaylen_sequence_5: ' Day 14' };
     const JAYLEN_LABELS: Record<string, string> = {
-      jaylen_sequence_1: 'Non-Member Sequence — Email 1 (Welcome)',
-      jaylen_sequence_2: 'Non-Member Sequence — Email 2 (Value/Pain Point)',
-      jaylen_sequence_3: 'Non-Member Sequence — Email 3 (Proof/Story)',
-      jaylen_sequence_4: 'Non-Member Sequence — Email 4 (Honest)',
-      jaylen_sequence_5: 'Non-Member Sequence — Email 5 (The Ask)',
-      jaylen_weekly_freetier: 'Weekly Email — Free-Tier',
-      jaylen_weekly_navigator: 'Weekly Email — Navigator',
-      jaylen_weekly_accelerator: 'Weekly Email — Accelerator',
-      // Nia Robinson's Thursday newsletter (Dec 5, 2026): the card names which audience it is for.
+      jaylen_sequence_1: 'Non Member 5 Email — Welcome Sequence',
+      jaylen_sequence_2: 'Non Member 5 Email — Welcome Sequence',
+      jaylen_sequence_3: 'Non Member 5 Email — Welcome Sequence',
+      jaylen_sequence_4: 'Non Member 5 Email — Welcome Sequence',
+      jaylen_sequence_5: 'Non Member 5 Email — Welcome Sequence',
+      jaylen_weekly_freetier: 'Weekly Sales Email — Free-Tier',
+      jaylen_weekly_navigator: 'Weekly Sales Email — Navigator',
+      jaylen_weekly_accelerator: 'Weekly Sales Email — Accelerator',
+      // Nia Robinson's Tuesday newsletter (Dec 5, 2026): the card names which audience it is for.
       // Same list sits in raymond.ts.
       newsletter_nonmember: 'Weekly Newsletter — Non-Member',
       newsletter_freetier: 'Weekly Newsletter — Free-Tier',
@@ -774,7 +775,7 @@ async function runTwinSynthesisOnItem(
         agent_name:    item.agent_name,
         agent_role:    item.division,
         division:      item.division,
-        task_brief:    `${jaylenLabel ?? platformLabel} — On-Demand: ${item.agent_name} | ${today}`,
+        task_brief:    `${jaylenLabel ?? platformLabel} — On-Demand: ${item.agent_name} | ${today}${JAYLEN_SEQUENCE_DAY[item.task as string] ?? ''}`,
         output:        content,
         status:        "pending",
         notify_deanna: true,

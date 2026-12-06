@@ -141,7 +141,7 @@ function getPlatformLabel(category: string): string {
   return map[category] ?? 'Social';
 }
 
-// Nia Robinson's Thursday newsletter: the card's Contributors line names which audience the edition is for
+// Nia Robinson's Tuesday newsletter: the card's Contributors line names which audience the edition is for
 // (Dec 5, 2026), the same way Jaylen's weekly emails do. Same list sits in process-on-demand.ts.
 const NIA_NEWSLETTER_LABELS: Record<string, string> = {
   newsletter_nonmember: 'Weekly Newsletter — Non-Member',
@@ -435,15 +435,16 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
         // Readable label for Jaylen's specific email editions — matches the same mapping in
         // process-on-demand.ts so a card reads the same whether it's the Tuesday/daily cron
         // or a manually-triggered one.
+        const JAYLEN_SEQUENCE_DAY: Record<string, string> = { jaylen_sequence_1: ' Day 0', jaylen_sequence_2: ' Day 3', jaylen_sequence_3: ' Day 7', jaylen_sequence_4: ' Day 10', jaylen_sequence_5: ' Day 14' };
         const JAYLEN_LABELS: Record<string, string> = {
-          jaylen_sequence_1: 'Non-Member Sequence — Email 1 (Welcome)',
-          jaylen_sequence_2: 'Non-Member Sequence — Email 2 (Value/Pain Point)',
-          jaylen_sequence_3: 'Non-Member Sequence — Email 3 (Proof/Story)',
-          jaylen_sequence_4: 'Non-Member Sequence — Email 4 (Honest)',
-          jaylen_sequence_5: 'Non-Member Sequence — Email 5 (The Ask)',
-          jaylen_weekly_freetier: 'Weekly Email — Free-Tier',
-          jaylen_weekly_navigator: 'Weekly Email — Navigator',
-          jaylen_weekly_accelerator: 'Weekly Email — Accelerator',
+          jaylen_sequence_1: 'Non Member 5 Email — Welcome Sequence',
+          jaylen_sequence_2: 'Non Member 5 Email — Welcome Sequence',
+          jaylen_sequence_3: 'Non Member 5 Email — Welcome Sequence',
+          jaylen_sequence_4: 'Non Member 5 Email — Welcome Sequence',
+          jaylen_sequence_5: 'Non Member 5 Email — Welcome Sequence',
+          jaylen_weekly_freetier: 'Weekly Sales Email — Free-Tier',
+          jaylen_weekly_navigator: 'Weekly Sales Email — Navigator',
+          jaylen_weekly_accelerator: 'Weekly Sales Email — Accelerator',
         };
 
         // Jaylen's email gets the same tidy-up Nia's gets in the SOCIAL_DIVISIONS path above.
@@ -464,7 +465,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
           task_brief: isKwameGrant
             ? `${item.context || 'Grant Application'} — ${item.agent_name} | ${today}`
             : isJaylen && JAYLEN_LABELS[item.task]
-            ? `${JAYLEN_LABELS[item.task]} — ${item.agent_name} | ${today}`
+            ? `${JAYLEN_LABELS[item.task]} — ${item.agent_name} | ${today}${JAYLEN_SEQUENCE_DAY[item.task] ?? ''}`
             : courseCardLabel(item.task)
             ? `${courseCardLabel(item.task)} — ${item.agent_name} | ${today}`
             : `${item.task.replace(/_/g, ' ')} — ${item.agent_name} | ${today}`,

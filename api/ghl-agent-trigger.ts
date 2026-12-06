@@ -743,8 +743,8 @@ async function runNia(onlyTask?: 'newsletter_navigator'): Promise<string|null> {
     return csqId;
   }
 
-  // ── THURSDAY — LEAD, CLARITY, WIN! Newsletter × 4 tiers ─────────────────────
-  if (onlyTask || dayOfWeek === 'Thursday') {
+  // ── TUESDAY — LEAD, CLARITY, WIN! Newsletter × 4 tiers ─────────────────────
+  if (onlyTask || dayOfWeek === 'Tuesday') {
     const topic = camilaBrief
       ? `This week's theme from your content strategy brief — align the Newsletter to the week's direction`
       : `AI leadership insight grounded in one DRU framework — ${today}`;
@@ -777,7 +777,7 @@ async function runNia(onlyTask?: 'newsletter_navigator'): Promise<string|null> {
     return csqId;
   }
 
-  return null; // Monday, Tuesday — Darius days
+  return null; // Monday, Thursday — no Nia job
 }
 
 // ─── JAYLEN BROOKS — Email Marketing (Revenue, Growth & Sales) ────────────────
@@ -788,7 +788,7 @@ async function runNia(onlyTask?: 'newsletter_navigator'): Promise<string|null> {
 //      side sends that same content to everyone currently due for that stage).
 //   2. Deploy -> Dominate auto-promotion — pure date math, Day 91 exactly, no content
 //      generation, just tag/database housekeeping.
-//   3. Tuesday only — weekly email to Free-Tier/Navigator/Accelerator (Nia has Wed-Sun).
+//   3. Monday only — weekly sales email to Free-Tier/Navigator/Accelerator (Nia's newsletter is Tuesday).
 // Aug 2026 build.
 
 const JAYLEN_GHL_API_BASE = 'https://services.leadconnectorhq.com';
@@ -908,9 +908,9 @@ async function runJaylen(): Promise<{ sequence_emails_generated: number; dominat
   // ── 2. Deploy -> Dominate promotion (silent, no content) ─────────────────────
   const promotions = await promoteDeployToDominate();
 
-  // ── 3. Tuesday — weekly email to Free-Tier/Navigator/Accelerator ─────────────
+  // ── 3. Monday — weekly sales email to Free-Tier/Navigator/Accelerator ─────────────
   let weeklyCount = 0;
-  if (dayOfWeek === 'Tuesday') {
+  if (dayOfWeek === 'Monday') {
     const tiers = [
       { trigger: 'jaylen_weekly_freetier', label: 'Free-Tier', audience: 'Free-tier members — joined the portal, have not upgraded yet' },
       { trigger: 'jaylen_weekly_navigator', label: 'Navigator', audience: 'Navigator members ($97/mo)' },
@@ -918,7 +918,7 @@ async function runJaylen(): Promise<{ sequence_emails_generated: number; dominat
     ];
     for (const t of tiers) {
       await runAgentToCSQ('jaylen', 'Jaylen Brooks', 'Revenue, Growth & Sales', t.trigger, 'email_marketing',
-        `${jaylenPrefix}You are Jaylen Brooks, Email Marketing Agent for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nAUDIENCE: ${t.audience}.\n${brandLine}${JAYLEN_PERSONALIZATION}\nThis is direct sales/relationship-maintenance email — different job from Nia's Thursday newsletter to the same people, which is educational content. Yours should be a genuine, direct nudge, not more value content.\nWrite so it reads right for a reader at any point in their journey: reference that unlocking the diagnostic (Strategic $3,497 or Executive $4,997) is the next step for anyone who hasn't done one yet, AND that the 90-Day Journey bundles are the next step for anyone who's already done their diagnostic — the reader will recognize which applies to them.\nFORMAT: ${EMAIL_REPLY_FORMAT}${JAYLEN_SIGNATURE}\nCTA: frameworks.druaiconsulting.com`,
+        `${jaylenPrefix}You are Jaylen Brooks, Email Marketing Agent for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nAUDIENCE: ${t.audience}.\n${brandLine}${JAYLEN_PERSONALIZATION}\nThis is direct sales/relationship-maintenance email — different job from Nia's weekly newsletter to the same people, which is educational content. Yours should be a genuine, direct nudge, not more value content.\nWrite so it reads right for a reader at any point in their journey: reference that unlocking the diagnostic (Strategic $3,497 or Executive $4,997) is the next step for anyone who hasn't done one yet, AND that the 90-Day Journey bundles are the next step for anyone who's already done their diagnostic — the reader will recognize which applies to them.\nFORMAT: ${EMAIL_REPLY_FORMAT}${JAYLEN_SIGNATURE}\nCTA: frameworks.druaiconsulting.com`,
         'high', 0, null, 1000);
       weeklyCount++;
     }
