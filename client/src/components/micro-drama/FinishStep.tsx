@@ -3,6 +3,8 @@ import { callApi } from "../../lib/adminApi";
 import { supabase } from "../../lib/supabase";
 import { btn, card, h2, input, label, small, type StepProps } from "./ui";
 import { buildCues, measureDuration, runFilm, segDur, sizeFor, toSrt, totalOf, type Plan, type Seg } from "./finishEngine";
+import WatermarkBoxes from "../WatermarkBoxes";
+import { DEFAULT_WATERMARK, watermarkNote, type WatermarkChoice } from "../../lib/watermark";
 
 // Step 8 — Finish. Puts the approved clips, recordings and music together into one film, in the browser.
 // Previewing is free. Rendering is free too: the film is made on this device and saved to private storage.
@@ -37,6 +39,7 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
   const [shape, setShape] = useState("film");
   const [captions, setCaptions] = useState<"on" | "off">("off");
   const [endcard, setEndcard] = useState<EndCardState>({ on: false, cta: "", website: "", seconds: 3, logo: "none" });
+  const [watermark, setWatermark] = useState<WatermarkChoice>(DEFAULT_WATERMARK);
   const [clipLen, setClipLen] = useState<Record<string, number>>({});
   const [ad, setAd] = useState<AdCheck | null>(null);
   const [adStale, setAdStale] = useState(false);
@@ -79,7 +82,7 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
       const f = b.finish;
       const saved: string[] = f.order || [];
       setOrder([...saved.filter((id: string) => list.some(s => s.id === id)), ...list.filter(s => !saved.includes(s.id)).map(s => s.id)]);
-      setTrims(f.trims || {}); setInclude(f.include || {}); setVersion(f.version); setShape(f.shape); setCaptions(f.captions); setEndcard(f.endcard);
+      setTrims(f.trims || {}); setInclude(f.include || {}); setVersion(f.version); setShape(f.shape); setCaptions(f.captions); setEndcard(f.endcard); setWatermark(f.watermark || DEFAULT_WATERMARK);
       setAdStale(!(b.ad_check && b.ad_check.hash === b.ad_hash));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -136,7 +139,7 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
   });
 
   // Saving
-  function persist(next: Partial<{ order: string[]; trims: Record<string, Trim>; include: Record<string, string[]>; version: string; shape: string; captions: string; endcard: EndCardState }>) {
+  function persist(next: Partial<{ order: string[]; trims: Record<string, Trim>; include: Record<string, string[]>; version: string; shape: string; captions: string; endcard: EndCardState; watermark: WatermarkChoice }>) {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       callApi(API, { method: "POST", body: { action: "save_finish", project_id: projectId, finish: next } }).then(r => {
@@ -145,8 +148,8 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
     }, 500);
   }
   const touchAd = () => { setAdStale(true); setAdAck(false); };
-  const allState = (over: Partial<{ order: string[]; trims: Record<string, Trim>; include: Record<string, string[]>; version: string; shape: string; captions: string; endcard: EndCardState }> = {}) =>
-    ({ order, trims, include, version, shape, captions, endcard, ...over });
+  const allState = (over: Partial<{ order: string[]; trims: Record<string, Trim>; include: Record<string, string[]>; version: string; shape: string; captions: string; endcard: EndCardState; watermark: WatermarkChoice }> = {}) =>
+    ({ order, trims, include, version, shape, captions, endcard, watermark, ...over });
 
   function move(id: string, to: number) {
     const from = order.indexOf(id);
@@ -183,6 +186,7 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
     try {
       const played = await runFilm(plan, canvasRef.current, { record: false, signal: abort.current.signal, onProgress: (t, tt) => setProgress({ t, total: tt }), onStage: setStage });
       if (played.noClipSound.length) setMsg({ kind: "error", text: noSoundNote(played.noClipSound) });
+      else if (played.logo) setMsg({ kind: "ok", text: watermarkNote(played.logo, watermark) });
     } catch (e: any) {
       if (e?.message !== "Stopped.") setMsg({ kind: "error", text: e?.message || "The preview could not play." });
     }
@@ -192,7 +196,7 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
 
   function makePlan(): Plan {
     return {
-      segs, musicUrl, width: size!.width, height: size!.height, fps: 30, captions: captions === "on",
+      segs, musicUrl, width: size!.width, height: size!.height, fps: 30, captions: captions === "on", watermark,
       endcard: { on: endcard.on, cta: endcard.cta, website: endcard.website, seconds: endcard.seconds, logoUrl: endcard.logo === "product" ? productUrl : null },
     };
   }
@@ -234,7 +238,7 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
       if (put.error) throw new Error(`The film could not be uploaded: ${put.error.message}`);
       const reg = await callApi(API, { method: "POST", body: { action: "register_export", project_id: projectId, path: up.body.path, mime: out.mime, version, seconds, expected_seconds: out.seconds, width: size.width, height: size.height, bytes: out.blob.size, verified } });
       if (!reg.ok) throw new Error(reg.body?.error || `The film was saved but could not be listed (${reg.status}).`);
-      setMsg({ kind: "ok", text: `${VERSION_LABEL[version]} is ready in Exports below${verified ? "" : ". Its length did not match the plan, so check it before using it"}.${out.noClipSound.length ? ` ${noSoundNote(out.noClipSound)}` : ""}` });
+      setMsg({ kind: "ok", text: `${VERSION_LABEL[version]} is ready in Exports below${verified ? "" : ". Its length did not match the plan, so check it before using it"}.${out.logo ? ` ${watermarkNote(out.logo, watermark)}` : ""}${out.noClipSound.length ? ` ${noSoundNote(out.noClipSound)}` : ""}` });
       await load(); await onChanged();
     } catch (e: any) {
       if (e?.message !== "Stopped.") setMsg({ kind: "error", text: e?.message || "The film could not be made." });
@@ -385,6 +389,13 @@ export default function FinishStep({ projectId, stepsDone, onChanged, onGoto }: 
           <button style={btn(false)} onClick={downloadSrt}>Download captions file (.srt)</button>
         </div>
         <p style={{ ...small, marginTop: 6 }}>Captions use your approved script lines, timed to each recording.</p>
+      </div>
+
+      <div style={{ ...card, marginBottom: "1rem" }}>
+        <h2 style={h2}>Watermark</h2>
+        <WatermarkBoxes id="fin-mark" value={watermark} disabled={working} labelStyle={label} fieldStyle={input}
+          onChange={next => { setWatermark(next); persist(allState({ watermark: next })); }} />
+        <p style={{ ...small, marginTop: 8 }}>Your DRU AI Consulting logo stays on for the whole video. Automatic looks at that corner of the film and uses the white logo on a dark background or the gold logo on a light one. Preview shows it before you render.</p>
       </div>
 
       <div style={{ ...card, marginBottom: "1rem" }}>

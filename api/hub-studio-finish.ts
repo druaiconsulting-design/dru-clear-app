@@ -18,6 +18,13 @@ export const config = { maxDuration: 120 }
 const str = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n)
 const VERSIONS = ['full', 'cut30', 'cut15'] as const
 const SHAPES = ['film', '9:16', '1:1', '16:9'] as const
+const LOGOS = ['auto', 'white', 'gold', 'none']
+const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+// The watermark boxes: Automatic in the top right corner until she picks something else.
+const watermarkOf = (w: any) => ({
+  logo: LOGOS.includes(w?.logo) ? String(w.logo) : 'auto',
+  corner: CORNERS.includes(w?.corner) ? String(w.corner) : 'top-right',
+})
 const encodePath = (p: string) => p.split('/').map(encodeURIComponent).join('/')
 
 async function loadProject(cfg: Cfg, id: string): Promise<any | null> {
@@ -40,6 +47,7 @@ const finishOf = (settings: any) => {
     shape: (SHAPES as readonly string[]).includes(f.shape) ? f.shape : 'film',
     captions: f.captions === 'on' ? 'on' : 'off',
     endcard: { on: e.on === true, cta: str(e.cta, 200), website: str(e.website, 120), seconds: Math.min(8, Math.max(2, Math.round(Number(e.seconds) || 3))), logo: e.logo === 'product' ? 'product' : 'none' },
+    watermark: watermarkOf(f.watermark),
     ad_check: f.ad_check && typeof f.ad_check === 'object' ? f.ad_check : null,
     exports: Array.isArray(f.exports) ? f.exports : [],
   }
@@ -154,7 +162,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         music: music?.approved && music?.path ? { key: music.path, url: urls[music.path] || null } : null,
         product_photo: productPath ? { key: productPath, url: urls[productPath] || null } : null,
         product: { name: str(settings.product?.name, 200), link: str(settings.product?.link, 300) },
-        finish: { order: fin.order, trims: fin.trims, include: fin.include, version: fin.version, shape: fin.shape, captions: fin.captions, endcard: fin.endcard },
+        finish: { order: fin.order, trims: fin.trims, include: fin.include, version: fin.version, shape: fin.shape, captions: fin.captions, endcard: fin.endcard, watermark: fin.watermark },
         ad_check: fin.ad_check, ad_hash: hashOf(adText(settings, rows, fin)),
         exports: fin.exports.map((x: any) => ({ ...x, url: x?.path ? urls[x.path] || null : null })),
       })
@@ -192,6 +200,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if ((VERSIONS as readonly string[]).includes(f.version)) next.version = f.version
       if ((SHAPES as readonly string[]).includes(f.shape)) next.shape = f.shape
       if (f.captions === 'on' || f.captions === 'off') next.captions = f.captions
+      if (f.watermark && typeof f.watermark === 'object') next.watermark = watermarkOf(f.watermark)
       if (f.endcard && typeof f.endcard === 'object') {
         const e = f.endcard
         next.endcard = {

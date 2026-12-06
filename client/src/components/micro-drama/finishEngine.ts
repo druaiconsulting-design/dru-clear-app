@@ -2,13 +2,15 @@
 // Sound switch is on), each scene's recording and the music play through the browser's audio, and (when rendering) the canvas and the audio are recorded into one MP4 (WebM where the browser cannot make MP4).
 // With record off it is the free preview: the same thing plays on screen and nothing is saved.
 
+import { brightness, logoBox, pickLogo, LOGO_URL, OPACITY, SAMPLES, type Corner, type WatermarkChoice } from "../../lib/watermark";
+
 export interface Seg {
   sceneId: string; position: number; clipUrl: string; inS: number; outS: number;
   audioUrl: string | null; audioSeconds: number | null; lines: { speaker: string; text: string }[];
   clipSound?: boolean;
 }
 export interface EndCard { on: boolean; cta: string; website: string; seconds: number; logoUrl: string | null }
-export interface Plan { segs: Seg[]; musicUrl: string | null; width: number; height: number; fps: number; endcard: EndCard; captions: boolean }
+export interface Plan { segs: Seg[]; musicUrl: string | null; width: number; height: number; fps: number; endcard: EndCard; captions: boolean; watermark?: WatermarkChoice }
 export interface Cue { start: number; end: number; text: string }
 
 export const MUSIC_VOLUME = 0.25;
@@ -153,6 +155,29 @@ function drawEndCard(c: CanvasRenderingContext2D, e: EndCard, logo: HTMLImageEle
   c.restore();
 }
 
+// Automatic watermark: reads the logo's corner at several points spread over the whole film.
+async function pickFromFilm(plan: Plan, videos: HTMLVideoElement[], starts: number[], total: number, corner: Corner): Promise<"white" | "gold"> {
+  const { segs, width: W, height: H } = plan;
+  const sheet = document.createElement("canvas");
+  sheet.width = W; sheet.height = H;
+  const c = sheet.getContext("2d", { willReadFrequently: true });
+  if (!c) throw new Error("This browser could not look at the film for the watermark. Choose the white or gold logo.");
+  const box = logoBox(corner, W, H);
+  const seen: number[] = [];
+  for (let k = 0; k < SAMPLES; k++) {
+    const t = (total * (k + 0.5)) / SAMPLES;
+    let i = 0;
+    for (let n = 0; n < segs.length; n++) if (t >= starts[n]) i = n;
+    const v = videos[i];
+    const end = Number.isFinite(v.duration) && v.duration > 0 ? v.duration - 0.05 : segs[i].outS;
+    await seekTo(v, Math.max(0, Math.min(segs[i].inS + (t - starts[i]), end)));
+    c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+    drawCover(c, v, W, H);
+    seen.push(brightness(c.getImageData(box.x, box.y, box.w, box.h).data));
+  }
+  return pickLogo(seen);
+}
+
 export function pickRecorderMime(): string | null {
   if (typeof MediaRecorder === "undefined") return null;
   const list = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
@@ -177,7 +202,7 @@ export function measureDuration(blob: Blob): Promise<number> {
 }
 
 export interface RunOptions { record: boolean; onProgress?: (t: number, total: number) => void; signal?: AbortSignal; onStage?: (text: string) => void }
-export interface RunResult { blob: Blob | null; mime: string | null; seconds: number; noClipSound: number[] }
+export interface RunResult { blob: Blob | null; mime: string | null; seconds: number; noClipSound: number[]; logo: "white" | "gold" | null }
 
 export async function runFilm(plan: Plan, canvas: HTMLCanvasElement, opts: RunOptions): Promise<RunResult> {
   const { segs, width: W, height: H, fps } = plan;
@@ -206,6 +231,20 @@ export async function runFilm(plan: Plan, canvas: HTMLCanvasElement, opts: RunOp
     await Promise.all(videos.map((v, i) => seekTo(v, segs[i].inS)));
     // A canvas that has drawn a clip from another web address is blocked from being recorded unless the address allows it.
     try { c.drawImage(videos[0], 0, 0, 2, 2); c.getImageData(0, 0, 1, 1); } catch { throw new Error("The browser blocked reading the clips for recording. Reload the page and try again."); }
+
+    // The watermark is settled before anything plays.
+    const mark = plan.watermark && plan.watermark.logo !== "none" ? plan.watermark : null;
+    let chosen: "white" | "gold" | null = null;
+    let markImage: HTMLImageElement | null = null;
+    if (mark) {
+      if (mark.logo === "auto") {
+        opts.onStage?.("Choosing the watermark…");
+        chosen = await pickFromFilm(plan, videos, starts, total, mark.corner);
+        await Promise.all(videos.map((v, i) => seekTo(v, segs[i].inS)));
+      } else chosen = mark.logo as "white" | "gold";
+      markImage = await loadImage(LOGO_URL[chosen]);
+      if (!markImage) throw new Error("The watermark logo could not be loaded. Reload the page and try again.");
+    }
 
     const dest = opts.record ? actx.createMediaStreamDestination() : null;
     const sink: AudioNode = dest ?? actx.destination;
@@ -275,10 +314,14 @@ export async function runFilm(plan: Plan, canvas: HTMLCanvasElement, opts: RunOp
           const into = tt - (total - plan.endcard.seconds);
           if (into > 0) drawEndCard(c, plan.endcard, logo, Math.min(1, into / 0.4), W, H);
         }
+        if (mark && markImage) {
+          const box = logoBox(mark.corner, W, H);
+          c.save(); c.globalAlpha = OPACITY; c.drawImage(markImage, box.x, box.y, box.w, box.h); c.restore();
+        }
         opts.onProgress?.(Math.max(0, tt), total);
         if (t >= total) {
-          if (!recorder) { resolve({ blob: null, mime: null, seconds: total, noClipSound }); return; }
-          recorder.onstop = () => resolve({ blob: new Blob(chunks, { type: mime!.split(";")[0] }), mime: mime!.split(";")[0], seconds: total, noClipSound });
+          if (!recorder) { resolve({ blob: null, mime: null, seconds: total, noClipSound, logo: chosen }); return; }
+          recorder.onstop = () => resolve({ blob: new Blob(chunks, { type: mime!.split(";")[0] }), mime: mime!.split(";")[0], seconds: total, noClipSound, logo: chosen });
           recorder.stop();
           return;
         }
