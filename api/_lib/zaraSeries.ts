@@ -196,23 +196,26 @@ REFLECTION — one powerful question that makes the member pause and answer for 
 
 The page layout adds the Rate Yourself scale between INSIGHT and WHAT IT LOOKS LIKE IN PRACTICE, so your text moves straight from one to the other.`;
 
-// The last page of the PDF, in the order of the Part 2 summary page.
-export const ZARA_SUMMARY_PAGE = `Summary page — the last page of the PDF, in this order:
+// The last page of the PDF, named "What It Looks Like When You Put It All Together" and built in the order of the
+// last page of "5 Leadership AI Lessons to Take Initiative Part 2". The page layout puts "Bring It to the Circle" in
+// the top bar and adds the write-in lines and the QR code.
+export const ZARA_SUMMARY_PAGE = `Last page — What It Looks Like When You Put It All Together. The page layout places "Bring It to the Circle" in the top bar, so your text starts with the title. The last page holds these parts, in this order:
 
 Title — the cover title.
 
-Subtitle — one line.
+Subtitle — What It Looks Like When You Put It All Together
 
-Opening — a short paragraph that draws the two lessons together.
+Opening — a short paragraph that draws the two lessons together into one direction.
 
-Lesson lines — one line per lesson, in the form "Lesson N: Headline. One sentence."
+Lesson lines — one line per lesson, in the form "Lesson N: Headline." followed by one or two sentences that carry the lesson's heart.
 
-WHAT IT LOOKS LIKE IN PRACTICE — a short second-person scene looking ahead.
+WHAT IT LOOKS LIKE IN PRACTICE — a short second-person scene looking ahead, showing the two lessons working together.
 
-BE PROACTIVE — two or three sentences.
+BE PROACTIVE — two or three sentences that point the member toward the one lesson that resonated most.
 
-THIS WEEK'S ACTION — 3 short lines.
+THIS WEEK'S ACTION — 3 short one-line steps for reviewing the lessons, choosing one and sharing it in the Accelerator Circle.
 
 REFLECTION — one question that looks across both lessons.
 
-Closing lines — Want to continue on your DRU AI Transformation Pathway journey with a custom-made, just-for-you roadmap? Click here frameworks.druaiconsulting.com`;
+Closing lines — Want to continue on your DRU AI Transformation Pathway journey with a custom-made, just-for-you roadmap? Click here frameworks.druaiconsulting.com
+`;
