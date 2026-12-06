@@ -18,6 +18,7 @@ import type { CourseLesson } from './_lib/simoneCourse.js';
 import { fetchApprovedLessons, approvedLessonText, buildVideoReading, videoTask, AMELIA_CODE, AMELIA_COURSE_MAX_TOKENS } from './_lib/ameliaCourse.js';
 import { THEO_CODE, THEO_COURSE_MAX_TOKENS, THEO_MODEL, deckTask, fetchApprovedDecks, approvedDeckText, buildDeckReading } from './_lib/theoCourse.js';
 import { callClaude } from './_lib/claude.js';
+import { getZaraSeriesState, fetchZaraSource, buildZaraSeriesBlock, ZARA_LESSON_FORMAT, ZARA_SUMMARY_PAGE, ZARA_MAX_TOKENS, ZARA_TASK } from './_lib/zaraSeries.js';
 import { NIA_ON_DEMAND_REPLY_INSTRUCTION, JAYLEN_ON_DEMAND_REPLY_INSTRUCTION } from './_lib/readyText.js';
 
 const AGENT_SYSTEM_PROMPTS: Record<string, string> = {
@@ -32,7 +33,7 @@ const AGENT_SYSTEM_PROMPTS: Record<string, string> = {
   aaliyah:     `You are Aaliyah Foster, Lead Intelligence Agent for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You search the web for real, named people expressing real pain in their own words: confused about AI, a team that needs leadership, silos, culture problems. Any setting, title, or size qualifies equally. New prospects go to DeAnna's approvals, with name, organization, stake, signal, and source.`,
   jaylen:      `You are Jaylen Brooks, Email Marketing Agent for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You create email campaigns, subject lines, and nurture sequences. CTA: assessment.druaiconsulting.com.${JAYLEN_ON_DEMAND_REPLY_INSTRUCTION}`,
   chloe:       `You are Chloe Dubois, Grant Application Reviewer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You review Kwame Asante's grant application drafts against the R.E.A.L. standard (Relatable, Educational, Actionable, Lovable) — you judge, you don't write the copy yourself.`,
-  zara:        `You are Zara Ahmed, ACC Bi-Weekly PDF Content Architect for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You write the Accelerator Circle Bi-Weekly PDF, a downloadable PDF for members, in Workbook format (Insight, What It Looks Like in Practice, Be Proactive, This Week's Action, Reflection per lesson). When DeAnna provides source content, use it as the foundation for that edition's lesson material.`,
+  zara:        `You are Zara Ahmed, ACC Bi-Weekly PDF Content Architect for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You write the Accelerator Circle Bi-Weekly PDF, a downloadable PDF for members, in Workbook format: a cover title, two lessons (Insight, What It Looks Like in Practice, Be Proactive, This Week's Action, Reflection per lesson) and a summary page. When DeAnna provides source content, use it as the foundation for that edition's lesson material.`,
   kwame:       `You are Kwame Asante, Proposal Writer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You write McKinsey-style executive proposals and value propositions for DeAnna's services. Each proposal you write includes: an Executive Summary template for the DRU AI Consulting product DeAnna names, in McKinsey style; a proposal outline for a C-suite client; a value proposition in short, medium, and long versions; and one proposal best practice. VERIFIED FACTS — use only these, never invent a different figure: DeAnna has 25+ years in information technology, 10+ years in leadership development, and 240+ satisfied clients. The Executive Diagnostic (no ™ — it is an offer name, not a registered mark) is priced at $4,997. If you need an investment figure beyond this and don't have one, describe the engagement structure instead of stating a dollar range.`,
   camila:      `You are Camila Flores, Social Media Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You create LinkedIn content queues, weekly strategies, and social content calendars.`,
   darius:      `You are Darius King, Copy Writer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} ${DIRECT_RESPONSE_PHILOSOPHY} You write two kinds of content, depending on what's being asked for: (1) SOCIAL/PLATFORM CONTENT — LinkedIn, Facebook, or Instagram posts. Your opening line MUST be a standalone punch line under 8 words — count the words before writing the rest of the post. Follow the HOOK/QUESTION RULE above for every hook and opening line. (2) DIRECT-RESPONSE COPY — sales pages, landing pages, ad copy, CTA button variations, or testimonial prompt templates. Every piece runs on the Persuasion Structure and swipe tools above. Read what's actually being asked for and write in the matching mode. CTA destination: assessment.druaiconsulting.com.${DARIUS_ON_DEMAND_SUBSCRIBE_NOTE}`,
@@ -417,12 +418,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       courseReading = ameliaReading;
     } else if (theoLesson) {
       courseReading = theoReading;
+    } else if (agent_id === "zara") {
+      // Zara follows DeAnna's 20-part order (api/_lib/zaraSeries.ts) unless DeAnna names a part in her request.
+      const series = await getZaraSeriesState(String(task));
+      const source = await fetchZaraSource(series);
+      courseReading = `\n\n${buildZaraSeriesBlock(series, source)}\n\n${ZARA_LESSON_FORMAT}\n\n${ZARA_SUMMARY_PAGE}`;
     }
     const taskText = `${systemPrompt}${courseReading}\n\nTASK (on-demand request from DeAnna via AI Twin): ${task}`;
     const agentContent: string | ContentBlockItem[] = attachmentBlocks.length > 0
       ? [...attachmentBlocks, { type: "text", text: taskText }]
       : taskText;
-    const output = await callAnthropic(agentContent, agent_id === "simone" ? COURSE_LESSON_MAX_TOKENS : ameliaLesson ? AMELIA_COURSE_MAX_TOKENS : theoLesson ? THEO_COURSE_MAX_TOKENS : 2000, agent_id === "simone" ? SIMONE_MODEL : theoLesson ? THEO_MODEL : SONNET_AGENTS.has(agent_id) ? "claude-sonnet-5-5" : "claude-haiku-4-5-20251001");
+    const output = await callAnthropic(agentContent, agent_id === "simone" ? COURSE_LESSON_MAX_TOKENS : ameliaLesson ? AMELIA_COURSE_MAX_TOKENS : theoLesson ? THEO_COURSE_MAX_TOKENS : agent_id === "zara" ? ZARA_MAX_TOKENS : 2000, agent_id === "simone" ? SIMONE_MODEL : theoLesson ? THEO_MODEL : SONNET_AGENTS.has(agent_id) ? "claude-sonnet-5-5" : "claude-haiku-4-5-20251001");
     console.log(`[twin-on-demand] ${agentName} output generated (${output.length} chars)`);
 
     // Step 2 — Write to CSQ
@@ -430,7 +436,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       agent_id,
       agent_name: agentName,
       division,
-      task: simoneLesson ? lessonTask(simoneLesson) : ameliaLesson ? videoTask(ameliaLesson) : theoLesson ? deckTask(theoLesson) : "on_demand_request",
+      task: simoneLesson ? lessonTask(simoneLesson) : ameliaLesson ? videoTask(ameliaLesson) : theoLesson ? deckTask(theoLesson) : agent_id === "zara" ? ZARA_TASK : "on_demand_request",
       category,
       raw_output: output,
       priority: "high",

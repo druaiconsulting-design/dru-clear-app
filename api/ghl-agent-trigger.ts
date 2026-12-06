@@ -15,6 +15,7 @@ import { POST_REPLY_INSTRUCTION, ARTICLE_REPLY_INSTRUCTION, EMAIL_REPLY_FORMAT }
 import { subscribeLink, NIA_SUBSCRIBE_NOTE } from './_lib/subscribeLinks.js';
 import { prepareCamilaWeek, getLatestCamilaBrief } from './_lib/camilaInputs.js';
 import { getWeekPosts } from './_lib/weekPosts.js';
+import { getZaraSeriesState, fetchZaraSource, buildZaraSeriesBlock, ZARA_LESSON_FORMAT, ZARA_SUMMARY_PAGE, ZARA_MAX_TOKENS, ZARA_MODEL } from './_lib/zaraSeries.js';
 import { runMorningCourse } from './_lib/courseCards.js';
 import crypto from 'crypto';
 import { callClaude, askClaude } from './_lib/claude.js';
@@ -1362,9 +1363,12 @@ export default async function handler(req:any,res:any): Promise<void> {
       return;
     }
     const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
-    const weekNum=Math.floor((Date.now()-new Date('2026-07-07').getTime())/(7*24*60*60*1000));
-    const frameworks=['DRU CLEAR™','5C Cultural DNA','5D Leadership','AI Sales Mastery'];
-    const framework=frameworks[weekNum%4];
+    // Dec 6, 2026 -- Zara follows DeAnna's 20-part order (api/_lib/zaraSeries.ts), writes the cover title with the lessons,
+    // and reads a licensed course topic she picks. No more four-framework rotation by week number.
+    const series=await getZaraSeriesState(null);
+    const framework=series.part.framework;
+    const seriesSource=await fetchZaraSource(series);
+    const seriesBlock=buildZaraSeriesBlock(series,seriesSource);
     const positioning=await fetchBrandCopy('positioning');
     const agentKnowledge=await getAgentKnowledge();
     const id=await runAgentToCSQ('zara','Zara Ahmed','Client Delivery','acc_weekly_pdf_content','acc_weekly_pdf',
@@ -1374,36 +1378,16 @@ You are writing the Accelerator Circle (ACC) Bi-Weekly PDF, a downloadable PDF f
 
 SPECIFIC-INSIGHT BAR: if a paragraph you write could describe any company's generic AI rollout, it is too generic — rewrite it until it could only apply inside ${framework}'s own logic and dimensions.
 
-THIS EDITION'S FRAMEWORK FOCUS: ${framework}
+${seriesBlock}
 
-CONTENT FORMAT — Workbook structure, repeat this full block once per lesson/dimension you cover in this edition (2-3 lessons):
-
-LESSON [N] — a short headline naming the dimension or lesson (this becomes the page title)
-
-INSIGHT — the core teaching. Deep, specific, rooted entirely inside ${framework}. This is where the strategic depth lives.
-
-WHAT IT LOOKS LIKE IN PRACTICE — a concrete second-person or specific-scene story (a named moment, a Thursday meeting, a real interaction) showing the Insight in action. Specific and human, never abstract.
-
-BE PROACTIVE — one concrete, forward-moving practice or habit tied directly to the Insight above; specific enough to act on this week, written in the same elevated, affirmative voice.
-
-THIS WEEK'S ACTION — exactly 3 concrete micro-steps a member can do this week, each one a single doable action, not a project.
-
-REFLECTION — one powerful question that makes them pause and answer for themselves.
+${ZARA_LESSON_FORMAT}
 
 Lead with what is possible throughout — write every statement as active, affirmative, forward-moving language, the kind that names what's true and what to do next rather than what to fear or avoid. Vocabulary register is elevated and deliberate ("achieved significant advancement," "meticulously prepared") while staying warm, not stiff. Vary sentence rhythm — semicolons for flow, short punchy statements for emphasis. Write every word as DeAnna herself would — this must sound like DeAnna authored it, not a content writer approximating her.
 
-CLOSING — always four parts, in this order:
+${ZARA_SUMMARY_PAGE}
 
-1. A quote — pull the most honest, direct line from the piece itself. The one that lands hardest. Set it apart, no quotation marks needed.
-
-2. This Week, Pick One — a short paragraph telling them they do not need to act on everything. Just the one that resonated most. Do the action step. Then bring the reflection answer into the Circle.
-
-3. A bulleted recap — one line per lesson, each restating that lesson's Reflection question, labeled by lesson number.
-
-4. Want to continue on your DRU AI Transformation Pathway journey with a custom-made, just-for-you roadmap? Click here frameworks.druaiconsulting.com
-
-Write the complete article. This is the full PDF content — not a summary or outline.`,
-    'normal',0,null,2500,'claude-sonnet-5-5');
+Write the complete article; this is the full PDF content.`,
+    'normal',0,null,ZARA_MAX_TOKENS,ZARA_MODEL);
     res.status(202).json({success:true,agent:route.agent_name,csq_id:id});
   }
   else if (route.pipeline==='p1_adaeze_scout'){const result=await runAdaezeScout();res.status(202).json({success:true,agent:route.agent_name,opportunities_found:result.count,csq_id:result.csqId});}

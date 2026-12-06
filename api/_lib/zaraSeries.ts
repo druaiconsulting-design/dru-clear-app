@@ -1,0 +1,218 @@
+// api/_lib/zaraSeries.ts
+// Zara Ahmed writes the Accelerator Circle (ACC) Bi-Weekly PDF.
+// The series has 20 parts, in DeAnna's order: DRU CLEAR (Clarity, Leadership, Execution, Alignment, Results),
+// 5D Leadership (Self, People, Team, Organization, Visionary), 5C Cultural DNA (Communication, Connection,
+// Collaboration, Coaching, Culture Transformation), AI Sales Mastery (its five pillars). After the last part
+// the series starts again at DRU CLEAR, Clarity. Each PDF holds one part with two lessons.
+//
+// Zara writes the cover title with the lesson text. She reads the cover titles of every earlier PDF (the
+// published ones in weekly_pdfs and her own earlier cards) and writes a title and lessons that are new.
+// She also picks a topic from DeAnna's licensed course library, reads that topic's Training Manual and
+// Instructor Guide, and writes on what connects to DeAnna's own frameworks.
+//
+// The Monday run (ghl-agent-trigger.ts) and the run DeAnna starts herself (twin-on-demand.ts) both use this file,
+// so both work from the same order, the same earlier titles and the same format.
+
+import { sbGet, fetchLessonSource } from './simoneCourse.js';
+import { askClaude } from './claude.js';
+
+export const ZARA_MAX_TOKENS = 4000;
+export const ZARA_MODEL = 'claude-sonnet-5-5';
+export const ZARA_TASK = 'acc_weekly_pdf_content';
+
+// Cards Zara wrote before this moment belong to earlier tests and the earlier format; the order begins here.
+const ZARA_SERIES_START = '2026-12-06T00:00:00Z';
+
+// The Training Manual comes first in the source text; this keeps the reading to a size that fits comfortably.
+const SOURCE_CHARS = 200000;
+
+export type ZaraPart = { framework: string; part: string };
+
+export const ZARA_PARTS: ZaraPart[] = [
+  { framework: 'DRU CLEAR™', part: 'Clarity' },
+  { framework: 'DRU CLEAR™', part: 'Leadership' },
+  { framework: 'DRU CLEAR™', part: 'Execution' },
+  { framework: 'DRU CLEAR™', part: 'Alignment' },
+  { framework: 'DRU CLEAR™', part: 'Results' },
+  { framework: '5D Leadership', part: 'Self' },
+  { framework: '5D Leadership', part: 'People' },
+  { framework: '5D Leadership', part: 'Team' },
+  { framework: '5D Leadership', part: 'Organization' },
+  { framework: '5D Leadership', part: 'Visionary' },
+  { framework: '5C Cultural DNA', part: 'Communication' },
+  { framework: '5C Cultural DNA', part: 'Connection' },
+  { framework: '5C Cultural DNA', part: 'Collaboration' },
+  { framework: '5C Cultural DNA', part: 'Coaching' },
+  { framework: '5C Cultural DNA', part: 'Culture Transformation' },
+  { framework: 'AI Sales Mastery', part: 'Hyper-Personalized Outreach at Scale' },
+  { framework: 'AI Sales Mastery', part: "Speak Your Client's Decision Language" },
+  { framework: 'AI Sales Mastery', part: 'Predict Objections Before They Happen' },
+  { framework: 'AI Sales Mastery', part: 'Close with Confidence, Not Pressure' },
+  { framework: 'AI Sales Mastery', part: 'Build Long-Term Client Relationships' },
+];
+
+export type ZaraSeriesState = {
+  n: number;            // 1 to 20
+  part: ZaraPart;
+  named: boolean;       // true when DeAnna named the part in her request
+  titles: string[];     // cover titles of every earlier PDF
+};
+
+// DeAnna names a part by its framework and the part, for example "5C Coaching" or "DRU CLEAR Execution".
+// The five AI Sales Mastery pillars are unique phrases, so they are found on their own.
+const FRAMEWORK_PATTERNS: Array<{ framework: string; alias: string; filler: string }> = [
+  { framework: 'DRU CLEAR™', alias: 'dru\\s*clear', filler: '' },
+  { framework: '5D Leadership', alias: '5\\s*d', filler: '(?:leadership\\s*)?' },
+  { framework: '5C Cultural DNA', alias: '5\\s*c', filler: '(?:cultural\\s*dna\\s*)?' },
+  { framework: 'AI Sales Mastery', alias: '(?:ai\\s*)?sales\\s*mastery', filler: '' },
+];
+const PART_PATTERNS: Array<{ part: string; key: string }> = [
+  { part: 'Culture Transformation', key: 'culture\\s*transformation' },
+  { part: 'Communication', key: 'communication' },
+  { part: 'Connection', key: 'connection' },
+  { part: 'Collaboration', key: 'collaboration' },
+  { part: 'Coaching', key: 'coaching' },
+  { part: 'Clarity', key: 'clarity' },
+  { part: 'Leadership', key: 'leadership' },
+  { part: 'Execution', key: 'execution' },
+  { part: 'Alignment', key: 'alignment' },
+  { part: 'Results', key: 'results' },
+  { part: 'Self', key: 'self' },
+  { part: 'People', key: 'people' },
+  { part: 'Team', key: 'team' },
+  { part: 'Organization', key: 'organi[sz]ation' },
+  { part: 'Visionary', key: 'visionary' },
+];
+const PILLAR_PATTERNS: Array<{ part: string; key: string }> = [
+  { part: 'Hyper-Personalized Outreach at Scale', key: 'hyper[\\s-]*personali[sz]ed\\s*outreach' },
+  { part: "Speak Your Client's Decision Language", key: 'decision\\s*language' },
+  { part: 'Predict Objections Before They Happen', key: 'predict\\s*objections' },
+  { part: 'Close with Confidence, Not Pressure', key: 'close\\s*with\\s*confidence' },
+  { part: 'Build Long-Term Client Relationships', key: 'long[\\s-]*term\\s*client' },
+];
+
+export function findNamedPart(text: string): number | null {
+  const t = String(text ?? '').toLowerCase();
+  for (const p of PILLAR_PATTERNS) {
+    if (new RegExp(p.key).test(t)) return ZARA_PARTS.findIndex(z => z.part === p.part) + 1;
+  }
+  for (const f of FRAMEWORK_PATTERNS) {
+    for (const p of PART_PATTERNS) {
+      const re = new RegExp(`\\b${f.alias}\\b™?[\\s:,\\-–—>]*${f.filler}[\\s:,\\-–—>]*\\b${p.key}\\b`);
+      if (!re.test(t)) continue;
+      const idx = ZARA_PARTS.findIndex(z => z.framework === f.framework && z.part === p.part);
+      if (idx >= 0) return idx + 1;
+    }
+  }
+  return null;
+}
+
+// Where the series stands: the part after the one on Zara's latest card, or the part DeAnna named.
+// A card DeAnna rejected does not count, so that part is written again.
+export async function getZaraSeriesState(task: string | null): Promise<ZaraSeriesState> {
+  const cards = await sbGet(
+    `approvals?agent_name=eq.${encodeURIComponent('Zara Ahmed')}&trigger_type=eq.${ZARA_TASK}&status=neq.rejected&created_at=gte.${ZARA_SERIES_START}&select=output,created_at&order=created_at.desc`
+  );
+  let last: number | null = null;
+  for (const c of cards) {
+    const m = /Series part:\s*(\d+)\s*of\s*20/i.exec(String(c.output ?? ''));
+    if (m) { last = Number(m[1]); break; }
+  }
+  const next = last !== null ? (last % ZARA_PARTS.length) + 1 : (cards.length % ZARA_PARTS.length) + 1;
+  const named = task ? findNamedPart(task) : null;
+  const n = named ?? next;
+
+  const published = await sbGet('weekly_pdfs?select=title&order=created_at.asc');
+  const titles: string[] = [];
+  for (const r of published) { const t = String(r.title ?? '').trim(); if (t) titles.push(t); }
+  for (const c of [...cards].reverse()) {
+    const m = /^\s*Cover title:\s*(.+)$/im.exec(String(c.output ?? ''));
+    if (m && m[1].trim()) titles.push(m[1].trim());
+  }
+  return { n, part: ZARA_PARTS[n - 1], named: named !== null, titles };
+}
+
+// Zara chooses the licensed course topic that connects most closely to the part, then the full Training Manual
+// and Instructor Guide for that topic are read for her.
+export async function fetchZaraSource(s: ZaraSeriesState): Promise<{ topic: string; text: string } | null> {
+  const rows = await sbGet('licensed_course_materials?status=eq.processed&select=licensed_title');
+  const topics = Array.from(new Set(rows.map(r => String(r.licensed_title ?? '').split(' - ')[0].trim()).filter(Boolean))).sort();
+  if (topics.length === 0) return null;
+  let picked: string | null = null;
+  try {
+    const reply = await askClaude(
+      'zara-series',
+      `You are Zara Ahmed, Content Architect for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. You are about to write the Accelerator Circle Bi-Weekly PDF on ${s.part.framework}, ${s.part.part}. DeAnna's licensed course library holds these topics:\n${topics.map(t => `- ${t}`).join('\n')}\n\nChoose the topic whose material connects most closely to ${s.part.framework}, ${s.part.part}, so you can write on it in DeAnna's own frameworks. Reply with the topic name exactly as listed.`,
+      60,
+      ZARA_MODEL
+    );
+    const answer = reply.replace(/^[-\s"']+|["'\s.]+$/g, '').toLowerCase();
+    picked = topics.find(t => t.toLowerCase() === answer) ?? topics.find(t => answer.includes(t.toLowerCase())) ?? null;
+  } catch (err) {
+    console.error('[zara-series] topic choice failed:', err);
+  }
+  if (!picked) return null;
+  const src = await fetchLessonSource(picked);
+  if (!src.text) return null;
+  return { topic: picked, text: src.text.slice(0, SOURCE_CHARS) };
+}
+
+// The words that go into Zara's instructions for this edition, for the Monday run and the run DeAnna starts.
+export function buildZaraSeriesBlock(s: ZaraSeriesState, source: { topic: string; text: string } | null): string {
+  const out: string[] = [];
+  out.push(
+    `This edition: part ${s.n} of 20 in the Accelerator Circle series, ${s.part.framework}, ${s.part.part}. The 20 parts run through DRU CLEAR™ (Clarity, Leadership, Execution, Alignment, Results), 5D Leadership (Self, People, Team, Organization, Visionary), 5C Cultural DNA (Communication, Connection, Collaboration, Coaching, Culture Transformation) and AI Sales Mastery (its five pillars); after the last part the series starts again at DRU CLEAR™, Clarity. This PDF holds 2 lessons, both written inside ${s.part.framework}, ${s.part.part}.`
+  );
+  out.push(
+    `Open your output with these two lines, then a blank line, then the lessons:\nSeries part: ${s.n} of 20\nCover title: [the title you write for this PDF, naming its lesson focus in a few words, the way earlier cover titles do]`
+  );
+  out.push(
+    s.titles.length > 0
+      ? `Earlier cover titles (every PDF so far):\n${s.titles.map(t => `- ${t}`).join('\n')}\nWrite a cover title that differs from each one above, and choose lessons that bring teaching those titles have not covered.`
+      : 'This is the first PDF in the series.'
+  );
+  if (source) {
+    out.push(
+      `Source material: DeAnna's licensed course library, topic "${source.topic}" (Training Manual and Instructor Guide, in full below). Read it and find what connects to ${s.part.framework}, ${s.part.part}. Write every lesson in DeAnna's voice and from DeAnna's own frameworks; the library gives you ideas, and the words, examples and stories are yours, fresh and brought up to date with AI woven in.\n\n----- ${source.topic} -----\n${source.text}\n----- end of source material -----`
+    );
+  }
+  return out.join('\n\n');
+}
+
+// The page-by-page format, shared by the Monday run and the run DeAnna starts.
+export const ZARA_LESSON_FORMAT = `Lesson pages — write 2 lessons, numbered LESSON 1 and LESSON 2. Each lesson holds these sections, in this order:
+
+LESSON [N] — a short headline naming the lesson (this becomes the page title)
+
+INSIGHT — the core teaching. Deep, specific, rooted inside the framework part above. This is where the strategic depth lives.
+
+WHAT IT LOOKS LIKE IN PRACTICE — a concrete second-person scene (a named moment, a Thursday meeting, a real interaction) showing the Insight in action. Specific and human.
+
+BE PROACTIVE — a concrete, forward-moving practice tied to the Insight, written in the same elevated, affirmative voice.
+
+THIS WEEK'S ACTION — 3 short one-line steps, each a single doable action a member can complete this week.
+
+REFLECTION — one powerful question that makes the member pause and answer for themselves.
+
+The page layout adds the Rate Yourself scale between INSIGHT and WHAT IT LOOKS LIKE IN PRACTICE, so your text moves straight from one to the other.`;
+
+// The last page of the PDF, in the order of the Part 2 summary page.
+export const ZARA_SUMMARY_PAGE = `Summary page — the last page of the PDF, in this order:
+
+Title — the cover title.
+
+Subtitle — one line.
+
+Opening — a short paragraph that draws the two lessons together.
+
+Lesson lines — one line per lesson, in the form "Lesson N: Headline. One sentence."
+
+WHAT IT LOOKS LIKE IN PRACTICE — a short second-person scene looking ahead.
+
+BE PROACTIVE — two or three sentences.
+
+THIS WEEK'S ACTION — 3 short lines.
+
+REFLECTION — one question that looks across both lessons.
+
+Closing lines — Want to continue on your DRU AI Transformation Pathway journey with a custom-made, just-for-you roadmap? Click here frameworks.druaiconsulting.com`;
