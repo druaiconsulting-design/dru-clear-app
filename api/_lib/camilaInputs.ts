@@ -21,8 +21,7 @@ import { chicagoWeekStart, chicagoWeekday, getWeekPosts } from './weekPosts.js';
 const IP_BUCKET = 'social-media-ip-content';
 const EXTRACT_URL = 'https://app.druaiconsulting.com/api/extract-docx';
 const MODEL = 'claude-haiku-4-5-20251001';
-const ITEM_CHARS = 600;        // each comment, request or reply is cut here
-const LEAD_CHARS = 60000;      // each of Aaliyah's leads (signal and fit reasoning) is cut here, the same as a chosen source
+const ITEM_CHARS = 60000;      // each lead, comment, request, post, question or reply is cut here, the same as a chosen source
 const OWN_BRIEF_CHARS = 2500;  // each of her own earlier briefs is cut here
 const SOURCE_CHARS = 60000;    // each chosen source is cut here
 const MAX_SOURCES = 3;
@@ -61,7 +60,7 @@ async function aaliyahLeads(): Promise<string> {
   const rows = await rest('prospect_opportunities?order=found_at.desc&limit=8&select=prospect_name,organization,signal_summary,fit_reasoning');
   if (!rows.length) return '';
   return `AALIYAH FOSTER — newest prospect leads (real people and organizations found by live web search):\n` +
-    rows.map(r => `- ${cut(r.prospect_name, 120)} (${cut(r.organization, 120)}): ${cut(r.signal_summary, LEAD_CHARS)} — ${cut(r.fit_reasoning, LEAD_CHARS)}`).join('\n');
+    rows.map(r => `- ${cut(r.prospect_name, 120)} (${cut(r.organization, 120)}): ${cut(r.signal_summary, ITEM_CHARS)} — ${cut(r.fit_reasoning, ITEM_CHARS)}`).join('\n');
 }
 
 async function socialComments(): Promise<string> {
