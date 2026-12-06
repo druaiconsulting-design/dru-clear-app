@@ -1099,6 +1099,32 @@ export default function AdminApprovals() {
     }
   };
 
+  // Header and footer wording for the PDF and Word downloads: each card names what it is for.
+  // Accelerator Circle weekly cards keep their own wording; a course card names the course; a Navigator
+  // card says For Navigator Members; every other card ends at All Rights Reserved.
+  const pdfIdentity = (approval: Approval) => {
+    const pill = PILL_LABELS[pillCategory(approval)] ?? "DRU AI Consulting";
+    if (approval.category === "acc_weekly_pdf" || approval.division === "Accelerator Circle") {
+      return {
+        coverTop: "ACCELERATOR CIRCLE  ·  WEEKLY DEEP DIVE",
+        headerBar: "DRU AI CONSULTING  ·  ACCELERATOR CIRCLE",
+        coverFoot: "© 2026 DRU AI Consulting  ·  For Accelerator Circle Members  ·  druaiconsulting.com",
+        pageFoot: "© 2026 DRU AI Consulting  ·  All Rights Reserved  ·  For Accelerator Circle Members",
+        fallbackTitle: "Accelerator Circle Weekly",
+      };
+    }
+    const audience = courseCardKind(approval) !== null
+      ? "From Confusion to Confidence with AI"
+      : (approval.division === "Community Connection" || /navigator/i.test(approval.task_brief ?? "")) ? "For Navigator Members" : "";
+    return {
+      coverTop: pill.toUpperCase(),
+      headerBar: `DRU AI CONSULTING  ·  ${pill.toUpperCase()}`,
+      coverFoot: `© 2026 DRU AI Consulting  ·  ${audience ? audience + "  ·  " : ""}druaiconsulting.com`,
+      pageFoot: `© 2026 DRU AI Consulting  ·  All Rights Reserved${audience ? "  ·  " + audience : ""}`,
+      fallbackTitle: pill,
+    };
+  };
+
   const downloadPDF = (approval: Approval): void => {
     try {
       const doc = new jsPDF({ unit: "pt", format: "letter" });
@@ -1124,7 +1150,7 @@ export default function AdminApprovals() {
       // "ACCELERATOR CIRCLE · WEEKLY DEEP DIVE"
       doc.setFont("helvetica","bold"); doc.setFontSize(7.5);
       doc.setTextColor(GOLD_R,GOLD_G,GOLD_B);
-      doc.text(spaced("ACCELERATOR CIRCLE  ·  WEEKLY DEEP DIVE"), PAGE_W/2, 38, { align:"center" });
+      doc.text(spaced(pdfIdentity(approval).coverTop), PAGE_W/2, 38, { align:"center" });
 
       // Task brief / issue line
       doc.setFont("helvetica","normal"); doc.setFontSize(7);
@@ -1143,7 +1169,7 @@ export default function AdminApprovals() {
       let contentStart = 0;
 
       // Title — first ## heading
-      let titleText = approval.task_brief ?? "Accelerator Circle Weekly";
+      let titleText = approval.task_brief ?? pdfIdentity(approval).fallbackTitle;
       if (paragraphs[0] && /^#{1,2}\s/.test(paragraphs[0])) {
         titleText = paragraphs[0].replace(/^#{1,2}\s*/,"").replace(/\*\*/g,"");
         contentStart = 1;
@@ -1181,7 +1207,7 @@ export default function AdminApprovals() {
 
       // Cover copyright
       doc.setFont("helvetica","normal"); doc.setFontSize(7); doc.setTextColor(170,170,170);
-      doc.text("© 2026 DRU AI Consulting  ·  For Accelerator Circle Members  ·  druaiconsulting.com", PAGE_W/2, PAGE_H-30, { align:"center" });
+      doc.text(pdfIdentity(approval).coverFoot, PAGE_W/2, PAGE_H-30, { align:"center" });
 
       // ── CONTENT PAGES ───────────────────────────────────────
       doc.addPage(); warmBg();
@@ -1195,7 +1221,7 @@ export default function AdminApprovals() {
         doc.setFillColor(NAVY_R,NAVY_G,NAVY_B); doc.rect(0,0,PAGE_W,28,"F");
         doc.setFillColor(GOLD_R,GOLD_G,GOLD_B); doc.rect(0,28,PAGE_W,1.5,"F");
         doc.setFont("helvetica","bold"); doc.setFontSize(6.5); doc.setTextColor(GOLD_R,GOLD_G,GOLD_B);
-        doc.text(spaced("DRU AI CONSULTING  ·  ACCELERATOR CIRCLE"), PAGE_W/2, 18, { align:"center" });
+        doc.text(spaced(pdfIdentity(approval).headerBar), PAGE_W/2, 18, { align:"center" });
         curY = 50;
       };
 
@@ -1321,7 +1347,7 @@ export default function AdminApprovals() {
         doc.setFillColor(NAVY_R,NAVY_G,NAVY_B); doc.rect(0, PAGE_H-34, PAGE_W, 34,"F");
         doc.setFont("helvetica","normal"); doc.setFontSize(6.5); doc.setTextColor(160,160,160);
         doc.text(
-          `© 2026 DRU AI Consulting  ·  All Rights Reserved  ·  For Accelerator Circle Members`,
+          pdfIdentity(approval).pageFoot,
           PAGE_W/2, PAGE_H-13, { align:"center" }
         );
       }
@@ -1402,7 +1428,7 @@ export default function AdminApprovals() {
       // ── Parse content ──
       const rawContent = (approval.edited_output || approval.output || "").trim();
       const lines = rawContent.split("\n");
-      let titleText = approval.task_brief ?? "Accelerator Circle Weekly";
+      let titleText = approval.task_brief ?? pdfIdentity(approval).fallbackTitle;
       let subtitleText = "";
       let bodyLines: string[] = [];
       let i = 0;
@@ -1431,7 +1457,7 @@ export default function AdminApprovals() {
             borders:{ top:{ style:BorderStyle.SINGLE, size:0, color:NAVY }, bottom:{ style:BorderStyle.SINGLE, size:0, color:NAVY },
               left:{ style:BorderStyle.SINGLE, size:0, color:NAVY }, right:{ style:BorderStyle.SINGLE, size:0, color:NAVY } },
             children:[
-              makeAccHeader("A C C E L E R A T O R  C I R C L E  ·  W E E K L Y  D E E P  D I V E"),
+              makeAccHeader(pdfIdentity(approval).coverTop.split(/ +/).map((w: string) => w === "·" ? w : w.split("").join(" ")).join("  ")),
               new DocxParagraph({ alignment:AlignmentType.CENTER, children:[new TextRun({ text:(approval.task_brief??"").toUpperCase(), color:"CCCCCC", size:14, font:"Inter", characterSpacing:60 })] }),
               new DocxParagraph({ alignment:AlignmentType.CENTER, children:[new TextRun({ text:"D R U  A I  C O N S U L T I N G", bold:true, color:GOLD, size:15, font:"Inter", characterSpacing:80 })] }),
             ]
@@ -1443,7 +1469,7 @@ export default function AdminApprovals() {
         makeAuthor("DRU AI Consulting  ·  AI Authority", true),
         makeGoldRule(),
         new DocxParagraph({ alignment:AlignmentType.CENTER, spacing:{ before:80, after:0 },
-          children:[new TextRun({ text:"© 2026 DRU AI Consulting  ·  For Accelerator Circle Members  ·  druaiconsulting.com", color:LIGHT, size:14, font:"Inter" })] }),
+          children:[new TextRun({ text:pdfIdentity(approval).coverFoot, color:LIGHT, size:14, font:"Inter" })] }),
       ];
 
       // ── Body content ──
@@ -1525,7 +1551,7 @@ export default function AdminApprovals() {
             left:{ style:BorderStyle.SINGLE, size:0, color:NAVY }, right:{ style:BorderStyle.SINGLE, size:0, color:NAVY } },
           children:[
             new DocxParagraph({ alignment:AlignmentType.CENTER,
-              children:[new TextRun({ text:"© 2026 DRU AI Consulting  ·  All Rights Reserved  ·  For Accelerator Circle Members", color:"AAAAAA", size:14, font:"Inter" })] }),
+              children:[new TextRun({ text:pdfIdentity(approval).pageFoot, color:"AAAAAA", size:14, font:"Inter" })] }),
           ]
         })]})]}));
 
@@ -3278,7 +3304,7 @@ export default function AdminApprovals() {
                       {(approval.output || approval.edited_output) && editingId !== approval.id && !isCorrections && (
                         <button onClick={() => downloadPDF(approval)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(212,175,55,0.5)", background:"transparent", color:"#D4AF37", letterSpacing:"0.06em" }}>↓ PDF</button>
                       )}
-                      {(approval.output || approval.edited_output) && editingId !== approval.id && approval.category === "acc_weekly_pdf" && (
+                      {(approval.output || approval.edited_output) && editingId !== approval.id && !isCorrections && (
                         <button onClick={() => downloadDOCX(approval)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.4)", background:"transparent", color:"#0A2342", letterSpacing:"0.06em" }}>↓ DOCX</button>
                       )}
                     </div>
