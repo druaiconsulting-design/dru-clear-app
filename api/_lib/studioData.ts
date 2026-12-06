@@ -22,18 +22,24 @@ export const SCENE_TEXT_FIELDS = [
 
 export const SCENE_COLUMNS = ['id', 'position', 'start_s', 'end_s', ...SCENE_TEXT_FIELDS].join(',')
 
+// What a new scene starts with in `extra`: the text in its clip box on the Video step, when there is one.
+export const clipExtra = (direction: unknown): Record<string, unknown> =>
+  typeof direction === 'string' && direction.trim() ? { video_prompt: direction.trim() } : {}
+
 // Saves the project's current scenes as a version DeAnna can look at and restore.
 export async function snapshotScript(cfg: Cfg, projectId: string, label: string, extra?: Record<string, unknown>): Promise<boolean> {
   const [scenes, proj] = await Promise.all([
-    rest(cfg, `micro_drama_scenes?project_id=eq.${projectId}&select=${SCENE_COLUMNS.replace('id,', '')}&order=position.asc`),
+    rest(cfg, `micro_drama_scenes?project_id=eq.${projectId}&select=${SCENE_COLUMNS.replace('id,', '')},extra&order=position.asc`),
     rest(cfg, `micro_drama_projects?id=eq.${projectId}&select=settings`),
   ])
   if (!scenes.ok || !Array.isArray(scenes.body) || scenes.body.length === 0) return false
   const film = proj.ok && proj.body?.[0]?.settings?.film ? proj.body[0].settings.film : null
+  // A version keeps each scene's text and clip box; pictures, recordings and clips are not part of it.
+  const kept = (scenes.body as any[]).map(({ extra: x, ...s }) => ({ ...s, ...(typeof x?.video_prompt === 'string' ? { video_prompt: x.video_prompt } : {}) }))
   const saved = await rest(cfg, 'micro_drama_versions', {
     method: 'POST',
     headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ project_id: projectId, kind: 'script', label: label.slice(0, 160), snapshot: { scenes: scenes.body, film, ...(extra || {}) } }),
+    body: JSON.stringify({ project_id: projectId, kind: 'script', label: label.slice(0, 160), snapshot: { scenes: kept, film, ...(extra || {}) } }),
   })
   return saved.ok
 }

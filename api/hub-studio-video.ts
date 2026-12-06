@@ -9,13 +9,13 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { randomUUID } from 'node:crypto'
-import { fail, supabaseConfig, requireAdmin, findEnv, namesMatching, providerMessage, logActivity } from './_lib/hubShared.js'
+import { fail, supabaseConfig, requireAdmin, providerMessage, logActivity } from './_lib/hubShared.js'
+import { HF, higgsAuth, needsFunds } from './_lib/higgsfield.js'
 import { rest, UUID, type Cfg } from './_lib/studioData.js'
 import { saveStudioFile, readStudioFile, deleteStudioFile, signPaths } from './_lib/studioImages.js'
 
 export const config = { maxDuration: 300 }
 
-const HF = 'https://api.higgsfield.ai'
 const MODEL_PATH = 'bytedance/seedance-2.5/image-to-video'
 // Measured on the real Higgsfield bill (Nov 9, 2026): a 6-second 720p clip with sound off cost $2.36, which is $0.3933 per second.
 // Other resolutions, and clips with sound, have not been measured, so they use the same rate as an estimate.
@@ -32,17 +32,6 @@ const clampLength = (n: unknown, fallback: number) => {
 async function one(cfg: Cfg, table: string, id: string, select = '*'): Promise<any | null> {
   const r = await rest(cfg, `${table}?id=eq.${id}&select=${select}`)
   return r.ok && Array.isArray(r.body) ? r.body[0] || null : null
-}
-
-// The Higgsfield credential is "KEY_ID:KEY_SECRET". It can be saved whole in HIGGSFIELD_API_KEY, or as the key id there and the secret in a second variable.
-function higgsAuth(): { ok: true; header: string } | { ok: false; error: string } {
-  const key = findEnv(['HIGGSFIELD_API_KEY', 'VITE_HIGGSFIELD_API_KEY', 'HF_KEY', 'HF_CREDENTIALS'], /HIGGS|^HF_/, /SECRET/)
-  const seen = namesMatching(/HIGGS|^HF_/)
-  if (!key) return { ok: false, error: `Higgsfield is not connected yet. This app cannot see the Higgsfield key (looked for HIGGSFIELD_API_KEY). Higgsfield variables it can see: ${seen.length ? seen.join(', ') : 'none'}.` }
-  if (key.value.includes(':')) return { ok: true, header: `Key ${key.value}` }
-  const secret = findEnv(['HIGGSFIELD_API_SECRET', 'HIGGSFIELD_API_KEY_SECRET', 'VITE_HIGGSFIELD_API_SECRET', 'HF_API_KEY_SECRET', 'HF_SECRET'], /(HIGGS|^HF_).*SECRET/)
-  if (secret) return { ok: true, header: `Key ${key.value}:${secret.value}` }
-  return { ok: false, error: `Higgsfield's credential is incomplete. The API needs the Key ID and the Secret written together as KEY_ID:KEY_SECRET in ${key.name}, or the Secret saved in a second variable named HIGGSFIELD_API_SECRET. Higgsfield variables this app can see: ${seen.join(', ')}.` }
 }
 
 const defaultPrompt = (s: any) => [
@@ -72,8 +61,6 @@ async function syncVideoStep(cfg: Cfg, projectId: string): Promise<string[]> {
 
 const patchExtra = (cfg: Cfg, sceneId: string, extra: Record<string, unknown>) =>
   rest(cfg, `micro_drama_scenes?id=eq.${sceneId}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ extra }) })
-
-const needsFunds = (status: number, msg: string) => status === 401 || status === 402 || status === 403 || status === 429 || /credit|balance|fund|billing|insufficient|payment/i.test(msg)
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') return fail(res, 405, 'Method not allowed')

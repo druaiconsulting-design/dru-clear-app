@@ -3,7 +3,7 @@
 //   GET  → the faces (her twin DeAnna R Upshaw-ai, her My Looks pictures, the video team, Raymond Holloway)
 //          and her saved HeyGen voice. The twin's picture is read from HeyGen with the saved
 //          HEYGEN_AVATAR_LOOK_ID. ElevenLabs voices come from /api/hub-elevenlabs.
-//   GET  ?approval_id=<card> → the card's direction note (fills the Movement box) and its estimated length and cost.
+//   GET  ?approval_id=<card> → the card's HeyGen_movement (fills the Movement box) and its estimated length and cost.
 //   GET  ?view=line → Travis's Line: what is waiting, being made or stopped, and today's use of the daily limit.
 //   POST {approval_id, face, voice_source, voice_id, voice_name?, movement?} → places the script in Travis's
 //          line (travis_video_production, status 'waiting') with those choices, and marks the card approved.
@@ -133,8 +133,8 @@ async function scriptCard(cfg: Cfg, id: string): Promise<any | null> {
 }
 
 function cardDetails(card: any) {
-  const { script, treatment, settings } = parseCard(card.edited_output || card.output || '')
-  return { script, treatment, settings }
+  const { script, heygenMovement, settings } = parseCard(card.edited_output || card.output || '')
+  return { script, heygenMovement, settings }
 }
 
 async function today(cfg: Cfg): Promise<{ spent: number; limit: number }> {
@@ -191,11 +191,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!UUID.test(id)) return fail(res, 400, 'That card was not found.')
         const card = await scriptCard(cfg, id)
         if (!card) return fail(res, 404, 'That video script card was not found.')
-        const { script, treatment, settings } = cardDetails(card)
+        const { script, heygenMovement, settings } = cardDetails(card)
         const { seconds, cost } = estimateRender(script)
         const heygenSpeed = estimateRender(script, settings.voice_speed)
         return res.status(200).json({
-          ok: true, movement: treatment.slice(0, MOVEMENT_MAX), movement_max: MOVEMENT_MAX, limit: DAILY_LIMIT,
+          ok: true, movement: heygenMovement.slice(0, MOVEMENT_MAX), movement_max: MOVEMENT_MAX, limit: DAILY_LIMIT,
           seconds: Math.round(seconds), cost, too_long: cost > DAILY_LIMIT ? tooLong(seconds, cost) : null,
           heygen_seconds: Math.round(heygenSpeed.seconds), heygen_cost: heygenSpeed.cost,
           heygen_too_long: heygenSpeed.cost > DAILY_LIMIT ? tooLong(heygenSpeed.seconds, heygenSpeed.cost) : null,

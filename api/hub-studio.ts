@@ -24,7 +24,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { fail, supabaseConfig, requireAdmin, elevenKey, heygenKey } from './_lib/hubShared.js'
-import { rest, UUID, SCENE_COLUMNS, SCENE_TEXT_FIELDS, snapshotScript, type Cfg } from './_lib/studioData.js'
+import { rest, UUID, SCENE_COLUMNS, SCENE_TEXT_FIELDS, snapshotScript, type Cfg, clipExtra } from './_lib/studioData.js'
 import { syncPictureSteps } from './_lib/studioImages.js'
 
 export const config = { maxDuration: 30 }
@@ -382,6 +382,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let at = ordered.length
         if (action === 'duplicate_scene') {
           for (const k of [...SCENE_TEXT_FIELDS, 'start_s', 'end_s']) blank[k] = scene[k]
+          blank.extra = clipExtra(scene.extra?.video_prompt)
           at = ordered.findIndex(s => s.id === scene.id) + 1
         } else {
           const after = Math.max(0, Math.min(ordered.length, Number(body.after_position) || 0))
@@ -431,6 +432,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         body: JSON.stringify(scenes.map((s, i) => {
           const row: Record<string, unknown> = { project_id: projectId, position: i + 1, start_s: s.start_s ?? 0, end_s: s.end_s ?? 0 }
           for (const k of SCENE_TEXT_FIELDS) row[k] = s[k] ?? null
+          row.extra = clipExtra(s.video_prompt)
           return row
         })),
       })

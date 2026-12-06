@@ -4,12 +4,14 @@ import AdminLayout from "../components/AdminLayout";
 import { callApi } from "../lib/adminApi";
 import MyLooks from "../components/MyLooks";
 import TravisLine from "../components/TravisLine";
+import { MOVEMENT_MAX, HEYGEN_MOVEMENT_FORMAT, characterCount } from "../lib/videoCard";
+import { readHiggsJob, joinParts, type HiggsJob } from "../lib/joinParts";
 
 // ─── Video Hub ────────────────────────────────────────────────────────────────
 // Originals live in the private Supabase bucket `hub-videos` (admin login only).
 // Each video (or voice-over) has one row in `video_hub_items`. Copies go to Bunny on request.
 // Sections: Travis's Line (Send to Travis), My Looks (her pictures), Travis's Videos (HeyGen, with HeyGen or
-// ElevenLabs voices), manual upload, and Video Que.
+// ElevenLabs voices, or Higgsfield with ElevenLabs voices), manual upload, and Video Que.
 
 const BUCKET = "hub-videos";
 
@@ -133,7 +135,11 @@ const SIZE_OPTIONS: { value: string; label: string }[] = [
   { value: "1:1", label: "Square (1:1)" },
 ];
 const VOICE_OVER_LIMIT = 10000;
-const MOVEMENT_MAX = 1200;
+type Maker = "heygen" | "higgsfield";
+const MAKER_LABEL: Record<Maker, string> = { heygen: "HeyGen", higgsfield: "Higgsfield" };
+const HIGGS_RESOLUTIONS = ["480p", "720p", "1080p"];
+const HIGGSFIELD_DIRECTION_FORMAT = "The action first, then the camera move in film terms (push in, pull back wide, arc shot), then the mood.";
+interface HiggsEstimate { clips: number; seconds: number; estimate_usd: number }
 
 // Upload with real progress (supabase-js standard upload has no progress callback).
 function uploadWithProgress(
@@ -186,7 +192,15 @@ export default function AdminVideoHub() {
   const [sending, setSending] = useState<{ id: string; dest: Destination } | null>(null);
   const [sendMenuId, setSendMenuId] = useState<string | null>(null);
 
-  // Travis's Videos (HeyGen)
+  // Travis's Videos (HeyGen or Higgsfield)
+  const [tvMaker, setTvMaker] = useState<Maker>("heygen");
+  const [tvDirection, setTvDirection] = useState("");
+  const [tvRes, setTvRes] = useState("720p");
+  const [tvEstimate, setTvEstimate] = useState<HiggsEstimate | null>(null);
+  const [joining, setJoining] = useState<{ id: string; stage: string } | null>(null);
+  const [retryId, setRetryId] = useState<string | null>(null);
+  const [queNote, setQueNote] = useState<{ id: string; kind: "ok" | "error"; text: string } | null>(null);
+  const joinCanvas = useRef<HTMLCanvasElement>(null);
   const [tvAgents, setTvAgents] = useState<AgentChoice[]>([]);
   const [tvVoices, setTvVoices] = useState<Choice[]>([]);
   const [tvLoadError, setTvLoadError] = useState<string | null>(null);
@@ -261,23 +275,27 @@ export default function AdminVideoHub() {
     })();
   }, []);
 
-  // While any HeyGen video is still being made, ask HeyGen every 30 seconds; finished ones land in Video Que.
+  // While any video is still being made, ask its maker every 30 seconds; finished ones land in Video Que.
   const checking = useRef(false);
-  const anyMaking = items.some(i => i.status === "making" || i.status === "saving");
+  const stillOut = (source: string) => items.some(i => i.source === source && (i.status === "making" || i.status === "saving"));
+  const heygenOut = stillOut("heygen");
+  const higgsOut = stillOut("higgsfield");
   useEffect(() => {
-    if (!anyMaking) return;
+    if (!heygenOut && !higgsOut) return;
     const run = async () => {
       if (checking.current) return;
       checking.current = true;
       try {
-        const r = await callApi("/api/hub-heygen", { method: "POST", body: { action: "check" } });
-        if (r.ok) {
-          const problems: string[] = r.body.problems || [];
-          setTvCheckNote(problems.length ? problems.join(" · ") : null);
-          if ((r.body.finished || 0) > 0 || (r.body.failed || 0) > 0) await loadItems();
-        } else {
-          setTvCheckNote(r.body?.error || `Checking HeyGen failed (${r.status}).`);
+        const notes: string[] = [];
+        let changed = false;
+        for (const maker of [heygenOut && "heygen", higgsOut && "higgsfield"].filter(Boolean) as Maker[]) {
+          const r = await callApi(`/api/hub-${maker}`, { method: "POST", body: { action: "check" } });
+          if (!r.ok) { notes.push(r.body?.error || `Checking ${MAKER_LABEL[maker]} failed (${r.status}).`); continue; }
+          notes.push(...(r.body.problems || []));
+          if ((r.body.finished || 0) + (r.body.failed || 0) + (r.body.progressed || 0) > 0) changed = true;
         }
+        setTvCheckNote(notes.length ? notes.join(" · ") : null);
+        if (changed) await loadItems();
       } finally {
         checking.current = false;
       }
@@ -285,7 +303,83 @@ export default function AdminVideoHub() {
     run();
     const t = setInterval(run, 30000);
     return () => clearInterval(t);
-  }, [anyMaking, loadItems]);
+  }, [heygenOut, higgsOut, loadItems]);
+
+  // Higgsfield speaks with ElevenLabs recordings, so a HeyGen voice is swapped for an ElevenLabs one.
+  useEffect(() => {
+    if (tvMaker === "higgsfield" && !tvVoice.startsWith("el:")) setTvVoice(voVoices[0] ? `el:${voVoices[0].voice_id}` : "");
+  }, [tvMaker, tvVoice, voVoices]);
+
+  // A changed script, resolution or maker needs a new "Make this one?".
+  useEffect(() => { setTvConfirm(false); }, [tvScript, tvRes, tvMaker]);
+
+  const startHiggsfield = async () => {
+    setTvConfirm(false);
+    setTvBusy(true);
+    setTvMessage(null);
+    const name = tvTitle.trim();
+    const r = await callApi("/api/hub-higgsfield", {
+      method: "POST",
+      body: {
+        action: "create", title: tvTitle, script: tvScript, agent_id: tvAvatar, voice_id: tvVoice.slice(3),
+        voice_name: voVoices.find(v => v.voice_id === tvVoice.slice(3))?.name,
+        aspect_ratio: tvSize, video_type: tvType, resolution: tvRes, direction: tvDirection,
+      },
+    });
+    setTvBusy(false);
+    await loadItems();
+    if (!r.ok) return setTvMessage({ kind: "error", text: r.body?.error || `Higgsfield could not start the video (${r.status}). Look in Video Que before trying again.` });
+    if (r.body.warning) {
+      setTvMessage({ kind: "error", text: `“${name}” was only partly started: ${r.body.warning} It is in Video Que, where the missing clip can be made again.` });
+    } else {
+      setTvMessage({ kind: "ok", text: `“${name}” is being made. It shows in Video Que as Making…${r.body.clips > 1 ? ` When all ${r.body.clips} clips are ready, press Join the parts there.` : " and lands there when Higgsfield finishes."}` });
+    }
+    setTvTitle(""); setTvScript(""); setTvDirection("");
+  };
+
+  const join = async (item: HubItem, job: HiggsJob) => {
+    setQueNote(null);
+    setJoining({ id: item.id, stage: "Getting ready…" });
+    let uploaded = "";
+    try {
+      await new Promise(resolve => setTimeout(resolve, 60));
+      if (!joinCanvas.current) throw new Error("The page was not ready. Press Join the parts again.");
+      const film = await joinParts(job, joinCanvas.current, stage => setJoining({ id: item.id, stage }));
+      setJoining({ id: item.id, stage: "Saving the joined video…" });
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token;
+      if (!token) throw new Error("You are signed out. Sign in again and retry.");
+      const ext = film.mime === "video/mp4" ? "mp4" : "webm";
+      const path = `${new Date().getFullYear()}/${crypto.randomUUID()}-${safeName(item.title)}.${ext}`;
+      const file = new File([film.blob], `${safeName(item.title)}.${ext}`, { type: film.mime });
+      await uploadWithProgress(path, file, token, pct => setJoining({ id: item.id, stage: `Saving the joined video… ${pct}%` }));
+      uploaded = path;
+      const r = await callApi("/api/hub-higgsfield", {
+        method: "POST",
+        body: { action: "joined", item_id: item.id, storage_path: path, length_seconds: film.seconds, file_size_bytes: file.size, mime_type: film.mime },
+      });
+      if (!r.ok) throw new Error(r.body?.error || `The joined video could not be recorded (${r.status}).`);
+      uploaded = "";
+      if (film.silent.length) setQueNote({ id: item.id, kind: "error", text: `Joined, but clip ${film.silent.join(", ")} came back from Higgsfield without sound.` });
+      await loadItems();
+    } catch (e) {
+      if (uploaded) await supabase.storage.from(BUCKET).remove([uploaded]);
+      setQueNote({ id: item.id, kind: "error", text: e instanceof Error ? e.message : "The clips could not be joined." });
+    } finally {
+      setJoining(null);
+    }
+  };
+
+  const sendAgain = async (item: HubItem) => {
+    setRetryId(null);
+    setQueNote(null);
+    setBusyId(item.id);
+    const r = await callApi("/api/hub-higgsfield", { method: "POST", body: { action: "retry", item_id: item.id } });
+    setBusyId(null);
+    const problem = !r.ok ? r.body?.error || `Higgsfield could not be asked again (${r.status}).` : r.body.warning;
+    if (problem) setQueNote({ id: item.id, kind: "error", text: problem });
+    await loadItems();
+  };
 
   const startHeygen = async () => {
     setTvConfirm(false);
@@ -307,12 +401,20 @@ export default function AdminVideoHub() {
     await loadItems();
   };
 
-  const askHeygenConfirm = () => {
+  const askConfirm = async () => {
     setTvMessage(null);
     if (!tvTitle.trim()) return setTvMessage({ kind: "error", text: "Give the video a title." });
     if (!tvScript.trim()) return setTvMessage({ kind: "error", text: "Paste a script first." });
     if (!tvAvatar) return setTvMessage({ kind: "error", text: "Choose a face." });
     if (!tvVoice) return setTvMessage({ kind: "error", text: "Choose a voice." });
+    if (tvMaker === "higgsfield") {
+      setTvBusy(true);
+      const r = await callApi("/api/hub-higgsfield", { method: "POST", body: { action: "plan", script: tvScript, resolution: tvRes } });
+      setTvBusy(false);
+      if (!r.ok) return setTvMessage({ kind: "error", text: r.body?.error || `The cost could not be worked out (${r.status}).` });
+      setTvEstimate({ clips: r.body.clips, seconds: r.body.seconds, estimate_usd: r.body.estimate_usd });
+      return setTvConfirm(true);
+    }
     if (tvVoice.startsWith("el:") && tvScript.trim().length > VOICE_OVER_LIMIT) {
       return setTvMessage({ kind: "error", text: `This script is ${tvScript.trim().length.toLocaleString()} characters. ElevenLabs reads up to ${VOICE_OVER_LIMIT.toLocaleString()} at a time. Shorten it or split it into two videos.` });
     }
@@ -424,6 +526,14 @@ export default function AdminVideoHub() {
 
   const remove = async (item: HubItem) => {
     setBusyId(item.id);
+    if (item.source === "higgsfield" && readHiggsJob(item.provider_video_id)) {
+      const r = await callApi("/api/hub-higgsfield", { method: "POST", body: { action: "delete", item_id: item.id } });
+      setBusyId(null);
+      setConfirmDelete(null);
+      if (!r.ok) return setMessage({ kind: "error", text: r.body?.error || `The video could not be removed (${r.status}).` });
+      if (playing?.id === item.id) setPlaying(null);
+      return loadItems();
+    }
     if (item.storage_path) {
       const { error: sErr } = await supabase.storage.from(BUCKET).remove([item.storage_path]);
       if (sErr) {
@@ -485,9 +595,16 @@ export default function AdminVideoHub() {
         <section style={{ background: "#FAFAF8", border: "1px solid rgba(212,175,55,0.4)", borderRadius: 12, padding: "1.25rem", marginBottom: "1.5rem" }}>
           <h2 style={{ fontFamily: "'Playfair Display', serif", color: NAVY, fontSize: "1.1rem", margin: "0 0 0.2rem" }}>Travis's Videos</h2>
           <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.75rem", color: "rgba(10,35,66,0.55)", margin: "0 0 0.9rem" }}>
-            Paste a script, choose the software, and Travis makes the video. The finished video lands in Video Que below.
+            Choose the software, paste a script, and Travis makes the video. The finished video lands in Video Que below.
           </p>
           {tvLoadError && <p role="alert" style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.78rem", color: "#B3261E", margin: "0 0 0.8rem" }}>{tvLoadError}</p>}
+          <div role="group" aria-label="Software" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: "0.9rem" }}>
+            <span style={{ ...label, marginBottom: 0 }}>Software</span>
+            {(Object.keys(MAKER_LABEL) as Maker[]).map(m => (
+              <button key={m} type="button" aria-pressed={tvMaker === m} style={btn(tvMaker === m, tvBusy)} disabled={tvBusy}
+                onClick={() => { setTvMaker(m); setTvMessage(null); }}>{MAKER_LABEL[m]}</button>
+            ))}
+          </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.9rem" }}>
             <div>
               <label style={label} htmlFor="tv-title">Title</label>
@@ -532,14 +649,14 @@ export default function AdminVideoHub() {
             </div>
             <div>
               <label style={label} htmlFor="tv-voice">Voice</label>
-              <select id="tv-voice" style={input} value={tvVoice} onChange={e => setTvVoice(e.target.value)} disabled={tvBusy || (tvVoices.length === 0 && voVoices.length === 0)}>
+              <select id="tv-voice" style={input} value={tvVoice} onChange={e => setTvVoice(e.target.value)} disabled={tvBusy || (voVoices.length === 0 && (tvMaker === "higgsfield" || tvVoices.length === 0))}>
                 {tvVoices.length === 0 && voVoices.length === 0 && <option value="">No voices found</option>}
                 {voVoices.length > 0 && (
                   <optgroup label="ElevenLabs voices">
                     {voVoices.map(v => <option key={`el:${v.voice_id}`} value={`el:${v.voice_id}`}>ElevenLabs · {v.name}{v.category ? ` · ${v.category}` : ""}</option>)}
                   </optgroup>
                 )}
-                {tvVoices.length > 0 && (
+                {tvMaker === "heygen" && tvVoices.length > 0 && (
                   <optgroup label="HeyGen voices">
                     {tvVoices.map(v => <option key={`hg:${v.id}`} value={`hg:${v.id}`}>HeyGen · {v.label}</option>)}
                   </optgroup>
@@ -563,18 +680,37 @@ export default function AdminVideoHub() {
                 );
               })()}
             </div>
+            {tvMaker === "higgsfield" && (
+              <div>
+                <label style={label} htmlFor="tv-res">Resolution</label>
+                <select id="tv-res" style={input} value={tvRes} onChange={e => setTvRes(e.target.value)} disabled={tvBusy}>
+                  {HIGGS_RESOLUTIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+            )}
           </div>
           <div style={{ marginTop: "0.9rem" }}>
             <label style={label} htmlFor="tv-script">Script</label>
             <textarea id="tv-script" style={{ ...input, minHeight: 150, resize: "vertical", fontFamily: "'Inter', sans-serif" }}
               value={tvScript} onChange={e => setTvScript(e.target.value)} disabled={tvBusy} placeholder="Paste the script here" />
           </div>
-          <div style={{ marginTop: "0.9rem" }}>
-            <label style={label} htmlFor="tv-movement">Movement (gestures, expression, posture)</label>
-            <textarea id="tv-movement" style={{ ...input, minHeight: 70, resize: "vertical", fontFamily: "'Inter', sans-serif" }} maxLength={MOVEMENT_MAX}
-              value={tvMovement} onChange={e => setTvMovement(e.target.value)} disabled={tvBusy} placeholder="Optional" />
-            <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "rgba(10,35,66,0.55)", margin: "0.35rem 0 0" }}>Outfit and background come from the picture you choose.</p>
-          </div>
+          {tvMaker === "heygen" ? (
+            <div style={{ marginTop: "0.9rem" }}>
+              <label style={label} htmlFor="tv-movement">HeyGen_movement (gestures, expression, posture)</label>
+              <textarea id="tv-movement" style={{ ...input, minHeight: 110, resize: "vertical", fontFamily: "'Inter', sans-serif" }} maxLength={MOVEMENT_MAX}
+                value={tvMovement} onChange={e => setTvMovement(e.target.value)} disabled={tvBusy} placeholder={HEYGEN_MOVEMENT_FORMAT} />
+              <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "rgba(10,35,66,0.55)", margin: "0.35rem 0 0" }}>{characterCount(tvMovement)} · HeyGen's format: {HEYGEN_MOVEMENT_FORMAT}</p>
+              <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "rgba(10,35,66,0.55)", margin: "0.2rem 0 0" }}>Left empty, HeyGen chooses the movement. Outfit and background come from the picture you choose.</p>
+            </div>
+          ) : (
+            <div style={{ marginTop: "0.9rem" }}>
+              <label style={label} htmlFor="tv-direction">Higgsfield_direction (what moves in the video)</label>
+              <textarea id="tv-direction" style={{ ...input, minHeight: 110, resize: "vertical", fontFamily: "'Inter', sans-serif" }}
+                value={tvDirection} onChange={e => setTvDirection(e.target.value)} disabled={tvBusy} placeholder={HIGGSFIELD_DIRECTION_FORMAT} />
+              <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "rgba(10,35,66,0.55)", margin: "0.35rem 0 0" }}>Higgsfield's format: {HIGGSFIELD_DIRECTION_FORMAT} The video starts from the picture you choose.</p>
+              <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "rgba(10,35,66,0.55)", margin: "0.2rem 0 0" }}>Each Higgsfield clip runs up to 30 seconds. A longer script is split between sentences, and you join the clips in Video Que.</p>
+            </div>
+          )}
           {voLoadError && (
             <p role="alert" style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "#B3261E", margin: "0.6rem 0 0" }}>ElevenLabs voices are not available: {voLoadError}</p>
           )}
@@ -585,20 +721,19 @@ export default function AdminVideoHub() {
             {tvConfirm ? (
               <>
                 <span style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.78rem", color: NAVY }}>
-                  {tvVoice.startsWith("el:")
-                    ? "ElevenLabs uses characters and HeyGen charges credits for each video. Make this one?"
-                    : "HeyGen charges credits for each video. Make this one?"}
+                  {tvMaker === "higgsfield" && tvEstimate
+                    ? `${tvEstimate.clips} clip${tvEstimate.clips === 1 ? "" : "s"}, about ${tvEstimate.seconds} seconds at ${tvRes}: estimated $${tvEstimate.estimate_usd.toFixed(2)} on your Higgsfield API account, plus ElevenLabs characters. This is outside the $10 daily limit. Make this one?`
+                    : tvVoice.startsWith("el:")
+                      ? "ElevenLabs uses characters and HeyGen charges credits for each video. Make this one?"
+                      : "HeyGen charges credits for each video. Make this one?"}
                 </span>
-                <button style={btn(true, tvBusy)} disabled={tvBusy} onClick={startHeygen}>Yes, make it</button>
+                <button style={btn(true, tvBusy)} disabled={tvBusy} onClick={tvMaker === "higgsfield" ? startHiggsfield : startHeygen}>Yes, make it</button>
                 <button style={btn(false)} onClick={() => setTvConfirm(false)}>Cancel</button>
               </>
             ) : (
-              <>
-                <button style={btn(true, tvBusy || !!tvLoadError)} disabled={tvBusy || !!tvLoadError} onClick={askHeygenConfirm}>
-                  {tvBusy ? "Starting…" : "HeyGen"}
-                </button>
-                <button style={btn(false, true)} disabled title="Higgsfield comes in a later step">Higgsfield — coming next</button>
-              </>
+              <button style={btn(true, tvBusy || !!tvLoadError)} disabled={tvBusy || !!tvLoadError} onClick={askConfirm}>
+                {tvBusy ? "Working…" : `Make with ${MAKER_LABEL[tvMaker]}`}
+              </button>
             )}
             {tvMessage && (
               <span role="status" style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.78rem", color: tvMessage.kind === "ok" ? "#1B6E3C" : "#B3261E" }}>{tvMessage.text}</span>
@@ -685,16 +820,49 @@ export default function AdminVideoHub() {
                           ? `Voice-over · ${SOURCE_LABEL[item.source] || item.source} · ${formatLength(item.length_seconds)} · ${formatBytes(item.file_size_bytes)} · ${new Date(item.created_at).toLocaleDateString()}`
                           : `${TYPE_LABEL[item.video_type]} · ${SOURCE_LABEL[item.source] || item.source} · ${item.status === "ready" ? `${formatLength(item.length_seconds)} · ` : ""}${item.aspect_ratio || "size unknown"} · ${item.status === "ready" ? `${formatBytes(item.file_size_bytes)} · ` : ""}${new Date(item.created_at).toLocaleDateString()}`}
                       </p>
-                      {(item.status === "making" || item.status === "saving") && (
-                        <p role="status" style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.74rem", color: "#8A6D00", margin: "5px 0 0" }}>
-                          Making… HeyGen is creating this video. This page checks every 30 seconds and the video lands here when it is done.
-                        </p>
-                      )}
-                      {item.status === "failed" && (
-                        <p role="alert" style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.74rem", color: "#B3261E", margin: "5px 0 0" }}>
-                          HeyGen could not make this video: {item.error_detail || "no reason given"}
-                        </p>
-                      )}
+                      {(() => {
+                        const job = item.source === "higgsfield" ? readHiggsJob(item.provider_video_id) : null;
+                        const maker = SOURCE_LABEL[item.source] || item.source;
+                        const done = job ? job.parts.filter(p => p.status === "done").length : 0;
+                        const again = job ? job.parts.filter(p => p.status === "failed") : [];
+                        const line: React.CSSProperties = { fontFamily: "'Inter', sans-serif", fontSize: "0.74rem", margin: "5px 0 0" };
+                        return (
+                          <>
+                            {(item.status === "making" || item.status === "saving") && (
+                              <p role="status" style={{ ...line, color: "#8A6D00" }}>
+                                Making… {maker} is creating this video{job && job.parts.length > 1 ? ` (${done} of ${job.parts.length} clips ready)` : ""}. This page checks every 30 seconds.
+                              </p>
+                            )}
+                            {item.status === "joining" && job && (
+                              <div>
+                                <p role="status" style={{ ...line, color: "#8A6D00" }}>
+                                  {joining?.id === item.id ? joining.stage : `All ${job.parts.length} clips are ready. Press Join the parts, and keep this tab open and on screen while they are joined.`}
+                                </p>
+                                {joining?.id === item.id
+                                  ? <canvas ref={joinCanvas} style={{ width: 120, marginTop: 6, borderRadius: 8, background: "#000" }} />
+                                  : <button style={{ ...btn(true, !!joining), marginTop: 6 }} disabled={!!joining} onClick={() => join(item, job)}>Join the parts</button>}
+                              </div>
+                            )}
+                            {item.status === "failed" && (
+                              <p role="alert" style={{ ...line, color: "#B3261E" }}>{maker} could not make this video: {item.error_detail || "no reason given"}</p>
+                            )}
+                            {item.status === "failed" && job && again.length > 0 && (
+                              retryId === item.id ? (
+                                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>
+                                  <span style={{ ...line, margin: 0, color: NAVY }}>Estimated ${again.reduce((n, p) => n + p.usd, 0).toFixed(2)} on your Higgsfield API account. Make {again.length === 1 ? "it" : "them"} again?</span>
+                                  <button style={btn(true, busyId === item.id)} disabled={busyId === item.id} onClick={() => sendAgain(item)}>Yes, make it</button>
+                                  <button style={btn(false)} onClick={() => setRetryId(null)}>Cancel</button>
+                                </div>
+                              ) : (
+                                <button style={{ ...btn(false, busyId === item.id), marginTop: 6 }} disabled={busyId === item.id} onClick={() => setRetryId(item.id)}>
+                                  Make the failed clip{again.length === 1 ? "" : "s"} again
+                                </button>
+                              )
+                            )}
+                            {queNote?.id === item.id && <p role="alert" style={{ ...line, color: queNote.kind === "ok" ? "#1B6E3C" : "#B3261E" }}>{queNote.text}</p>}
+                          </>
+                        );
+                      })()}
                       {item.notes && <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "rgba(10,35,66,0.5)", margin: "3px 0 0" }}>{item.notes}</p>}
                       {(item.bunny_copies || []).length > 0 && (
                         <p style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.72rem", color: "#1B6E3C", margin: "5px 0 0" }}>

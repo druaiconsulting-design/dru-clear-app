@@ -146,14 +146,14 @@ export function elevenKey() {
   return findEnv(['VITE_ELEVENLABS_API_KEY', 'ELEVENLABS_API_KEY', 'XI_API_KEY'], /ELEVEN/, /VOICE|MODEL|AGENT/)
 }
 
-// Reads the script in the chosen voice. Returns the mp3 bytes, or a plain-English error.
+// Reads the script in the chosen voice. Returns the audio bytes (mp3 unless another format is asked for), or a plain-English error.
 export async function elevenSpeak(
-  key: string, voiceId: string, text: string
+  key: string, voiceId: string, text: string, format = 'mp3_44100_128'
 ): Promise<{ ok: true; audio: Buffer; model: string } | { ok: false; error: string }> {
   const speak = (model: string) =>
-    fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
+    fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=${format}`, {
       method: 'POST',
-      headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: format.startsWith('mp3') ? 'audio/mpeg' : '*/*' },
       body: JSON.stringify({ text, model_id: model }),
     })
   let model = 'eleven_v4'

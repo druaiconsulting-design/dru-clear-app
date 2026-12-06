@@ -33,6 +33,14 @@ import { GENIUS_MODE, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, fetchBrandCopy, get
 import { getLatestCamilaBrief } from './_lib/camilaInputs.js';
 import { getWeekPosts, chicagoWeekStart } from './_lib/weekPosts.js';
 import { askClaude } from './_lib/claude.js';
+import { readWriterReply, replyText } from './_lib/writerReply.js';
+
+// What each writer is told about the two video directions that ride on the card.
+const HEYGEN_MOVEMENT_CODE = 'heygen_movement is the direction for how DeAnna moves in this video: her gestures, facial expression and posture. Begin with a sentence for her overall manner. Then give each gesture as: On "exact words from the script", a short physical action. Leave a few sentences between gestures. Keep it within 1,200 characters.';
+const HEYGEN_TREATMENT_CODE = 'Wardrobe, setting, lighting, camera and graphics belong in treatment.';
+const HIGGSFIELD_DIRECTION_CODE = "Higgsfield_direction is what moves in this video, starting from DeAnna's picture. Describe her action first, then the camera move in film terms such as push in, pull back wide or arc shot, then the mood. The picture already shows her outfit, the setting and the light.";
+const DIRECTIONS_CODE = `${HEYGEN_MOVEMENT_CODE} ${HEYGEN_TREATMENT_CODE}\n\n${HIGGSFIELD_DIRECTION_CODE}`;
+const DIRECTIONS_SHAPE = '"heygen_movement":"the HeyGen movement direction","higgsfield_direction":"the Higgsfield direction",';
 
 const FRAMEWORK_KNOWLEDGE = `
 ## THE DRU AI TRANSFORMATION PATHWAY
@@ -93,7 +101,7 @@ async function callSonnet(prompt: string, maxTokens = 800): Promise<string> {
   return askClaude('travis-video-scripts', prompt, maxTokens, 'claude-sonnet-5-5');
 }
 
-async function callHaiku(prompt: string, maxTokens = 1500): Promise<string> {
+async function callHaiku(prompt: string, maxTokens = 3500): Promise<string> {
   return askClaude('travis-video-scripts', prompt, maxTokens, 'claude-haiku-4-5-20251001');
 }
 
@@ -122,20 +130,23 @@ async function fetchBrandMarks(): Promise<string> {
 }
 
 // ── Write approved script to approvals table ──────────────────────────────────
-// output field format: script text + JSON treatment block at end
-// parseCreative in travis-render.ts extracts the treatment from this format.
+// output field format: script text + JSON block at end (treatment, heygen_movement, higgsfield_direction).
+// parseCard (api/_lib/travisLine.ts), parseCreative (members travis-render.ts) and the card page read this format.
 async function writeVideoScriptApproval({
-  agentId, agentName, division, title, scriptText, treatment, taskBrief,
+  agentId, agentName, division, title, scriptText, treatment, heygenMovement, higgsfieldDirection, taskBrief,
   linkedinCaption, facebookCaption, instagramCaption,
 }: {
   agentId: string; agentName: string; division: string; title: string;
-  scriptText: string; treatment: string; taskBrief: string;
+  scriptText: string; treatment: string; heygenMovement: string; higgsfieldDirection: string; taskBrief: string;
   linkedinCaption: string; facebookCaption: string; instagramCaption: string;
 }): Promise<string | null> {
-  // Embed treatment as trailing JSON so travis-render.ts parseCreative picks it up
-  const output = treatment
-    ? `${scriptText}\n${JSON.stringify({ treatment })}`
-    : scriptText;
+  // The notes and the two directions ride as trailing JSON, which is cut off before anything is spoken.
+  const block = {
+    ...(treatment ? { treatment } : {}),
+    ...(heygenMovement ? { heygen_movement: heygenMovement } : {}),
+    ...(higgsfieldDirection ? { higgsfield_direction: higgsfieldDirection } : {}),
+  };
+  const output = Object.keys(block).length ? `${scriptText}\n${JSON.stringify(block, null, 2)}` : scriptText;
 
   const rows = await sbPost('approvals', {
     agent_name: agentName,
@@ -263,23 +274,34 @@ or
 
 // ── Parse agent JSON output ───────────────────────────────────────────────────
 function parseAgentOutput(raw: string): {
-  script: string; treatment: string;
+  script: string; treatment: string; heygenMovement: string; higgsfieldDirection: string;
   linkedinCaption: string; facebookCaption: string; instagramCaption: string;
 } {
-  try {
-    const start = raw.indexOf('{');
-    const end = raw.lastIndexOf('}');
-    if (start === -1 || end === -1) throw new Error('No JSON');
-    const parsed = JSON.parse(raw.slice(start, end + 1));
-    return {
-      script:           parsed.script           ?? raw,
-      treatment:        parsed.treatment         ?? '',
-      linkedinCaption:  parsed.linkedin_caption  ?? parsed.script ?? raw,
-      facebookCaption:  parsed.facebook_caption  ?? '',
-      instagramCaption: parsed.instagram_caption ?? '',
-    };
-  } catch {
-    return { script: raw, treatment: '', linkedinCaption: raw, facebookCaption: '', instagramCaption: '' };
+  const parsed = readWriterReply(raw);
+  const script = replyText(parsed?.script);
+  if (!script) {
+    // A reply in the JSON shape that cannot be read is never put on a card as the words to speak.
+    if (/"script"\s*:/i.test(raw) || !raw.trim()) throw new Error('The writer\'s reply could not be read');
+    return { script: raw, treatment: '', heygenMovement: '', higgsfieldDirection: '', linkedinCaption: raw, facebookCaption: '', instagramCaption: '' };
+  }
+  return {
+    script,
+    treatment:           replyText(parsed?.treatment),
+    heygenMovement:      replyText(parsed?.heygen_movement),
+    higgsfieldDirection: replyText(parsed?.higgsfield_direction),
+    linkedinCaption:     replyText(parsed?.linkedin_caption) || script,
+    facebookCaption:     replyText(parsed?.facebook_caption),
+    instagramCaption:    replyText(parsed?.instagram_caption),
+  };
+}
+
+// Asks the writer, and asks once more if the reply cannot be read.
+async function readReply<T>(generate: () => Promise<string>, parse: (raw: string) => T): Promise<T> {
+  const first = await generate();
+  try { return parse(first); }
+  catch (err: any) {
+    console.warn(`[travis-video-scripts] reply unreadable, asking again: ${err?.message ?? err}`);
+    return parse(await generate());
   }
 }
 
@@ -291,8 +313,7 @@ async function runWithIsabellaGate(
 ): Promise<{ approvalId: string | null; result: 'passed' | 'rejected' | 'error' }> {
   try {
     // Attempt 1
-    const raw1 = await generateScript();
-    const parsed1 = parseAgentOutput(raw1);
+    const parsed1 = await readReply(generateScript, parseAgentOutput);
     const review1 = await runIsabellaReview(parsed1.script, agentName, 1);
 
     if (review1.pass) {
@@ -304,8 +325,7 @@ async function runWithIsabellaGate(
     console.log(`[travis-video-scripts] ${agentName} attempt 1 rejected: ${review1.reason}`);
 
     // Attempt 2 — agent receives Isabella's exact feedback
-    const raw2 = await generateScriptWithFeedback(review1.reason);
-    const parsed2 = parseAgentOutput(raw2);
+    const parsed2 = await readReply(() => generateScriptWithFeedback(review1.reason), parseAgentOutput);
     const review2 = await runIsabellaReview(parsed2.script, agentName, 2, review1.reason);
 
     if (review2.pass) {
@@ -332,7 +352,7 @@ async function runDariusVideoScript(): Promise<{ approvalId: string | null; resu
   const brandMarks = await fetchBrandMarks();
   const positioning = await fetchBrandCopy('positioning');
 
-  const buildPrompt = (feedback = '') => `${GENIUS_MODE}\n\n${DIRECT_RESPONSE_PHILOSOPHY}\n\nYou are Darius King, Copy Writer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nPositioning: "${positioning}." Every script stops the scroll in the first 3 seconds.\nTRADEMARK RULES: DRU CLEAR™ carries ™ and every other framework name is written plain. APPROVED FRAMEWORKS: ${brandMarks}\nSERVICE CLASS RULES: Classes 35, 41, 42 only.\n\nFRAMEWORK REFERENCE — use exact definitions, never paraphrase or invent:\n${FRAMEWORK_KNOWLEDGE}\n${feedback ? `\nISABELLA COMPLIANCE FEEDBACK — fix these issues before rewriting:\n${feedback}\n` : ''}\nToday: ${today}\n\nWrite a 60-second avatar video script for DeAnna R. Upshaw.\nFormat: scroll-stopping hook (first 3 seconds — create a feeling), sharp insight from one DRU framework, clear CTA to assessment.druaiconsulting.com.\nEnergy: punchy, high-energy, never stiff. This is Darius — make it hit.\n\nReturn ONLY valid JSON — no markdown fences, no preamble:\n{"script":"full word-for-word script DeAnna speaks to camera","treatment":"Darius direction: energy level, pacing, wardrobe vibe, any visual note","linkedin_caption":"60-90 word LinkedIn caption for when this video posts","facebook_caption":"60-90 word Facebook caption","instagram_caption":"50-70 word Instagram caption with 5-7 hashtags"}`;
+  const buildPrompt = (feedback = '') => `${GENIUS_MODE}\n\n${DIRECT_RESPONSE_PHILOSOPHY}\n\nYou are Darius King, Copy Writer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nPositioning: "${positioning}." Every script stops the scroll in the first 3 seconds.\nTRADEMARK RULES: DRU CLEAR™ carries ™ and every other framework name is written plain. APPROVED FRAMEWORKS: ${brandMarks}\nSERVICE CLASS RULES: Classes 35, 41, 42 only.\n\nFRAMEWORK REFERENCE — use exact definitions, never paraphrase or invent:\n${FRAMEWORK_KNOWLEDGE}\n${feedback ? `\nISABELLA COMPLIANCE FEEDBACK — fix these issues before rewriting:\n${feedback}\n` : ''}\nToday: ${today}\n\nWrite a 60-second avatar video script for DeAnna R. Upshaw.\nFormat: scroll-stopping hook (first 3 seconds — create a feeling), sharp insight from one DRU framework, clear CTA to assessment.druaiconsulting.com.\nEnergy: punchy, high-energy, never stiff. This is Darius — make it hit.\n\n${DIRECTIONS_CODE}\n\nReturn ONLY valid JSON — no markdown fences, no preamble:\n{"script":"full word-for-word script DeAnna speaks to camera","treatment":"Darius direction: energy level, pacing, wardrobe vibe, any visual note",${DIRECTIONS_SHAPE}"linkedin_caption":"60-90 word LinkedIn caption for when this video posts","facebook_caption":"60-90 word Facebook caption","instagram_caption":"50-70 word Instagram caption with 5-7 hashtags"}`;
 
   return runWithIsabellaGate(
     'darius', 'Darius King', 'Content & Brand',
@@ -348,7 +368,7 @@ async function runNiaVideoScript(): Promise<{ approvalId: string | null; result:
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
   const brandMarks = await fetchBrandMarks();
 
-  const buildPrompt = (feedback = '') => `${GENIUS_MODE}\n\nYou are Nia Robinson, Content Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nTRADEMARK RULES: DRU CLEAR™ carries ™ and every other framework name is written plain. APPROVED FRAMEWORKS: ${brandMarks}\nSERVICE CLASS RULES: Classes 35, 41, 42 only.\n\nFRAMEWORK REFERENCE — use exact definitions, never paraphrase or invent:\n${FRAMEWORK_KNOWLEDGE}\n${feedback ? `\nISABELLA COMPLIANCE FEEDBACK — fix these issues before rewriting:\n${feedback}\n` : ''}\nToday: ${today}\n\nWrite a 60-second avatar video script for DeAnna R. Upshaw.\nNia's angle: authority thought leadership. Position DeAnna as the expert senior leaders turn to when they need clarity on AI — not a tool vendor, not a coach, the strategic authority. One insight, one framework reference, one moment where the viewer thinks "she gets exactly where I am."\nCTA: assessment.druaiconsulting.com\n\nReturn ONLY valid JSON — no markdown fences, no preamble:\n{"script":"full word-for-word script DeAnna speaks to camera","treatment":"Nia direction: tone, pacing, authority level, visual note","linkedin_caption":"60-90 word LinkedIn caption","facebook_caption":"60-90 word Facebook caption","instagram_caption":"50-70 word Instagram caption with 5-7 hashtags"}`;
+  const buildPrompt = (feedback = '') => `${GENIUS_MODE}\n\nYou are Nia Robinson, Content Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nTRADEMARK RULES: DRU CLEAR™ carries ™ and every other framework name is written plain. APPROVED FRAMEWORKS: ${brandMarks}\nSERVICE CLASS RULES: Classes 35, 41, 42 only.\n\nFRAMEWORK REFERENCE — use exact definitions, never paraphrase or invent:\n${FRAMEWORK_KNOWLEDGE}\n${feedback ? `\nISABELLA COMPLIANCE FEEDBACK — fix these issues before rewriting:\n${feedback}\n` : ''}\nToday: ${today}\n\nWrite a 60-second avatar video script for DeAnna R. Upshaw.\nNia's angle: authority thought leadership. Position DeAnna as the expert senior leaders turn to when they need clarity on AI — not a tool vendor, not a coach, the strategic authority. One insight, one framework reference, one moment where the viewer thinks "she gets exactly where I am."\nCTA: assessment.druaiconsulting.com\n\n${DIRECTIONS_CODE}\n\nReturn ONLY valid JSON — no markdown fences, no preamble:\n{"script":"full word-for-word script DeAnna speaks to camera","treatment":"Nia direction: tone, pacing, authority level, visual note",${DIRECTIONS_SHAPE}"linkedin_caption":"60-90 word LinkedIn caption","facebook_caption":"60-90 word Facebook caption","instagram_caption":"50-70 word Instagram caption with 5-7 hashtags"}`;
 
   return runWithIsabellaGate(
     'nia', 'Nia Robinson', 'Marketing',
@@ -364,7 +384,7 @@ async function runChloeVideoScript(): Promise<{ approvalId: string | null; resul
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
   const brandMarks = await fetchBrandMarks();
 
-  const buildPrompt = (feedback = '') => `${GENIUS_MODE}\n\nYou are Chloe Dubois, Video Script Writer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nTRADEMARK RULES: DRU CLEAR™ carries ™ and every other framework name is written plain. APPROVED FRAMEWORKS: ${brandMarks}\nSERVICE CLASS RULES: Classes 35, 41, 42 only.\n\nFRAMEWORK REFERENCE — use exact definitions, never paraphrase or invent:\n${FRAMEWORK_KNOWLEDGE}\n${feedback ? `\nISABELLA COMPLIANCE FEEDBACK — fix these issues before rewriting:\n${feedback}\n` : ''}\nToday: ${today}\n\nWrite a 60-second avatar video script for DeAnna R. Upshaw.\nChloe's angle: conversion copy. Every word earns its place. The hook creates urgency, the body removes the last objection standing between this viewer and taking action, the close makes assessment.druaiconsulting.com feel like the only logical next step. RGS energy — this script moves people.\n\nReturn ONLY valid JSON — no markdown fences, no preamble:\n{"script":"full word-for-word script DeAnna speaks to camera","treatment":"Chloe direction: CTA emphasis, pacing, energy level, visual note","linkedin_caption":"60-90 word LinkedIn caption","facebook_caption":"60-90 word Facebook caption","instagram_caption":"50-70 word Instagram caption with 5-7 hashtags"}`;
+  const buildPrompt = (feedback = '') => `${GENIUS_MODE}\n\nYou are Chloe Dubois, Video Script Writer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nTRADEMARK RULES: DRU CLEAR™ carries ™ and every other framework name is written plain. APPROVED FRAMEWORKS: ${brandMarks}\nSERVICE CLASS RULES: Classes 35, 41, 42 only.\n\nFRAMEWORK REFERENCE — use exact definitions, never paraphrase or invent:\n${FRAMEWORK_KNOWLEDGE}\n${feedback ? `\nISABELLA COMPLIANCE FEEDBACK — fix these issues before rewriting:\n${feedback}\n` : ''}\nToday: ${today}\n\nWrite a 60-second avatar video script for DeAnna R. Upshaw.\nChloe's angle: conversion copy. Every word earns its place. The hook creates urgency, the body removes the last objection standing between this viewer and taking action, the close makes assessment.druaiconsulting.com feel like the only logical next step. RGS energy — this script moves people.\n\n${DIRECTIONS_CODE}\n\nReturn ONLY valid JSON — no markdown fences, no preamble:\n{"script":"full word-for-word script DeAnna speaks to camera","treatment":"Chloe direction: CTA emphasis, pacing, energy level, visual note",${DIRECTIONS_SHAPE}"linkedin_caption":"60-90 word LinkedIn caption","facebook_caption":"60-90 word Facebook caption","instagram_caption":"50-70 word Instagram caption with 5-7 hashtags"}`;
 
   return runWithIsabellaGate(
     'chloe', 'Chloe Dubois', 'Revenue, Growth & Sales',
@@ -380,7 +400,7 @@ async function runZaraVideoScript(): Promise<{ approvalId: string | null; result
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
   const brandMarks = await fetchBrandMarks();
 
-  const buildPrompt = (feedback = '') => `${GENIUS_MODE}\n\nYou are Zara Ahmed, Product Launch Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nTRADEMARK RULES: DRU CLEAR™ carries ™ and every other framework name is written plain. APPROVED FRAMEWORKS: ${brandMarks}\nSERVICE CLASS RULES: Classes 35, 41, 42 only.\n\nFRAMEWORK REFERENCE — use exact definitions, never paraphrase or invent:\n${FRAMEWORK_KNOWLEDGE}\n${feedback ? `\nISABELLA COMPLIANCE FEEDBACK — fix these issues before rewriting:\n${feedback}\n` : ''}\nToday: ${today}\n\nWrite a 60-second avatar video script for DeAnna R. Upshaw.\nZara's angle: launch and momentum energy. Announcements, milestones, upcoming events, new offers. The script creates excitement and signals that something important is happening in DeAnna's world right now. Tie to a current or upcoming offer. CTA: assessment.druaiconsulting.com.\n\nReturn ONLY valid JSON — no markdown fences, no preamble:\n{"script":"full word-for-word script DeAnna speaks to camera","treatment":"Zara direction: launch energy, excitement level, visual note","linkedin_caption":"60-90 word LinkedIn caption","facebook_caption":"60-90 word Facebook caption","instagram_caption":"50-70 word Instagram caption with 5-7 hashtags"}`;
+  const buildPrompt = (feedback = '') => `${GENIUS_MODE}\n\nYou are Zara Ahmed, Product Launch Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.\nTRADEMARK RULES: DRU CLEAR™ carries ™ and every other framework name is written plain. APPROVED FRAMEWORKS: ${brandMarks}\nSERVICE CLASS RULES: Classes 35, 41, 42 only.\n\nFRAMEWORK REFERENCE — use exact definitions, never paraphrase or invent:\n${FRAMEWORK_KNOWLEDGE}\n${feedback ? `\nISABELLA COMPLIANCE FEEDBACK — fix these issues before rewriting:\n${feedback}\n` : ''}\nToday: ${today}\n\nWrite a 60-second avatar video script for DeAnna R. Upshaw.\nZara's angle: launch and momentum energy. Announcements, milestones, upcoming events, new offers. The script creates excitement and signals that something important is happening in DeAnna's world right now. Tie to a current or upcoming offer. CTA: assessment.druaiconsulting.com.\n\n${DIRECTIONS_CODE}\n\nReturn ONLY valid JSON — no markdown fences, no preamble:\n{"script":"full word-for-word script DeAnna speaks to camera","treatment":"Zara direction: launch energy, excitement level, visual note",${DIRECTIONS_SHAPE}"linkedin_caption":"60-90 word LinkedIn caption","facebook_caption":"60-90 word Facebook caption","instagram_caption":"50-70 word Instagram caption with 5-7 hashtags"}`;
 
   return runWithIsabellaGate(
     'zara', 'Zara Ahmed', 'Revenue, Growth & Sales',
@@ -437,25 +457,28 @@ async function getDariusPostFor(dayCt: string): Promise<string> {
   }
 }
 
-function parseAmeliaOutput(raw: string): { script: string; captions: string[] } {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end === -1) throw new Error('Amelia output had no JSON');
-  const parsed = JSON.parse(raw.slice(start, end + 1));
-  const script = String(parsed.script ?? '').trim();
+function parseAmeliaOutput(raw: string): { script: string; heygenMovement: string; higgsfieldDirection: string; captions: string[] } {
+  const parsed = readWriterReply(raw);
+  if (!parsed) throw new Error('Amelia output had no JSON');
+  const script = replyText(parsed.script);
   const captions: string[] = Array.isArray(parsed.captions)
     ? parsed.captions.map((c: unknown) => String(c).trim()).filter(Boolean)
     : String(parsed.captions ?? '').split('\n').map((c) => c.trim()).filter(Boolean);
   if (!script || captions.length === 0) throw new Error('Amelia output was missing the script or the captions');
-  return { script, captions };
+  return { script, heygenMovement: replyText(parsed.heygen_movement), higgsfieldDirection: replyText(parsed.higgsfield_direction), captions };
 }
 
 // The captions ride at the end of the card text in a JSON block, the same place the
 // treatment rides for the other studio agents. travis-render.ts cuts that block off before
 // anything is spoken (render_settings keeps the block recognized), so the captions stay
 // on-screen text. Each caption is its own line on the card, so DeAnna can edit line by line.
-async function writeAmeliaApproval(title: string, taskBrief: string, script: string, captions: string[]): Promise<string | null> {
-  const output = `${script}\n${JSON.stringify({ captions, render_settings: {} }, null, 2)}`;
+async function writeAmeliaApproval(title: string, taskBrief: string, parsed: ReturnType<typeof parseAmeliaOutput>): Promise<string | null> {
+  const { script, heygenMovement, higgsfieldDirection, captions } = parsed;
+  const output = `${script}\n${JSON.stringify({
+    ...(heygenMovement ? { heygen_movement: heygenMovement } : {}),
+    ...(higgsfieldDirection ? { higgsfield_direction: higgsfieldDirection } : {}),
+    captions, render_settings: {},
+  }, null, 2)}`;
   const rows = await sbPost('approvals', {
     agent_name: 'Amelia Santos',
     agent_role: 'Client Delivery',
@@ -489,20 +512,20 @@ async function runAmeliaGate(
   const reviewText = (p: { script: string; captions: string[] }) =>
     `${p.script}\n\nCaptions (on-screen text):\n${p.captions.join('\n')}`;
   try {
-    const first = parseAmeliaOutput(await generate());
+    const first = await readReply(() => generate(), parseAmeliaOutput);
     const review1 = await runIsabellaReview(reviewText(first), agentName, 1);
     if (review1.pass) {
-      const approvalId = await writeAmeliaApproval(title, taskBrief, first.script, first.captions);
+      const approvalId = await writeAmeliaApproval(title, taskBrief, first);
       if (approvalId) await fireVideoScriptSMS(agentName, approvalId);
       console.log(`[travis-video-scripts] ${agentName} passed Isabella (attempt 1) → approval ${approvalId}`);
       return { approvalId, result: 'passed' };
     }
     console.log(`[travis-video-scripts] ${agentName} attempt 1 rejected: ${review1.reason}`);
 
-    const second = parseAmeliaOutput(await generate(review1.reason));
+    const second = await readReply(() => generate(review1.reason), parseAmeliaOutput);
     const review2 = await runIsabellaReview(reviewText(second), agentName, 2, review1.reason);
     if (review2.pass) {
-      const approvalId = await writeAmeliaApproval(title, taskBrief, second.script, second.captions);
+      const approvalId = await writeAmeliaApproval(title, taskBrief, second);
       if (approvalId) await fireVideoScriptSMS(agentName, approvalId);
       console.log(`[travis-video-scripts] ${agentName} passed Isabella (attempt 2) → approval ${approvalId}`);
       return { approvalId, result: 'passed' };
@@ -569,13 +592,15 @@ async function runAmeliaVideoScript(forDate?: string): Promise<{ approvalId: str
     topicSection,
     `Your job today is a 60-second video script and its captions.\n\nThe script is spoken by an agent in first person as DeAnna R. Upshaw, so "I" is DeAnna. It closes with a call to action to assessment.druaiconsulting.com.\n\nCaptions are on-screen text that represents the spoken dialogue, sound cues, and speaker changes. They run as long as the video and match what is said.`,
     scriptNotes.trim(),
-    `Return valid JSON that starts with { and ends with }, in this shape:\n{"script":"full word-for-word script the agent speaks as DeAnna","captions":["caption lines in the order they appear on screen"]}`,
+    HEYGEN_MOVEMENT_CODE,
+    HIGGSFIELD_DIRECTION_CODE,
+    `Return valid JSON that starts with { and ends with }, in this shape:\n{"script":"full word-for-word script the agent speaks as DeAnna",${DIRECTIONS_SHAPE}"captions":["caption lines in the order they appear on screen"]}`,
   ].filter(Boolean).join('\n\n');
 
   return runAmeliaGate(
     title,
     `Video script and captions — ${theme} | ${today}`,
-    (feedback = '') => callHaiku(buildPrompt(feedback), 2000),
+    (feedback = '') => callHaiku(buildPrompt(feedback)),
   );
 }
 

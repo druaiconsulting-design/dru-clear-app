@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import AdminLayout from "../components/AdminLayout";
 import SdReportCard from "../components/SdReportCard";
 import { cardFamily, courseCardKind, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
+import { VideoScriptBlocks, VideoScriptEditor } from "../components/VideoScriptCard";
+import { videoCardText } from "../lib/videoCard";
 import { PILL_LABELS, PILL_ORDER, pillCategory, isProposalsPressCard } from "../lib/pills";
 
 const supabase = createClient(
@@ -243,7 +245,8 @@ export default function AdminArchived() {
   };
 
   const handleCopy = async (approval: Approval) => {
-    const text = approval.edited_output || approval.output;
+    const saved = approval.edited_output || approval.output;
+    const text = approval.category === "video_script" ? videoCardText(saved) : saved;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(approval.id);
@@ -328,7 +331,9 @@ export default function AdminArchived() {
   const renderFiledCard = (approval: Approval) => {
     const badge = getBadgeInfo(approval);
     const failed = approval.status === "send_failed";
-    const fullText = approval.edited_output || approval.output;
+    const isScript = approval.category === "video_script";
+    const savedText = approval.edited_output || approval.output;
+    const fullText = isScript ? videoCardText(savedText) : savedText;
     const isExpanded = expandedIds.has(approval.id);
     const needsTruncation = fullText.length > 500;
     const shown = isExpanded || !needsTruncation ? fullText : fullText.slice(0, 500) + '...';
@@ -350,7 +355,7 @@ export default function AdminArchived() {
             <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.9)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, margin:"0 0 0.5rem" }}>{approval.task_brief}</p>
           )}
           {sends && <p style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.66rem", color:failed ? "#C2185B" : "rgba(10,35,66,0.55)", margin:"0 0 0.6rem" }}>{sendCounts(sends)}{sends.error ? ` · ${sends.error}` : ""}</p>}
-          <div>{renderDraft(shown)}</div>
+          <div>{isScript && (isExpanded || !needsTruncation) ? <VideoScriptBlocks raw={savedText} /> : renderDraft(shown)}</div>
           {needsTruncation && (
             <button onClick={() => toggleExpand(approval.id)}
               style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#D4AF37", background:"none", border:"none", cursor:"pointer", padding:0, marginTop:"0.25rem", letterSpacing:"0.06em" }}>
@@ -409,16 +414,20 @@ export default function AdminArchived() {
             <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.7)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, marginBottom:"0.5rem" }}>{approval.task_brief}</p>
           )}
           {editingId === approval.id ? (
-            <textarea value={editText} onChange={e => setEditText(e.target.value)}
+            approval.category === "video_script" ? (
+              <VideoScriptEditor key={approval.id} value={editText} captionsCard={approval.source === "amelia_video_script"} onChange={setEditText} />
+            ) : <textarea value={editText} onChange={e => setEditText(e.target.value)}
               style={{ width:"100%", minHeight:120, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none" }} />
           ) : (() => {
-            const fullText = approval.edited_output || approval.output;
+            const isScript = approval.category === "video_script";
+            const savedText = approval.edited_output || approval.output;
+            const fullText = isScript ? videoCardText(savedText) : savedText;
             const isExpanded = expandedIds.has(approval.id);
             const needsTruncation = fullText.length > 500;
             const shown = isExpanded || !needsTruncation ? fullText : fullText.slice(0, 500) + '...';
             return (
               <>
-                <div>{renderDraft(shown)}</div>
+                <div>{isScript && (isExpanded || !needsTruncation) ? <VideoScriptBlocks raw={savedText} /> : renderDraft(shown)}</div>
                 {needsTruncation && (
                   <button onClick={() => toggleExpand(approval.id)}
                     style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#D4AF37", background:"none", border:"none", cursor:"pointer", padding:0, marginTop:"0.25rem", letterSpacing:"0.06em" }}>

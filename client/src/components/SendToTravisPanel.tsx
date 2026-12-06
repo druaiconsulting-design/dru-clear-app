@@ -1,8 +1,9 @@
 // Send to Travis (Dec 5, 2026): the face, voice and movement choices for one video script card.
 // Nothing is picked ahead of time and nothing is saved to a team member. The Movement box starts with
-// the card's direction note when there is one.
+// the card's HeyGen_movement when there is one.
 import { useEffect, useState } from "react";
 import { callApi } from "../lib/adminApi";
+import { HEYGEN_MOVEMENT_FORMAT, characterCount } from "../lib/videoCard";
 
 interface Face { key: string; name: string; group: "twin" | "looks" | "team"; photo_url: string | null; note?: string }
 interface CardInfo {
@@ -106,11 +107,12 @@ export default function SendToTravisPanel({ approvalId, busy, onSend, onCancel }
               : <p style={{ ...small, marginTop: 0 }}>No sample available for this voice.</p>)}
           </div>
           <div style={{ gridColumn: "1 / -1" }}>
-            <label style={label}>Movement (gestures, expression, posture)
-              <textarea style={{ ...field, marginTop: "0.3rem", minHeight: 70, resize: "vertical", boxSizing: "border-box", textTransform: "none", fontWeight: 400, letterSpacing: "normal" }}
-                value={movement} maxLength={info?.movement_max || 1200} onChange={e => setMovement(e.target.value)} disabled={busy} />
+            <label style={label}>HeyGen_movement (gestures, expression, posture)
+              <textarea style={{ ...field, marginTop: "0.3rem", minHeight: 110, resize: "vertical", boxSizing: "border-box", textTransform: "none", fontWeight: 400, letterSpacing: "normal" }}
+                value={movement} maxLength={info?.movement_max || 1200} placeholder={HEYGEN_MOVEMENT_FORMAT} onChange={e => setMovement(e.target.value)} disabled={busy} />
             </label>
-            <p style={{ ...small, marginTop: 0 }}>Outfit and background come from the picture you choose.</p>
+            <p style={{ ...small, marginTop: 0 }}>{characterCount(movement, info?.movement_max || 1200)} · HeyGen's format: {HEYGEN_MOVEMENT_FORMAT}</p>
+            <p style={{ ...small, marginTop: "0.2rem" }}>Left empty, HeyGen chooses the movement. Outfit and background come from the picture you choose.</p>
             {estimate && (estimate.tooLong
               ? <p role="alert" style={{ ...small, color: "#C2185B" }}>⚠ {estimate.tooLong}</p>
               : <p style={small}>About {clock(estimate.seconds)} · about ${estimate.cost.toFixed(2)} of the ${info!.limit.toFixed(2)} daily limit.</p>)}

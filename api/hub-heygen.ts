@@ -17,8 +17,8 @@ import {
   fail, supabaseConfig, requireAdmin, sbHeaders, namesMatching, safeName, heygenKey,
   uploadToShelf, insertShelfItem, providerMessage, elevenKey, elevenSpeak, ELEVEN_MAX_CHARS, logActivity,
 } from './_lib/hubShared.js'
-import { signPaths } from './_lib/studioImages.js'
-import { readLooks, readLook } from './_lib/looks.js'
+import { readLooks } from './_lib/looks.js'
+import { raymondFace, resolveFace } from './_lib/faces.js'
 import { HEYGEN_ENGINE, HEYGEN_RESOLUTION, MOVEMENT_MAX } from './_lib/travisLine.js'
 
 export const config = { maxDuration: 300 }
@@ -32,14 +32,6 @@ function savedVoices(): { id: string; label: string }[] {
   return names
     .map(n => ({ id: (process.env[n] || '').trim(), label: `Saved: ${n}` }))
     .filter(c => c.id)
-}
-
-// Raymond Holloway's photo is on the org chart rather than in the agents table.
-async function raymondFace(cfg: { url: string; serviceKey: string }) {
-  const r = await fetch(`${cfg.url}/rest/v1/org_chart_top?slot=eq.raymond&select=title,label,photo_url`, { headers: sbHeaders(cfg.serviceKey) })
-  const row: any = r.ok ? (await r.json())[0] : null
-  if (!row || !/^https:\/\//.test(row.photo_url || '')) return null
-  return { id: 'raymond', name: 'Raymond Holloway', role: (row.label as string) || null, photo_url: row.photo_url as string }
 }
 
 function notConnected(res: VercelResponse) {
@@ -121,25 +113,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     try {
       // The face is one of her looks or an agent's own photo. It is read here, not taken from the page.
-      let agent: { name: string; photo_url: string | null } | null | undefined
-      if (agent_id.startsWith('look:')) {
-        const look = await readLook(cfg, agent_id.slice(5))
-        if (!look) return fail(res, 400, 'That look no longer exists. Choose another.')
-        // HeyGen gets a one-hour link to this one picture.
-        const link = (await signPaths(cfg, [look.path]))[look.path]
-        if (!link) return fail(res, 500, 'That look could not be opened. Please try again.')
-        agent = { name: `My Look: ${look.name}`, photo_url: link }
-      } else if (agent_id === 'raymond') {
-        agent = await raymondFace(cfg)
-      } else {
-        const agentRes = await fetch(
-          `${cfg.url}/rest/v1/agents?id=eq.${encodeURIComponent(agent_id)}&select=name,photo_url`,
-          { headers: sbHeaders(cfg.serviceKey) }
-        )
-        const agentRows: { name: string; photo_url: string | null }[] = agentRes.ok ? await agentRes.json() : []
-        agent = agentRows[0]
-      }
-      if (!agent?.photo_url) return fail(res, 400, 'That agent has no photo saved, so there is no face to use.')
+      const agent = await resolveFace(cfg, agent_id)
+      if (!agent.ok) return fail(res, agent.status, agent.error)
       const face = { type: 'url', url: agent.photo_url }
       const shot = {
         aspect_ratio: aspect, resolution: HEYGEN_RESOLUTION, engine: { type: HEYGEN_ENGINE },

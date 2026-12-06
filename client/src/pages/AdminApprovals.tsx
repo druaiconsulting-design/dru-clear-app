@@ -7,6 +7,8 @@ import SdReportCard from "../components/SdReportCard";
 import { useIsMobile } from "../hooks/useMobile";
 import { ImageUploadButton, VideoUploadButton } from "../components/SocialUploadButtons";
 import { cardFamily, noteLane, courseCardKind, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
+import { VideoScriptBlocks, VideoScriptEditor } from "../components/VideoScriptCard";
+import { videoCardText } from "../lib/videoCard";
 import { sortSocialPosts, CATEGORY_LABELS, PILL_LABELS, PILL_ORDER, pillCategory, isProposalsPressCard } from "../lib/pills";
 import { callApi } from "../lib/adminApi";
 import { isNewCard, useApprovedReports } from "../lib/newCards";
@@ -1130,7 +1132,8 @@ export default function AdminApprovals() {
       doc.text(spaced("DRU AI CONSULTING"), PAGE_W/2, 82, { align:"center" });
 
       // Parse content
-      const rawContent = (approval.edited_output || approval.output || "").trim();
+      const cardText = (approval.edited_output || approval.output || "").trim();
+      const rawContent = approval.category === "video_script" ? videoCardText(cardText) : cardText;
       const paragraphs = rawContent.split(/\n\n+/).map((p: string) => p.trim()).filter(Boolean);
       let contentStart = 0;
 
@@ -2664,7 +2667,9 @@ export default function AdminApprovals() {
                       <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, marginBottom:"0.5rem" }}>{draftHead}</p>
                       {editingId === approval.id ? (
                         <>
-                          <textarea id={family ? `edit-box-${approval.id}` : undefined} value={isMulti && editingPlatform ? editAll[activePlatformTab] : editText} onChange={e => isMulti && editingPlatform ? setEditAll(prev => ({ ...prev, [activePlatformTab]: e.target.value })) : setEditText(e.target.value)} style={{ width:"100%", minHeight:isBriefing ? 200 : 100, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none", ...(family ? { height:"50vh" } : {}) }} />
+                          {family === "script" ? (
+                            <VideoScriptEditor key={approval.id} id={`edit-box-${approval.id}`} value={editText} captionsCard={approval.source === "amelia_video_script"} onChange={setEditText} />
+                          ) : <textarea id={family ? `edit-box-${approval.id}` : undefined} value={isMulti && editingPlatform ? editAll[activePlatformTab] : editText} onChange={e => isMulti && editingPlatform ? setEditAll(prev => ({ ...prev, [activePlatformTab]: e.target.value })) : setEditText(e.target.value)} style={{ width:"100%", minHeight:isBriefing ? 200 : 100, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none", ...(family ? { height:"50vh" } : {}) }} />}
                           {/* Video script cards open with the script alone, except Amelia Santos's, whose note goes to her video scripts. */}
                           {(family !== "script" || noteLane(approval)) && (
                             <textarea
@@ -2756,6 +2761,8 @@ export default function AdminApprovals() {
                             );
                           })}
                         </div>
+                      ) : isVideoScript ? (
+                        <VideoScriptBlocks raw={activeContent} />
                       ) : (
                         <div>{renderDraft(isCCPost ? stripUpsellSignal(activeContent) : activeContent, isMobile)}</div>
                       )}

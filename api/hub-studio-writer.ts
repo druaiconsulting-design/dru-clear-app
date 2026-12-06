@@ -11,12 +11,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { randomUUID } from 'node:crypto'
 import { fail, supabaseConfig, requireAdmin } from './_lib/hubShared.js'
-import { rest, UUID, SCENE_TEXT_FIELDS, snapshotScript } from './_lib/studioData.js'
+import { rest, UUID, SCENE_TEXT_FIELDS, snapshotScript, clipExtra } from './_lib/studioData.js'
 import { resolveWriter, writerSystemPrompt, callWriter, extractJson, writerLabel, type Writer } from './_lib/studioWriter.js'
 
 export const config = { maxDuration: 300 }
 
 const SCENES_PER_CALL = 20
+// The scene writer's code for the clip box, in the words DeAnna approved.
+const HIGGSFIELD_SCENE_CODE = 'higgsfield_direction is what moves in this scene, starting from the frame in image_prompt. Describe the subject\'s action first, then the camera move in film terms such as push in, pull back wide or arc shot, then the mood. The frame already shows who is there, the setting and the light.'
 const SCENE_RULES = {
   short: { min: 4, max: 8, avg: 6, label: 'short takes (4 to 8 seconds each)' },
   long: { min: 10, max: 30, avg: 20, label: 'long takes (10 to 30 seconds each)' },
@@ -180,11 +182,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         `TASK\nWrite about ${count} scenes covering second ${covered} to second ${windowEnd} of the ${total}-second film. ` +
         `Each scene runs between ${rule.min} and ${rule.max} seconds. Keep character names, looks and settings consistent with the scenes already written. ` +
         (atEnd ? 'These scenes bring the story to its ending.' : 'The story continues after these scenes, so the last scene leaves the story open.') + '\n' +
-        `For each scene, "image_prompt" describes the starting frame as a picture: who is in it, where, the light and mood, and the camera framing, in the film's visual style.\n\n` +
-        `Reply with JSON only, in this shape:\n{"scenes":[{"length_s":6,"setting":"","characters":"","what_we_see":"","emotional_beat":"","dialogue":"","product_appearance":"how the product shows up, or empty","camera":"","image_prompt":""}]}`
+        `For each scene, "image_prompt" describes the starting frame as a picture: who is in it, where, the light and mood, and the camera framing, in the film's visual style.\n` +
+        `${HIGGSFIELD_SCENE_CODE}\n\n` +
+        `Reply with JSON only, in this shape:\n{"scenes":[{"length_s":6,"setting":"","characters":"","what_we_see":"","emotional_beat":"","dialogue":"","product_appearance":"how the product shows up, or empty","camera":"","image_prompt":"","higgsfield_direction":""}]}`
 
       const out = await callWriter(cfg, writer, system, user, {
-        maxTokens: 8000, projectId, action: have.length ? 'Script: next scenes' : 'Script: scenes written', detail: `seconds ${Math.round(covered)} to ${Math.round(windowEnd)}`,
+        maxTokens: 12000, projectId, action: have.length ? 'Script: next scenes' : 'Script: scenes written', detail: `seconds ${Math.round(covered)} to ${Math.round(windowEnd)}`,
       })
       if (!out.ok) return fail(res, 502, out.error)
       const parsed = extractJson(out.text)
@@ -198,6 +201,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const row: Record<string, unknown> = { project_id: projectId, position: ++pos, start_s: t, end_s: t + len }
         t += len
         for (const f of SCENE_TEXT_FIELDS) row[f] = clean(s[f], f === 'image_prompt' || f === 'what_we_see' ? 1500 : 800)
+        // The writer's direction fills the scene's clip box on the Video step.
+        row.extra = clipExtra(clean(s.higgsfield_direction, 4000))
         return row
       })
       const ins = await rest(cfg, 'micro_drama_scenes', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(rows) })
