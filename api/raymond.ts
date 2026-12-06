@@ -141,6 +141,15 @@ function getPlatformLabel(category: string): string {
   return map[category] ?? 'Social';
 }
 
+// Nia Robinson's Thursday newsletter: the card's Contributors line names which audience the edition is for
+// (Dec 5, 2026), the same way Jaylen's weekly emails do. Same list sits in process-on-demand.ts.
+const NIA_NEWSLETTER_LABELS: Record<string, string> = {
+  newsletter_nonmember: 'Weekly Newsletter — Non-Member',
+  newsletter_freetier: 'Weekly Newsletter — Free-Tier',
+  newsletter_navigator: 'Weekly Newsletter — Navigator',
+  newsletter_accelerator: 'Weekly Newsletter — Accelerator',
+};
+
 function tryParseMultiPlatform(rawOutput: string): MultiPlatformPost | null {
   try {
     const jsonStr = rawOutput.replace(/```json|```/g, '').trim();
@@ -392,7 +401,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
           const cardId = await writeApproval({
             source: `${item.agent_id}_social`, trigger_type: item.task,
             agent_name: item.agent_name, agent_role: item.division, division: item.division,
-            task_brief: item.context ? `${item.context} — ${platformLabel} — ${item.agent_name} | ${today}` : `${platformLabel} — ${item.agent_name} | ${today}`,
+            task_brief: item.context ? `${item.context} — ${NIA_NEWSLETTER_LABELS[item.task] ?? platformLabel} — ${item.agent_name} | ${today}` : `${NIA_NEWSLETTER_LABELS[item.task] ?? platformLabel} — ${item.agent_name} | ${today}`,
             output: postContent, original_content: internalNotes || null,
             status: 'pending', notify_deanna: false,
             // "Emails" is its own category, separate from social media — Aug 2026 fix, category

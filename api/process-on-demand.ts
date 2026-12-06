@@ -741,6 +741,12 @@ async function runTwinSynthesisOnItem(
       jaylen_weekly_freetier: 'Weekly Email — Free-Tier',
       jaylen_weekly_navigator: 'Weekly Email — Navigator',
       jaylen_weekly_accelerator: 'Weekly Email — Accelerator',
+      // Nia Robinson's Thursday newsletter (Dec 5, 2026): the card names which audience it is for.
+      // Same list sits in raymond.ts.
+      newsletter_nonmember: 'Weekly Newsletter — Non-Member',
+      newsletter_freetier: 'Weekly Newsletter — Free-Tier',
+      newsletter_navigator: 'Weekly Newsletter — Navigator',
+      newsletter_accelerator: 'Weekly Newsletter — Accelerator',
     };
     const jaylenLabel = JAYLEN_LABELS[item.task as string];
 
