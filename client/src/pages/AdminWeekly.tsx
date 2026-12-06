@@ -73,10 +73,10 @@ export default function AdminWeekly() {
         {/* Header */}
         <div style={{ marginBottom: "2rem" }}>
           <h1 style={{ fontFamily: "'Playfair Display', serif", color: "#0A2342", fontSize: "2rem", fontWeight: 700, lineHeight: 1.2, marginBottom: "0.25rem" }}>
-            Weekly Resources PDF
+            Bi-Weekly Resources PDF
           </h1>
           <p style={{ color: "rgba(10,35,66,0.45)", fontFamily: "'Inter', sans-serif", fontSize: "0.8rem" }}>
-            Publish weekly framework PDFs visible to Accelerator members on the Resources page
+            Publish bi-weekly framework PDFs visible to Accelerator members on the Resources page
           </p>
         </div>
 
@@ -85,7 +85,7 @@ export default function AdminWeekly() {
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: "0.5rem" }}>
             <span style={{ fontSize: "1.1rem" }}>📄</span>
             <p style={{ fontFamily: "'Montserrat', sans-serif", color: "#1E88E5", fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" as const, margin: 0 }}>
-              New Weekly PDF
+              New Bi-Weekly PDF
             </p>
           </div>
           <p style={{ fontFamily: "'Inter', sans-serif", color: "rgba(10,35,66,0.45)", fontSize: "0.72rem", marginBottom: "1.5rem", lineHeight: 1.5 }}>
@@ -134,7 +134,7 @@ export default function AdminWeekly() {
           <p style={{ fontFamily: "'Montserrat', sans-serif", color: "#0A2342", fontSize: "0.72rem", fontWeight: 700, marginBottom: "0.5rem" }}>How it works</p>
           <ul style={{ fontFamily: "'Inter', sans-serif", color: "rgba(10,35,66,0.55)", fontSize: "0.72rem", lineHeight: 1.8, paddingLeft: "1.25rem", margin: 0 }}>
             <li>Publishing checks for an existing row with the same title (case-insensitive) — if found, it updates that row's URL and week instead of creating a duplicate; if not, it creates a new row</li>
-            <li>The most recent row (by last updated) appears as the current week's PDF on the members Resources page</li>
+            <li>The most recent row (by last updated) appears as the current bi-weekly PDF on the members Resources page</li>
             <li>Older, different-titled rows stay in the table as Archive — they're never deleted automatically</li>
             <li>Accelerator members only — Navigator and free-tier members won't see this on their Resources page</li>
             <li>The pasted URL has an expiry set when you generate it — pick "1 year" so it doesn't quietly break; you'll need to re-publish with a fresh URL once it does</li>

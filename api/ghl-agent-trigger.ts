@@ -1370,13 +1370,13 @@ export default async function handler(req:any,res:any): Promise<void> {
     const id=await runAgentToCSQ('zara','Zara Ahmed','Client Delivery','acc_weekly_pdf_content','acc_weekly_pdf',
     `${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Zara Ahmed, Content Architect for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}.
 
-You are writing this week's Accelerator Circle (ACC) member PDF, in the Workbook format. These are Accelerator-tier members ($197/month or $1,970/year with 2 months free) — serious, high-level leaders in active ${positioning} transformation. Write UP to them. They expect depth, directness, and real frameworks applied to real challenges — strategic substance, not motivational scaffolding. No fluff. No surface content. Every sentence earns its place.
+You are writing the Accelerator Circle (ACC) Bi-Weekly PDF, a downloadable PDF for members, in the Workbook format. These are Accelerator-tier members ($197/month or $1,970/year with 2 months free) — serious, high-level leaders in active ${positioning} transformation. Write UP to them. They expect depth, directness, and real frameworks applied to real challenges — strategic substance, not motivational scaffolding. No fluff. No surface content. Every sentence earns its place.
 
 SPECIFIC-INSIGHT BAR: if a paragraph you write could describe any company's generic AI rollout, it is too generic — rewrite it until it could only apply inside ${framework}'s own logic and dimensions.
 
-THIS WEEK'S FRAMEWORK FOCUS: ${framework}
+THIS EDITION'S FRAMEWORK FOCUS: ${framework}
 
-CONTENT FORMAT — Workbook structure, repeat this full block once per lesson/dimension you cover this week (2-3 lessons):
+CONTENT FORMAT — Workbook structure, repeat this full block once per lesson/dimension you cover in this edition (2-3 lessons):
 
 LESSON [N] — a short headline naming the dimension or lesson (this becomes the page title)
 

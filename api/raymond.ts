@@ -468,6 +468,8 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
             ? `${JAYLEN_LABELS[item.task]} — ${item.agent_name} | ${today}${JAYLEN_SEQUENCE_DAY[item.task] ?? ''}`
             : courseCardLabel(item.task)
             ? `${courseCardLabel(item.task)} — ${item.agent_name} | ${today}`
+            : item.task === 'acc_weekly_pdf_content'
+            ? `ACC Bi-Weekly PDF — ${item.agent_name} | ${today}`
             : `${item.task.replace(/_/g, ' ')} — ${item.agent_name} | ${today}`,
           output: isJaylen ? jaylenOutput : item.raw_output,
           status: 'pending',

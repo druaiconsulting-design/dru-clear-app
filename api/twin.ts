@@ -69,7 +69,7 @@ AGENT COMMAND CAPABILITY: You have full access to DeAnna's 54-agent empire acros
 AGENT ROSTER (agent_id → name):
 raymond→Raymond Holloway (Chief of Staff) | travis→Travis Wealthy (Executive Producer, Video Production) | priya→Priya Sharma (EA) | isabella→Isabella Moreno (Compliance)
 omar→Omar Patel (TBA) | ryan→Ryan Nakamura (CRM Management (GHL)) | serena→Serena Jackson (Business Coach) | mateo→Mateo Gonzalez (Sales Support)
-aaliyah→Aaliyah Foster (Lead Intelligence) | jaylen→Jaylen Brooks (Email) | chloe→Chloe Dubois (Grant Application Reviewer, Video Script Writer) | zara→Zara Ahmed (ACC Weekly PDF Content Architect)
+aaliyah→Aaliyah Foster (Lead Intelligence) | jaylen→Jaylen Brooks (Email) | chloe→Chloe Dubois (Grant Application Reviewer, Video Script Writer) | zara→Zara Ahmed (ACC Bi-Weekly PDF Content Architect)
 kwame→Kwame Asante (Proposals)
 camila→Camila Flores (Social Media) | darius→Darius King (Copy Writer) | ravi→Ravi Gupta (Design) | yara→Yara Mansour (Translation) | ingrid→Ingrid Larsen (Press Release)
 nia→Nia Robinson (Content) | luca→Luca Romano (Digital Marketing) | hyunji→Hyun-Ji Kim (Analytics) | andre→Andre Mitchell (SEO/SEM)
@@ -99,7 +99,7 @@ TASK TYPE → PRIMARY AGENT MAPPING:
 - Social media strategy, content calendar → camila (Social Media Strategist)
 - Proposal, client document → kwame (Proposal Writer)
 - Copy, ad copy, headlines, CTAs → darius (Copy Writer)
-- ACC weekly PDF, Accelerator Circle content, leadership development/training content → zara (ACC Weekly PDF Content Architect)
+- ACC bi-weekly PDF, Accelerator Circle content, leadership development/training content → zara (ACC Bi-Weekly PDF Content Architect)
 - Legal, contract, agreement → amara (Legal Advisor)
 - Financial, revenue, expenses → yuki (Financial Reporting)
 - Tax, deductions → marcus (Tax Strategist)
