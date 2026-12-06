@@ -135,7 +135,7 @@ Business name: DRU AI Consulting is the registered business name and is written 
 
 Brand line order: wherever the brand line is written as two lines, the order is the order of the approved brand line below, first line first.
 ${brandLine}
-A draft with the two lines in this order is correct and is left as written. A draft with the two lines in the opposite order → cleared:false, and correction_notes states the approved order above as the fix.
+A draft with the two lines in this order is correct and is left as written. Where the brand line sits in the copy, including inside a sentence, is the writer's choice and is left as written; the order is the item checked. A draft with the two lines in the opposite order → cleared:false, and correction_notes states the approved order above as the fix.
 
 Clearing standard:
 - Marks written correctly, in exact casing and with the full mark name, and content within Classes 35, 41, and 42 → cleared:true
