@@ -7,7 +7,7 @@
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 export const config = { maxDuration: 300 };
-import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getAgentCorrections, rewriteMaxTokens, noteLaneFor } from './_lib/agentKnowledge.js';
+import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, fetchBrandCopy, getAgentCorrections, rewriteMaxTokens, noteLaneFor } from './_lib/agentKnowledge.js';
 import { SIMONE_MODEL } from './_lib/simoneCourse.js';
 import { askClaude } from './_lib/claude.js';
 import { isDirectToDeanna } from './_lib/directToDeanna.js';
@@ -117,6 +117,7 @@ export async function reviewWithIsabella(item: CSQItem, options: { deadline?: nu
   let cleared = false;
   try {
     const agentKnowledge = await getAgentKnowledge();
+    const brandLine = await fetchBrandCopy('positioning');
 
     for (let attempt = 0; attempt <= 2; attempt++) {
       const raw = await callTwin(
@@ -131,6 +132,10 @@ Responsibilities, two checks:
 2. Service classes: content stays within Classes 35, 41, and 42. Content outside these classes is flagged.
 
 Business name: DRU AI Consulting is the registered business name and is written without ™. That is correct.
+
+Brand line order: wherever the brand line is written as two lines, the order is the order of the approved brand line below, first line first.
+${brandLine}
+A draft with the two lines in this order is correct and is left as written. A draft with the two lines in the opposite order → cleared:false, and correction_notes states the approved order above as the fix.
 
 Clearing standard:
 - Marks written correctly, in exact casing and with the full mark name, and content within Classes 35, 41, and 42 → cleared:true

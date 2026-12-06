@@ -41,6 +41,7 @@ const AGENT_ROUTES: Record<string, AgentRoute> = {
   cron_ravi_design_brief:         { agent_id: 'ravi',     agent_name: 'Ravi Gupta',        division: 'Content & Brand',  task: 'generate_design_brief',         pipeline: 'p2_ravi' },
   cron_yara_localization:         { agent_id: 'yara',     agent_name: 'Yara Mansour',      division: 'Content & Brand',  task: 'spanish_localization',          pipeline: 'p2_yara' },
   cron_nia_content_daily:         { agent_id: 'nia',      agent_name: 'Nia Robinson',      division: 'Marketing',        task: 'daily_content_creation',        pipeline: 'p3_nia' },
+  manual_nia_navigator_newsletter:  { agent_id: 'nia',      agent_name: 'Nia Robinson',      division: 'Marketing',        task: 'newsletter_navigator',        pipeline: 'p3_nia_navigator' },
   cron_luca_digital_marketing:    { agent_id: 'luca',     agent_name: 'Luca Romano',       division: 'Marketing',        task: 'digital_marketing_briefing',    pipeline: 'p3_luca' },
   cron_hyunji_analytics:          { agent_id: 'hyunji',   agent_name: 'Hyun-Ji Kim',       division: 'Marketing',        task: 'analytics_roi_briefing',        pipeline: 'p3_hyunji' },
   cron_andre_seo:                 { agent_id: 'andre',    agent_name: 'Andre Mitchell',    division: 'Marketing',        task: 'seo_sem_brand_briefing',        pipeline: 'p3_andre' },
@@ -684,7 +685,9 @@ function buildBrandTheme(kind: 'newsletter' | 'email', line: string): string {
 // Schedule: Wed/Sat/Sun = LinkedIn posts | Thu = LEAD, CLARITY, WIN! Newsletter x4 | Fri = LinkedIn native article
 // Mon/Tue = Darius days, Nia returns null
 // Reads Camila's weekly brief for strategic alignment before writing anything
-async function runNia(): Promise<string|null> {
+// onlyTask: 'newsletter_navigator' writes just Nia's Navigator edition on any day of the week (Dec 5, 2026,
+// for re-running that one edition). Left empty, she follows her normal day-by-day schedule.
+async function runNia(onlyTask?: 'newsletter_navigator'): Promise<string|null> {
   const agentKnowledge = await getAgentKnowledge();
   const EQ_BRAND_LINE = buildBrandTheme('newsletter', await fetchBrandCopy('positioning'));
   const clientIntel  = await getCrossRead(['keisha','ryan']);
@@ -708,7 +711,7 @@ async function runNia(): Promise<string|null> {
     : '\nNo prior intelligence — draw from framework-based scenarios.') + (andreReports ? `\nANDRE MITCHELL'S SEO REPORTS — the content gap he names can influence your marketing writing:\n${andreReports}` : '');
 
   // ── WEDNESDAY / SATURDAY / SUNDAY — LinkedIn Post (200-300 words) ──────────
-  if (['Wednesday','Saturday','Sunday'].includes(dayOfWeek)) {
+  if (!onlyTask && ['Wednesday','Saturday','Sunday'].includes(dayOfWeek)) {
     const postTypeMap:Record<string,string> = { Wednesday:'thought_leadership', Saturday:'framework_spotlight', Sunday:'executive_insight' };
     const postInstructions:Record<string,string> = {
       thought_leadership: `Write a 200-300 word LinkedIn post positioning DeAnna R. Upshaw as the AI Authority. Strong hook on line one — no fluff. One sharp insight executives need about AI leadership today. One DRU framework reference. End with: assessment.druaiconsulting.com. Max 3 relevant hashtags.`,
@@ -723,7 +726,7 @@ async function runNia(): Promise<string|null> {
   }
 
   // ── FRIDAY — LinkedIn Native Article (500-700 words, ARTICLE FORMAT) ────────
-  if (dayOfWeek === 'Friday') {
+  if (!onlyTask && dayOfWeek === 'Friday') {
     const topics = ['ai_changes_leadership','framework_deep_dive','transformation_story','executive_ai_mistakes','ai_culture_shift'];
     const topic  = topics[new Date().getDate() % topics.length];
     const articleInstructions:Record<string,string> = {
@@ -741,11 +744,12 @@ async function runNia(): Promise<string|null> {
   }
 
   // ── THURSDAY — LEAD, CLARITY, WIN! Newsletter × 4 tiers ─────────────────────
-  if (dayOfWeek === 'Thursday') {
+  if (onlyTask || dayOfWeek === 'Thursday') {
     const topic = camilaBrief
       ? `This week's theme from your content strategy brief — align the Newsletter to the week's direction`
       : `AI leadership insight grounded in one DRU framework — ${today}`;
 
+    if (!onlyTask) {
     // Non-member edition — true non-members, GHL tag "non-member"
     await runAgentToCSQ('nia','Nia Robinson','Marketing','newsletter_nonmember','newsletter_nonmember',
       `${niaPrefix}You are Nia Robinson, Content Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}. You are writing the LEAD, CLARITY, WIN! Newsletter, Non-Member Edition.\nAUDIENCE: Executives who have NOT yet joined DRU AI Consulting.\n${EQ_BRAND_LINE}\n${strategyContext}\nDEPTH: Surface — reveal the problem clearly, hint at the solution, stop before delivering it. Hook them on the promise.\nFORMAT: ${EMAIL_REPLY_FORMAT} | Opening hook (2-3 sentences that stop them) | The problem (1 paragraph — they should feel seen) | A glimpse of what's possible (1 paragraph — tease, do NOT teach) | CTA\nCTA: "Your AI transformation starts with one assessment. → assessment.druaiconsulting.com"\nTOPIC: ${topic}\nDo NOT give away framework IP. No framework detail — name only.`,
@@ -756,10 +760,13 @@ async function runNia(): Promise<string|null> {
       `${niaPrefix}You are Nia Robinson, Content Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}. You are writing the LEAD, CLARITY, WIN! Newsletter, Free-Tier Edition.\nAUDIENCE: Free-tier members — executives who completed the assessment and joined the DRU AI Leadership Ecosystem, but haven't upgraded yet.\n${EQ_BRAND_LINE}\n${strategyContext}\nDEPTH: Between surface and medium — give them real value, but hold back enough that leveling up still matters. Do not teach full framework application.\nFORMAT: ${EMAIL_REPLY_FORMAT} | Opening (acknowledge they're already part of the community) | One valuable insight, held at partial depth | What's waiting for them at the next level | CTA\nCTA: "Ready to go deeper? Join Navigator — that's how you unlock the full community. → https://link.druaiconsulting.com/payment-link/69ead3017dd3512d920794b0"\nTOPIC: ${topic}`,
       'high',0,null,1000,'claude-haiku-4-5-20251001');
 
+    }
+
     // Navigator edition
-    await runAgentToCSQ('nia','Nia Robinson','Marketing','newsletter_navigator','newsletter_navigator',
+    const navigatorCsqId = await runAgentToCSQ('nia','Nia Robinson','Marketing','newsletter_navigator','newsletter_navigator',
       `${niaPrefix}You are Nia Robinson, Content Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}. You are writing the LEAD, CLARITY, WIN! Newsletter, Navigator Edition.\nAUDIENCE: Navigator members ($97/mo) — executives who completed the assessment and joined.\n${EQ_BRAND_LINE}\n${strategyContext}\nDEPTH: Medium — apply one framework concept to a real leadership challenge. Give real value but leave the full system for the 90-Day Journey.\nFORMAT: ${EMAIL_REPLY_FORMAT} | Opening (acknowledge where they are as executives) | One framework concept + one action step they can take this week | What becomes possible when they go deeper | CTA\nCTA: "Ready to go all in? Start your 90-Day Transformation Pathway. → frameworks.druaiconsulting.com"\nTOPIC: ${topic}`,
       'high',0,null,1000,'claude-haiku-4-5-20251001');
+    if (onlyTask) return navigatorCsqId;
 
     // Accelerator edition
     const csqId = await runAgentToCSQ('nia','Nia Robinson','Marketing','newsletter_accelerator','newsletter_accelerator',
@@ -1452,6 +1459,34 @@ Write the complete article. This is the full PDF content — not a summary or ou
     const id=await runAgentToCSQ('yara','Yara Mansour','Content & Brand','spanish_localization','localization',yaraPrompt,'normal',0,null,1500,'claude-haiku-4-5-20251001');
     res.status(202).json({success:true,agent:route.agent_name,csq_id:id});}
   else if (route.pipeline==='p3_nia'){const id=await runNia();res.status(202).json({success:true,agent:route.agent_name,csq_id:id});}
+  else if (route.pipeline==='p3_nia_navigator'){
+    // One-off re-run of Nia's Navigator newsletter (Dec 5, 2026). Writes her draft, then sends that one item
+    // through Isabella and the rest of the on-demand chain, same as Kwame's grant drafts above.
+    const id=await runNia('newsletter_navigator');
+    if (id) {
+      const spendCheck = await checkAndReserveOnDemandSpend();
+      if (spendCheck.ok) {
+        const locked = await acquireOnDemandLock('Nia Robinson (Navigator newsletter)');
+        if (locked) {
+          const cronSecret = process.env.CRON_SECRET ?? '';
+          waitUntil(
+            fetch('https://app.druaiconsulting.com/api/process-on-demand', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-cron-secret': cronSecret },
+              body: JSON.stringify({ csq_id: id }),
+            }).then((r) => { console.log(`[nia-navigator] on-demand chain response: ${r.status}`); })
+              .catch((err) => { console.error('[nia-navigator] Failed to fire on-demand chain:', err); releaseOnDemandLock(); })
+          );
+          console.log(`[nia-navigator] On-demand chain fired for CSQ: ${id}`);
+        } else {
+          console.log('[nia-navigator] On-demand lock busy -- draft will be picked up by the daily cron instead.');
+        }
+      } else {
+        console.log(`[nia-navigator] Daily spend cap reached ($${spendCheck.totalSpent}/$${spendCheck.cap}) -- draft will be picked up by the daily cron instead.`);
+      }
+    }
+    res.status(id?202:500).json({success:!!id,agent:route.agent_name,csq_id:id});
+  }
   else if (route.pipeline==='p3_luca'){const id=await runLuca();res.status(202).json({success:true,agent:route.agent_name,csq_id:id});}
   else if (route.pipeline==='p3_hyunji'){const id=await runHyunJi();res.status(202).json({success:true,agent:route.agent_name,csq_id:id});}
   else if (route.pipeline==='p3_andre'){const id=await runAndre();res.status(202).json({success:true,agent:route.agent_name,csq_id:id});}
