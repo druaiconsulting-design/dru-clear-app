@@ -5,7 +5,7 @@
 //          HEYGEN_AVATAR_LOOK_ID. ElevenLabs voices come from /api/hub-elevenlabs.
 //   GET  ?approval_id=<card> → the card's HeyGen_movement (fills the Movement box) and its estimated length and cost.
 //   GET  ?view=line → Travis's Line: what is waiting, being made or stopped, and today's use of the daily limit.
-//   POST {approval_id, face, voice_source, voice_id, voice_name?, movement?, watermark?} → places the script in Travis's
+//   POST {approval_id, face, voice_source, voice_id, voice_name?, movement?, watermark?, captions?: 'on'|'off'} → places the script in Travis's
 //          line (travis_video_production, status 'waiting') with those choices, and marks the card approved.
 //   POST {action:'return', row_id} → takes a waiting or stopped script out of the line and returns its card.
 // Travis's 5-minute run (api/travis-render.ts, members app) takes it from there.
@@ -273,6 +273,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           movement: moves,
           // The logo is added when she presses Approve + Upload on the finished video.
           watermark: watermarkChoice(req.body?.watermark),
+          // HeyGen burns the words into the video when this is 'on'. A send without the choice has no captions.
+          captions: req.body?.captions === 'on' ? 'on' : 'off',
         },
       })
     } catch (e) {
