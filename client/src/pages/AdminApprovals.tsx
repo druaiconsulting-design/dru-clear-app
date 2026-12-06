@@ -2065,6 +2065,17 @@ export default function AdminApprovals() {
     setSaving(null);
   };
 
+  // Archive on a Social Media Post card (Dec 6, 2026): a card she does not want to use now leaves the Hub
+  // for the Archived page, under Social Media Posts, marked Archived. Nothing is posted, sent or saved
+  // to the agent. Restore on the Archived page returns it as brand new.
+  const handleArchiveSocial = async (id: string) => {
+    const approval = approvals.find(a => a.id === id);
+    if (!approval) return;
+    setSaving(id);
+    if (await commitCard(approval, { status: "archived", archived: true })) setApprovals(prev => prev.filter(a => a.id !== id));
+    setSaving(null);
+  };
+
   // Send to Travis (Dec 5, 2026): the button opens the face and voice choices for this card. Sending
   // places the script in Travis's line with those choices (api/hub-send-to-travis.ts), and his 5-minute
   // run (api/travis-render.ts, members app) sends it to HeyGen. The card stays, marked Sent to Travis.
@@ -3155,6 +3166,12 @@ export default function AdminApprovals() {
                         <button onClick={() => handleArchive(approval.id)} disabled={saving === approval.id}
                           style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.2)", background:"transparent", color:"rgba(10,35,66,0.5)", letterSpacing:"0.06em", opacity:saving === approval.id ? 0.6 : 1 }}>
                           {saving === approval.id ? "..." : "Dismiss"}
+                        </button>
+                      )}
+                      {isSocialMediaPostCard(approval) && !hasArchiveButton && !courseSendTo && approval.status === "pending" && editingId !== approval.id && rejectingId !== approval.id && (
+                        <button onClick={() => handleArchiveSocial(approval.id)} disabled={saving === approval.id || sendBusy}
+                          style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.3)", background:"transparent", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || sendBusy) ? 0.5 : 1 }}>
+                          {saving === approval.id ? "..." : "Archive"}
                         </button>
                       )}
                       {family && approval.status === "pending" && (
