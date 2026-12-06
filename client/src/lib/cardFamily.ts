@@ -6,8 +6,12 @@
 //   design  Ravi Gupta designs                      Edit · Already created
 //   script  Video script cards from Darius King, Nia Robinson, Chloe Dubois, Zara Ahmed and
 //           Amelia Santos                          Edit · Send to Travis · Already created
+// A fifth kind, community (Dec 6, 2026), covers the Community Connection and Accelerator Circle posts
+// (category community_post): Edit · Post · Schedule · Archive, with a Media box. These file under their
+// own pill's banner in Archived, not under Social Media Posts.
+//   community  Community Connection and Accelerator Circle posts
 
-export type CardFamily = "post" | "email" | "design" | "script";
+export type CardFamily = "post" | "email" | "design" | "script" | "community";
 
 type CardShape = { category: string; agent_name: string; platform: string | null; source: string };
 
@@ -20,6 +24,7 @@ export function cardFamily(a: CardShape): CardFamily | null {
   if (a.category === "social" && POST_AGENTS.includes(a.agent_name) && POST_PLATFORMS.includes(a.platform ?? "")) return "post";
   if (a.category === "social" && a.agent_name === "Ravi Gupta" && a.platform === "Design") return "design";
   if (a.category === "video_script" && SCRIPT_SOURCES.includes(a.source)) return "script";
+  if (a.category === "community_post") return "community";
   return null;
 }
 

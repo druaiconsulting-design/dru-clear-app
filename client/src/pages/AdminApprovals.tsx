@@ -1589,8 +1589,13 @@ export default function AdminApprovals() {
     return true;
   };
 
-  const postToCommunity = async (approval: Approval, content: string): Promise<boolean> => {
+  // media (Dec 6, 2026): the photo and video links from the card's Media box. A link left blank is not
+  // written, so a post the agent already saved with its own picture keeps it.
+  const postToCommunity = async (approval: Approval, content: string, media?: { image_url?: string; video_url?: string }): Promise<boolean> => {
     try {
+      const mediaFields: Record<string, string> = {};
+      if (media?.image_url) mediaFields.image_url = media.image_url;
+      if (media?.video_url) mediaFields.video_url = media.video_url;
       const cleanContent = stripUpsellSignal(content);
       const postIdMatch = (approval.task_brief || '').match(/post_id:([a-zA-Z0-9-]+)/);
       const postId = postIdMatch?.[1];
@@ -1607,14 +1612,14 @@ export default function AdminApprovals() {
       const fallbackFields = { tier_required: isAC ? 'accelerator' : 'navigator' };
       if (postId) {
         // UPDATE only — no select (RLS was silently blocking return of updated rows, causing false fallthrough to INSERT)
-        const { error: updateError } = await supabase.from('community_posts').update({ is_active: true, title, content: postBody, published_at: new Date().toISOString() }).eq('id', postId);
+        const { error: updateError } = await supabase.from('community_posts').update({ is_active: true, title, content: postBody, ...mediaFields, published_at: new Date().toISOString() }).eq('id', postId);
         if (!updateError) return true;
         // UPDATE errored — try INSERT as true fallback (new record)
-        const { error: insertError } = await supabase.from('community_posts').insert({ id: postId, title, content: postBody, agent_name: approval.agent_name, post_type: 'agent', is_active: true, ...fallbackFields, published_at: new Date().toISOString() });
+        const { error: insertError } = await supabase.from('community_posts').insert({ id: postId, title, content: postBody, ...mediaFields, agent_name: approval.agent_name, post_type: 'agent', is_active: true, ...fallbackFields, published_at: new Date().toISOString() });
         if (!insertError || (insertError as any).code === '23505') return true; // 23505 = duplicate key = UPDATE already worked
         return false;
       }
-      const { error: insertError } = await supabase.from('community_posts').insert({ title, content: postBody, agent_name: approval.agent_name, post_type: 'agent', is_active: true, ...fallbackFields, published_at: new Date().toISOString() });
+      const { error: insertError } = await supabase.from('community_posts').insert({ title, content: postBody, ...mediaFields, agent_name: approval.agent_name, post_type: 'agent', is_active: true, ...fallbackFields, published_at: new Date().toISOString() });
       if (insertError) return false;
       return true;
     } catch (err) { console.error('[community_post]', err); return false; }
@@ -1911,7 +1916,19 @@ export default function AdminApprovals() {
     const facebookText  = multiEdit ? editAll.Facebook  : (approval.facebook_content ?? "");
     const instagramText = multiEdit ? editAll.Instagram : (approval.instagram_caption ?? "");
     // A scheduled email carries only the card id: the text and recipient list are read when it sends.
-    const payload = family === "email" ? { approval_id: approval.id, kind: "email" } : isMulti ? {
+    // A scheduled Community Connection or Accelerator Circle post carries the text and media as they are
+    // now, plus the community post it will go live as. /api/social-scheduler-fire writes it into the
+    // community at its slot; until then the post stays hidden from members.
+    const payload = family === "community" ? {
+      kind: "community",
+      approval_id: approval.id,
+      post_id: (approval.task_brief || "").match(/post_id:([a-zA-Z0-9-]+)/)?.[1] ?? null,
+      content: stripUpsellSignal(isEditing ? editText : (approval.edited_output || approval.output)),
+      agent_name: approval.agent_name,
+      tier_required: approval.division === "Accelerator Circle" ? "accelerator" : "navigator",
+      video_url: media.video_url || null,
+      image_url: media.image_url || null,
+    } : family === "email" ? { approval_id: approval.id, kind: "email" } : isMulti ? {
       approval_id: approval.id,
       linkedin_content: linkedinText,
       facebook_content: facebookText,
@@ -1999,6 +2016,11 @@ export default function AdminApprovals() {
         instagram_video_url: media.instagram_video_url || null, facebook_reel_url: media.facebook_reel_url || null,
       });
     }
+    // Community Connection and Accelerator Circle posts carry one photo and one video.
+    if (approval.category === "community_post") {
+      const media = getMediaUrls(id, approval);
+      Object.assign(content, { video_url: media.video_url || null, image_url: media.image_url || null });
+    }
     if (Object.keys(content).length > 0) {
       const { error } = await supabase.from("approvals").update(content).eq("id", id);
       if (error) return fail("That did not save. Please try again.");
@@ -2039,6 +2061,28 @@ export default function AdminApprovals() {
       setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
       const ok = await fireSocialPublisher(isMulti ? approval : saved, override);
       setPublishStatus(prev => ({ ...prev, [id]: ok ? "posted" : "failed" }));
+    }
+    setSaving(null);
+  };
+
+  // Post on a Community Connection or Accelerator Circle card (Dec 6, 2026): saves the card's text and
+  // media, puts the post live in the community (Navigator tier for Community Connection, Accelerator
+  // tier for Accelerator Circle), then files the card under Archived marked Posted.
+  const handlePostCommunity = async (id: string) => {
+    const approval = approvals.find(a => a.id === id);
+    if (!approval) return;
+    setSaving(id);
+    const saved = await commitCard(approval);
+    if (saved) {
+      setSchedulerOpenId(null);
+      setPublishStatus(prev => ({ ...prev, [id]: "posting" }));
+      const ok = await postToCommunity(saved, saved.edited_output || saved.output, getMediaUrls(id, saved));
+      if (ok) {
+        const { error } = await supabase.from("approvals").update({ status: "posted", archived: true }).eq("id", id);
+        if (error) setCardError(prev => ({ ...prev, [id]: "The post is live in the community, but this card did not move to Archived. Press Archive to file it." }));
+      }
+      setPublishStatus(prev => ({ ...prev, [id]: ok ? "posted" : "failed" }));
+      if (ok) await fetchApprovals();
     }
     setSaving(null);
   };
@@ -2589,7 +2633,7 @@ export default function AdminApprovals() {
               const courseKind    = courseCardKind(approval);
               const courseSendTo  = courseKind === "lesson" ? "Theo" : courseKind === "deck" ? "Amelia" : null;
               const lessonBusy    = courseKind === "lesson" && qs.loading;
-              const sends         = family === "post" || family === "email";
+              const sends         = family === "post" || family === "email" || family === "community";
               const sendBusy      = publishStatus[approval.id] === "posting" || isPublishing(approval) || isSending(approval);
               const noPlatform    = isMulti && getSelectedPlatforms(approval.id).length === 0;
               const currentDir    = leadDirection[approval.id] || "assessment_invite";
@@ -2935,6 +2979,47 @@ export default function AdminApprovals() {
                     </div>
                   )}
 
+                  {/* Media — Community Connection and Accelerator Circle posts: one video and one photo, saved with the post */}
+                  {family === "community" && approval.status === "pending" && (
+                    <div style={{ padding:"0 1rem 0.875rem" }}>
+                      <div style={{ background:"rgba(10,35,66,0.02)", border:"1px solid rgba(10,35,66,0.08)", borderRadius:8, padding:"0.75rem 1rem" }}>
+                        <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, margin:"0 0 0.625rem" }}>Media · Optional</p>
+                        <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.4rem" }}>
+                          <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
+                            <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(10,35,66,0.45)", minWidth:100, flexShrink:0 }}>Video URL</span>
+                            <input
+                              type="text"
+                              value={currentMedia.video_url}
+                              onChange={e => setMediaUrl(approval.id, 'video_url', e.target.value)}
+                              placeholder="Paste a video link, or use Upload video below"
+                              style={{ flex:1, background:"#FFFFFF", border:`1px solid ${currentMedia.video_url ? "rgba(76,175,80,0.4)" : "rgba(10,35,66,0.15)"}`, borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", padding:"0.35rem 0.625rem", outline:"none" }}
+                            />
+                          </div>
+                          <div style={{ marginBottom:"0.2rem" }}>
+                            <VideoUploadButton accent="#0A2342" title={(approval.agent_name || "Community") + " video " + new Date().toISOString().slice(0,10)} onUrl={url => setMediaUrl(approval.id, 'video_url', url)} />
+                          </div>
+                          <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
+                            <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(10,35,66,0.45)", minWidth:100, flexShrink:0 }}>Image URL</span>
+                            <input
+                              type="text"
+                              value={currentMedia.image_url}
+                              onChange={e => setMediaUrl(approval.id, 'image_url', e.target.value)}
+                              style={{ flex:1, background:"#FFFFFF", border:`1px solid ${currentMedia.image_url ? "rgba(76,175,80,0.4)" : "rgba(10,35,66,0.15)"}`, borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", padding:"0.35rem 0.625rem", outline:"none" }}
+                            />
+                          </div>
+                          <div style={{ marginBottom:"0.2rem" }}>
+                            <ImageUploadButton accent="#0A2342" onUrl={url => setMediaUrl(approval.id, 'image_url', url)} />
+                          </div>
+                        </div>
+                        {currentMedia.image_url && (
+                          <div style={{ marginTop:"0.5rem" }}>
+                            <img src={currentMedia.image_url} alt="Preview" onError={e => (e.currentTarget.style.display = 'none')} style={{ height:56, borderRadius:4, border:"1px solid rgba(10,35,66,0.1)", objectFit:"cover" as const }} />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Travis Video Preview — shows the HeyGen render for review before Bunny upload */}
                   {isTravisVideo && approval.status === "pending" && currentMedia.video_url && (
                     <div style={{ padding:"0 1rem 0.875rem" }}>
@@ -3168,7 +3253,7 @@ export default function AdminApprovals() {
                           {saving === approval.id ? "..." : "Dismiss"}
                         </button>
                       )}
-                      {isSocialMediaPostCard(approval) && !hasArchiveButton && !courseSendTo && approval.status === "pending" && editingId !== approval.id && rejectingId !== approval.id && (
+                      {((isSocialMediaPostCard(approval) && !hasArchiveButton && !courseSendTo) || family === "community") && approval.status === "pending" && editingId !== approval.id && rejectingId !== approval.id && (
                         <button onClick={() => handleArchiveSocial(approval.id)} disabled={saving === approval.id || sendBusy}
                           style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.3)", background:"transparent", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || sendBusy) ? 0.5 : 1 }}>
                           {saving === approval.id ? "..." : "Archive"}
@@ -3191,7 +3276,7 @@ export default function AdminApprovals() {
                           )}
                           {sends && (
                             <>
-                              <button onClick={() => family === "email" ? handleSendEmail(approval.id) : handlePost(approval.id)}
+                              <button onClick={() => family === "email" ? handleSendEmail(approval.id) : family === "community" ? handlePostCommunity(approval.id) : handlePost(approval.id)}
                                 disabled={saving === approval.id || sendBusy || noPlatform}
                                 style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#D4AF37", color:"#0A2342", letterSpacing:"0.06em", opacity:(saving === approval.id || sendBusy || noPlatform) ? 0.6 : 1 }}>
                                 {sendBusy ? (family === "email" ? "Sending..." : "Posting...") : family === "email" ? "Send Email" : "Post"}

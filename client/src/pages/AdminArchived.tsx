@@ -150,6 +150,8 @@ export default function AdminArchived() {
   const isSocialItem = (a: Approval) => {
     if (isCourseItem(a)) return false;
     const family = cardFamily(a);
+    // Community Connection and Accelerator Circle posts file under their own pill's banner, not here.
+    if (family === "community") return false;
     if (family && family !== "email") return FILED.includes(a.status);
     return a.category === "social" && (a.status === "scheduled" || a.status === "posted") && !!a.scheduled_post_at;
   };
@@ -324,6 +326,7 @@ export default function AdminArchived() {
     if (approval.status === "read") return "READ";
     if (approval.status === "archived" || approval.status === "ready_to_use") return "ARCHIVED";
     if (approval.category === "email") return dated("SENT");
+    if (approval.category === "community_post" && approval.status === "posted") return dated("POSTED");
     if (approval.category === "social") return cardFamily(approval) === "design" ? "ALREADY CREATED" : dated("POSTED");
     return "APPROVED";
   };
