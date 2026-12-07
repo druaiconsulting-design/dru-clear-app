@@ -579,12 +579,16 @@ async function writeContentThemeLog(agentId:string, agentName:string, format:str
   } catch(err){ console.error('[content_theme_log] write failed:', err); }
 }
 
-async function runAgentToCSQ(agentId:string,agentName:string,division:string,task:string,category:string,prompt:string,priority='normal',retryCount=0,parentCsqId:string|null=null,maxTokens=1500,model='claude-haiku-4-5-20251001',context?:string): Promise<string|null> {
+async function runAgentToCSQ(agentId:string,agentName:string,division:string,task:string,category:string,prompt:string,priority='normal',retryCount=0,parentCsqId:string|null=null,maxTokens=1500,model='claude-haiku-4-5-20251001',context?:string,header?:string): Promise<string|null> {
   try {
     const agentKnowledge = await getAgentKnowledge();
     const agentCorrections = await getAgentCorrections(agentName, noteLaneFor(agentName, task));
     const output = await callAnthropic(`${GENIUS_MODE}\n\n${agentKnowledge}\n\n${prompt}${agentCorrections}`,maxTokens,model);
-    return await writeToCSQ({agent_id:agentId,agent_name:agentName,division,task,category,raw_output:output,priority,status:'pending',retry_count:retryCount,...(parentCsqId?{parent_csq_id:parentCsqId}:{}),...(context?{context}:{})});
+    // header: lines the code writes at the top itself, in place of any the reply began with.
+    const saved = header && output.trim()
+      ? `${header}\n\n${output.split('\n').filter((line,i)=>i>7||!/^\s*(#+\s*)?\**(THEME|SOURCES):/i.test(line)).join('\n').trim()}`
+      : output;
+    return await writeToCSQ({agent_id:agentId,agent_name:agentName,division,task,category,raw_output:saved,priority,status:'pending',retry_count:retryCount,...(parentCsqId?{parent_csq_id:parentCsqId}:{}),...(context?{context}:{})});
   } catch(error){console.error(`[${agentId}] Error:`,error);return null;}
 }
 
@@ -607,8 +611,8 @@ async function runCamila(): Promise<string|null> {
   // Nov 13, 2026 rewrite (DeAnna's design): Camila reads the outside world's raw words herself
   // (Aaliyah's leads, social comments, support requests, community comments and posts, website
   // chat questions, Nia's published pieces, her own last briefs), then picks the week's theme and
-  // up to 3 sources from the Supabase catalog (her framework documents, the licensed library, the
-  // DISC Sales Assessment). No date calendar. All reading and picking lives in api/_lib/camilaInputs.ts.
+  // framework and up to 2 pieces of course material from the Supabase catalog (her framework documents,
+  // the licensed library, the DISC Sales Assessment). Last week's framework sits out. No date calendar. All reading and picking lives in api/_lib/camilaInputs.ts.
   const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
   const positioning=await fetchBrandCopy('positioning');
   const week = await prepareCamilaWeek({ today, positioning, voiceDna: VOICE_DNA });
@@ -616,7 +620,7 @@ async function runCamila(): Promise<string|null> {
   // The theme title is saved with her brief (context) so every producer's card can carry it.
   const csqId = await runAgentToCSQ(
     'camila','Camila Flores','Content & Brand','generate_weekly_linkedin_queue','content_strategy',
-    week.prompt,'normal',0,null,4000,'claude-haiku-4-5-20251001',week.theme
+    week.prompt,'normal',0,null,4000,'claude-haiku-4-5-20251001',week.theme,week.header
   );
   // Dec 7, 2026: with a new theme, DeAnna gets a card showing what it was built from.
   if (csqId && week.themeSources) {

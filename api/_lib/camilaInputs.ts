@@ -7,8 +7,8 @@
 //   Isaiah Webb, Nadia, Elijah) · support requests (Isaiah Carter, Priscilla) · community
 //   member comments and posts with the agents' replies (Marco, Zoe, Micah, Victor, Matthew,
 //   Petra, Renata) · website chat questions · Nia's published pieces · her own last briefs.
-// She works in two steps: (1) she picks the theme and up to 3 sources from the catalog of
-// Supabase material, (2) the code pulls the text of those sources and she writes the brief.
+// She works in two steps: (1) she picks the theme, its framework and any course material from the
+// catalog of Supabase material, (2) the code pulls the text of those sources and she writes the brief.
 // Step 1 is a forced tool call whose source numbers can only be numbers that exist in the
 // catalog, so her pick always reads cleanly.
 // Dec 2, 2026: the weekly theme is a story told a little more each day. Her brief writes the story
@@ -17,6 +17,9 @@
 // week, and she writes the story from today through Sunday.
 // Dec 7, 2026: she also reads the web pages Aaliyah Foster saved since her last theme, finds the pain
 // points in them and builds the week's theme from those (api/_lib/camilaPages.ts).
+// Dec 7, 2026: each week stands on one of DeAnna's four frameworks, the one that fits the theme. The
+// framework used the week before sits out, so the same one never runs two weeks in a row. Up to 2
+// pieces of course material can go with it.
 
 import { assertUnderDailyCap } from './claude.js';
 import { chicagoWeekStart, chicagoWeekday, getWeekPosts } from './weekPosts.js';
@@ -27,7 +30,7 @@ const MODEL = 'claude-haiku-4-5-20251001';
 const ITEM_CHARS = 60000;      // each lead, comment, request, post, question or reply is cut here, the same as a chosen source
 const OWN_BRIEF_CHARS = 2500;  // each of her own earlier briefs is cut here
 const SOURCE_CHARS = 60000;    // each chosen source is cut here
-const MAX_SOURCES = 3;
+const MAX_MATERIAL = 2;        // course material that can go with the week's framework
 const MAX_PAIN_POINTS = 8;     // the most pain points one theme is built on
 
 const IP_TITLES: Record<string, string> = {
@@ -57,6 +60,27 @@ async function rest(path: string): Promise<Row[]> {
 }
 
 const cut = (s: unknown, n: number): string => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+const normalTitle = (s: string): string => s.toLowerCase().replace(/™/g, '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+
+// The source titles on a brief's SOURCES line, and which of the four frameworks is among them.
+function sourcesOnBrief(raw: string): string[] {
+  const line = (raw.slice(0, 3000).match(/^\s*\**SOURCES:\**\s*(.+)$/mi)?.[1] ?? '').replace(/\*/g, '').trim();
+  return !line || normalTitle(line) === 'none' ? [] : line.split('|').map(s => s.trim()).filter(Boolean);
+}
+const frameworkAmong = (titles: string[]): string =>
+  Object.values(IP_TITLES).find(f => titles.some(t => normalTitle(t) === normalTitle(f))) ?? '';
+
+// The framework of the newest brief written before this week began.
+async function lastWeeksFramework(now: Date): Promise<string> {
+  const before = encodeURIComponent(chicagoWeekStart(now).toISOString());
+  const rows = await rest(`chief_of_staff_queue?agent_id=eq.camila&created_at=lt.${before}&order=created_at.desc&limit=4&select=raw_output`);
+  for (const r of rows) {
+    const found = frameworkAmong(sourcesOnBrief(String(r.raw_output ?? '')));
+    if (found) return found;
+  }
+  return '';
+}
 
 // ─── The outside world, in its own words ──────────────────────────────────────────────────
 
@@ -129,7 +153,8 @@ export async function readOutsideWords(): Promise<{ outside: string; own: string
 
 // ─── The catalog of Supabase source material ──────────────────────────────────────────────
 
-export async function buildCatalog(): Promise<{ text: string; items: CatalogItem[] }> {
+// resting is the framework that sits out this week.
+export async function buildCatalog(resting = ''): Promise<{ text: string; items: CatalogItem[] }> {
   const c = creds();
   const items: CatalogItem[] = [];
   const blocks: string[] = [];
@@ -150,6 +175,7 @@ export async function buildCatalog(): Promise<{ text: string; items: CatalogItem
           const name = String(f?.name ?? '');
           if (!name.toLowerCase().endsWith('.docx')) continue;
           const title = IP_TITLES[name] ?? name;
+          if (resting && normalTitle(title) === normalTitle(resting)) continue;
           n++; items.push({ n, kind: 'ip', title, ref: name }); lines.push(`[${n}] ${title}`);
         }
         if (lines.length) blocks.push(`DeAnna's own framework documents (her writing, EQ-first):\n${lines.join('\n')}`);
@@ -205,22 +231,27 @@ async function logUsage(inputTokens: number, outputTokens: number, durationMs: n
   }).catch(() => {});
 }
 
-// A forced tool call: the reply is always the theme text plus source numbers drawn from the
-// catalog, so there is no free-form answer for the code to misread.
-async function chooseWeek(prompt: string, catalogSize: number, painCount: number): Promise<{ theme: string; picks: number[]; pains: number[] } | null> {
+// A forced tool call: the reply is the theme text, a framework number and course material numbers
+// drawn from the catalog, so there is no free-form answer for the code to misread.
+type Choice = { theme: string; framework: number; material: number[]; pains: number[] };
+
+async function chooseWeek(prompt: string, frameworks: number[], material: number[], painCount: number): Promise<Choice | null> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) { console.error('[camila-inputs] ANTHROPIC_API_KEY not set'); return null; }
   const properties: Record<string, unknown> = {
     theme: { type: 'string', minLength: 3, description: "A short title for this week's theme, in your own words." },
   };
   const required = ['theme'];
-  if (catalogSize > 0) {
-    properties.sources = {
-      type: 'array', minItems: 1, maxItems: MAX_SOURCES, uniqueItems: true,
-      items: { type: 'integer', enum: Array.from({ length: catalogSize }, (_, i) => i + 1) },
-      description: `The catalog numbers (1 to ${MAX_SOURCES} of them) this week's theme draws from.`,
+  if (frameworks.length > 0) {
+    properties.framework = { type: 'integer', enum: frameworks, description: "The catalog number of the framework that fits this week's theme." };
+    required.push('framework');
+  }
+  if (material.length > 0) {
+    properties.course_material = {
+      type: 'array', maxItems: MAX_MATERIAL, uniqueItems: true,
+      items: { type: 'integer', enum: material },
+      description: `The catalog numbers of course material to go with the framework (up to ${MAX_MATERIAL}).`,
     };
-    required.push('sources');
   }
   if (painCount > 0) {
     properties.pain_points = {
@@ -247,21 +278,20 @@ async function chooseWeek(prompt: string, catalogSize: number, painCount: number
     const data = await res.json();
     await logUsage(data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0, Date.now() - startedAt);
     const block = (data.content ?? []).find((b: Row) => b?.type === 'tool_use');
-    const input = block?.input as { theme?: unknown; sources?: unknown; pain_points?: unknown } | undefined;
+    const input = block?.input as { theme?: unknown; framework?: unknown; course_material?: unknown; pain_points?: unknown } | undefined;
     const theme = String(input?.theme ?? '').trim();
-    const picks = Array.isArray(input?.sources)
-      ? Array.from(new Set((input!.sources as unknown[]).map(Number).filter(v => Number.isInteger(v) && v >= 1 && v <= catalogSize))).slice(0, MAX_SOURCES)
+    const framework = frameworks.includes(Number(input?.framework)) ? Number(input?.framework) : 0;
+    const picked = Array.isArray(input?.course_material)
+      ? Array.from(new Set((input!.course_material as unknown[]).map(Number).filter(v => material.includes(v)))).slice(0, MAX_MATERIAL)
       : [];
     const pains = Array.isArray(input?.pain_points)
       ? Array.from(new Set((input!.pain_points as unknown[]).map(Number).filter(v => Number.isInteger(v) && v >= 1 && v <= painCount))).slice(0, MAX_PAIN_POINTS)
       : [];
-    return { theme, picks, pains };
+    return { theme, framework, material: picked, pains };
   } catch (err) { console.error('[camila-inputs] choose_week error:', err); return null; }
 }
 
 // ─── A week that has already begun ────────────────────────────────────────────────────────
-
-const normalTitle = (s: string): string => s.toLowerCase().replace(/™/g, '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
 
 // After Monday, if Camila already wrote a brief this week (Monday 12:00 am Central onward), the week's
 // story has begun. This returns the theme saved with that brief and the source titles on its SOURCES line.
@@ -276,19 +306,20 @@ async function findThisWeeksBrief(now: Date): Promise<{ theme: string; sourceTit
   const themeLine = brief.match(/^\s*\**THEME:\**\s*(.+)$/mi)?.[1] ?? '';
   const theme = String(r.context ?? '').trim() || themeLine.replace(/\*/g, '').trim();
   if (!theme) return null;
-  const sourcesLine = (brief.match(/^\s*\**SOURCES:\**\s*(.+)$/mi)?.[1] ?? '').replace(/\*/g, '').trim();
-  const sourceTitles = !sourcesLine || normalTitle(sourcesLine) === 'none' ? [] : sourcesLine.split('|').map(s => s.trim()).filter(Boolean);
-  return { theme, sourceTitles };
+  return { theme, sourceTitles: sourcesOnBrief(brief) };
 }
 
 // ─── Both steps, ending with the prompt for the brief ─────────────────────────────────────
 
 // themeSources is filled when she picks a new theme: the pain points it was built on and what she read.
-export interface CamilaWeek { prompt: string; theme: string; sources: string[]; themeSources?: { used: PainPoint[]; reading: PageReading } }
+// header is the THEME and SOURCES lines saved at the top of the brief; next week reads the framework from it.
+export interface CamilaWeek { prompt: string; header: string; theme: string; sources: string[]; themeSources?: { used: PainPoint[]; reading: PageReading } }
 
 export async function prepareCamilaWeek(opts: { today: string; positioning: string; voiceDna: string }): Promise<CamilaWeek | null> {
   const now = new Date();
-  const [{ outside, own }, catalog, begun] = await Promise.all([readOutsideWords(), buildCatalog(), findThisWeeksBrief(now)]);
+  const [{ outside, own }, begun, lastFramework] = await Promise.all([readOutsideWords(), findThisWeeksBrief(now), lastWeeksFramework(now)]);
+  // A week that has begun keeps its framework. A new week rests the framework used the week before.
+  const catalog = await buildCatalog(begun ? '' : lastFramework);
   // A week that has begun keeps its theme, so new pages wait for the next one.
   const reading = begun ? null : await readPainPoints();
   const painList = reading?.points ?? [];
@@ -301,7 +332,7 @@ export async function prepareCamilaWeek(opts: { today: string; positioning: stri
 
   const pickPrompt = `${intro}
 
-Your job in this step: choose this week's theme and the sources it draws from.${painList.length ? `
+Your job in this step: choose this week's theme, the framework that fits it and any course material to go with it.${painList.length ? `
 
 Pain points from the web pages Aaliyah Foster searched since your last theme. Build this week's theme from these:
 ${painPointLines(painList)}` : ''}
@@ -317,7 +348,7 @@ ${catalog.text || '(the catalog is empty)'}
 
 Choose a theme that opens new ground, distinct from the themes in your earlier briefs.
 
-Call choose_week with this week's theme title and the numbers of the catalog sources it draws from${painList.length ? ', and the numbers of the pain points it is built on' : ''}.`;
+Call choose_week with this week's theme title, the catalog number of the framework that fits it, the numbers of any course material${painList.length ? ', and the numbers of the pain points it is built on' : ''}.`;
 
   // A week that has begun keeps its theme and sources. Otherwise she picks them.
   let chosen: CatalogItem[];
@@ -328,9 +359,12 @@ Call choose_week with this week's theme title and the numbers of the catalog sou
     chosen = catalog.items.filter(it => wanted.includes(normalTitle(it.title)));
     theme = begun.theme;
   } else {
-    const choice = await chooseWeek(pickPrompt, catalog.items.length, painList.length);
-    if (!choice) return null;
-    chosen = choice.picks.map(p => catalog.items[p - 1]).filter(Boolean);
+    const frameworks = catalog.items.filter(it => it.kind === 'ip').map(it => it.n);
+    const material = catalog.items.filter(it => it.kind !== 'ip').map(it => it.n);
+    let choice = await chooseWeek(pickPrompt, frameworks, material, painList.length);
+    if (choice && frameworks.length && !choice.framework) choice = await chooseWeek(pickPrompt, frameworks, material, painList.length);
+    if (!choice || (frameworks.length && !choice.framework)) { console.error('[camila-inputs] no framework came back — no brief written'); return null; }
+    chosen = [choice.framework, ...choice.material].map(p => catalog.items[p - 1]).filter(Boolean);
     theme = choice.theme || chosen[0]?.title || '';
     used = choice.pains.map(n => painList[n - 1]).filter(Boolean);
   }
@@ -343,12 +377,16 @@ Call choose_week with this week's theme title and the numbers of the catalog sou
     ? `\n\nSOURCE MATERIAL you chose for this week:\n\n${withText.map(t => `— ${t.title} —\n${t.text}`).join('\n\n')}\n\nGround everything you write this week in this material's own words and tone. Where the material is DeAnna's own writing, keep its EQ-first tone and blend the AI angle on top of it.`
     : '';
   const sourceTitles = chosen.map(c => c.title);
+  const framework = frameworkAmong(sourceTitles);
+  const header = `THEME: ${theme}\nSOURCES: ${sourceTitles.length ? sourceTitles.join(' | ') : 'none'}`;
 
   const prompt = `${opts.voiceDna}
 
 ${intro}
 
-THIS WEEK'S THEME${begun ? '' : ' (your own choice)'}: ${theme}${used.length ? `
+THIS WEEK'S THEME${begun ? '' : ' (your own choice)'}: ${theme}${framework ? `
+
+This week's framework is ${framework}. The framework concepts, the framework spotlight and the week's story draw on ${framework}.` : ''}${used.length ? `
 
 The pain points this week's theme is built on, from the web pages Aaliyah Foster searched. Speak to them through the week:
 ${painPointLines(used)}` : ''}${sourceBlock}${begun ? `
@@ -365,8 +403,7 @@ YOUR OWN RECENT BRIEFS (for continuity):
 ${ownBlock}
 
 Begin the brief with these two lines, exactly as written:
-THEME: ${theme}
-SOURCES: ${sourceTitles.length ? sourceTitles.join(' | ') : 'none'}
+${header}
 
 Write this week's FULL CONTENT STRATEGY BRIEF for Darius King and Nia Robinson, carrying the theme through every format as one cohesive story. Each day's entry is direction in a few sentences. Darius King and Nia Robinson write the posts.
 
@@ -400,7 +437,7 @@ Name what should dominate messaging this week, based on the outside words above.
 
 DRU CLEAR carries ™ in every reference. Every other framework name is written plain.`;
 
-  return { prompt, theme, sources: sourceTitles, ...(reading ? { themeSources: { used, reading } } : {}) };
+  return { prompt, header, theme, sources: sourceTitles, ...(reading ? { themeSources: { used, reading } } : {}) };
 }
 
 // ─── For Darius, Nia and the other weekly producers ───────────────────────────────────────
