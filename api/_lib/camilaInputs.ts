@@ -309,26 +309,45 @@ async function findThisWeeksBrief(now: Date): Promise<{ theme: string; sourceTit
   return { theme, sourceTitles: sourcesOnBrief(brief) };
 }
 
+// One-time redo (Dec 7, 2026): this week's theme and pain points stay, its framework is swapped.
+const PAIN_HEAD = '## Pain points used for the theme';
+const SOURCE_HEAD = '## Framework and licensed material used';
+async function findRedo(now: Date): Promise<{ theme: string; resting: string; pains: string; card: string; own: string } | null> {
+  const since = encodeURIComponent(chicagoWeekStart(now).toISOString());
+  const rows = await rest(`chief_of_staff_queue?agent_id=eq.camila&created_at=gte.${since}&order=created_at.desc&limit=1&select=raw_output,context`);
+  const theme = String(rows[0]?.context ?? '').trim();
+  const resting = frameworkAmong(sourcesOnBrief(String(rows[0]?.raw_output ?? '')));
+  const cards = await rest(`approvals?source=eq.camila_theme_sources&created_at=gte.${since}&order=created_at.desc&limit=1&select=output,week_theme`);
+  const card = String(cards[0]?.output ?? '');
+  const a = card.indexOf(PAIN_HEAD); const b = card.indexOf(SOURCE_HEAD);
+  if (!theme || !resting || cards[0]?.week_theme !== theme || a < 0 || b < a) return null;
+  const earlier = await rest(`chief_of_staff_queue?agent_id=eq.camila&created_at=lt.${since}&order=created_at.desc&limit=4&select=raw_output,run_date,context`);
+  const own = earlier.map(r => `[${cut(r.run_date, 20)}${r.context ? ` — ${cut(r.context, 160)}` : ''}]\n${String(r.raw_output ?? '').slice(0, OWN_BRIEF_CHARS)}`).join('\n\n---\n\n');
+  return { theme, resting, pains: card.slice(a + PAIN_HEAD.length, b).trim(), card: card.slice(0, b + SOURCE_HEAD.length), own };
+}
+
 // ─── Both steps, ending with the prompt for the brief ─────────────────────────────────────
 
 // themeSources is filled when she picks a new theme: the pain points it was built on and what she read.
 // header is the THEME and SOURCES lines saved at the top of the brief; next week reads the framework from it.
-export interface CamilaWeek { prompt: string; header: string; theme: string; sources: string[]; themeSources?: { used: PainPoint[]; reading: PageReading } }
+export interface CamilaWeek { prompt: string; header: string; theme: string; sources: string[]; themeSources?: { used: PainPoint[]; reading: PageReading }; redoCard?: string }
 
-export async function prepareCamilaWeek(opts: { today: string; positioning: string; voiceDna: string }): Promise<CamilaWeek | null> {
+export async function prepareCamilaWeek(opts: { today: string; positioning: string; voiceDna: string; redo?: boolean }): Promise<CamilaWeek | null> {
   const now = new Date();
-  const [{ outside, own }, begun, lastFramework] = await Promise.all([readOutsideWords(), findThisWeeksBrief(now), lastWeeksFramework(now)]);
+  const redo = opts.redo ? await findRedo(now) : null;
+  if (opts.redo && !redo) { console.error('[camila-inputs] redo: nothing to redo'); return null; }
+  const [{ outside, own }, begun, lastFramework] = await Promise.all([readOutsideWords(), redo ? null : findThisWeeksBrief(now), lastWeeksFramework(now)]);
   // A week that has begun keeps its framework. A new week rests the framework used the week before.
-  const catalog = await buildCatalog(begun ? '' : lastFramework);
+  const catalog = await buildCatalog(redo ? redo.resting : begun ? '' : lastFramework);
   // A week that has begun keeps its theme, so new pages wait for the next one.
-  const reading = begun ? null : await readPainPoints();
+  const reading = begun || redo ? null : await readPainPoints();
   const painList = reading?.points ?? [];
   if (!outside && !own && painList.length === 0 && catalog.items.length === 0 && !begun) { console.error('[camila-inputs] nothing to read and no catalog — no brief written'); return null; }
   const weekday = chicagoWeekday(now);
 
   const intro = `You are Camila Flores, Social Media Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Her positioning is "${opts.positioning}." Today: ${opts.today}.`;
   const outsideBlock = outside || 'No outside words have been recorded yet. This week is led by the theme and source material you choose from the catalog.';
-  const ownBlock = own || 'No earlier briefs on record.';
+  const ownBlock = (redo ? redo.own : own) || 'No earlier briefs on record.';
 
   const pickPrompt = `${intro}
 
@@ -350,6 +369,18 @@ Choose a theme that opens new ground, distinct from the themes in your earlier b
 
 Call choose_week with this week's theme title, the catalog number of the framework that fits it, the numbers of any course material${painList.length ? ', and the numbers of the pain points it is built on' : ''}.`;
 
+  const redoPick = redo ? `${intro}
+
+Your job in this step: this week's theme is "${redo.theme}". Choose the framework that fits it and any course material to go with it.
+
+The pain points the theme is built on:
+${redo.pains}
+
+CATALOG OF SOURCE MATERIAL (choose by number):
+${catalog.text}
+
+Call choose_week with the theme title as written above, the catalog number of the framework that fits it and the numbers of any course material.` : '';
+
   // A week that has begun keeps its theme and sources. Otherwise she picks them.
   let chosen: CatalogItem[];
   let theme: string;
@@ -361,11 +392,11 @@ Call choose_week with this week's theme title, the catalog number of the framewo
   } else {
     const frameworks = catalog.items.filter(it => it.kind === 'ip').map(it => it.n);
     const material = catalog.items.filter(it => it.kind !== 'ip').map(it => it.n);
-    let choice = await chooseWeek(pickPrompt, frameworks, material, painList.length);
-    if (choice && frameworks.length && !choice.framework) choice = await chooseWeek(pickPrompt, frameworks, material, painList.length);
+    let choice = await chooseWeek(redo ? redoPick : pickPrompt, frameworks, material, painList.length);
+    if (choice && frameworks.length && !choice.framework) choice = await chooseWeek(redo ? redoPick : pickPrompt, frameworks, material, painList.length);
     if (!choice || (frameworks.length && !choice.framework)) { console.error('[camila-inputs] no framework came back — no brief written'); return null; }
     chosen = [choice.framework, ...choice.material].map(p => catalog.items[p - 1]).filter(Boolean);
-    theme = choice.theme || chosen[0]?.title || '';
+    theme = redo ? redo.theme : choice.theme || chosen[0]?.title || '';
     used = choice.pains.map(n => painList[n - 1]).filter(Boolean);
   }
   if (!theme) { console.error('[camila-inputs] no theme came back — no brief written'); return null; }
@@ -389,7 +420,10 @@ THIS WEEK'S THEME${begun ? '' : ' (your own choice)'}: ${theme}${framework ? `
 This week's framework is ${framework}. The framework concepts, the framework spotlight and the week's story draw on ${framework}.` : ''}${used.length ? `
 
 The pain points this week's theme is built on, from the web pages Aaliyah Foster searched. Speak to them through the week:
-${painPointLines(used)}` : ''}${sourceBlock}${begun ? `
+${painPointLines(used)}` : ''}${redo ? `
+
+The pain points this week's theme is built on, from the web pages Aaliyah Foster searched. Speak to them through the week:
+${redo.pains}` : ''}${sourceBlock}${begun ? `
 
 This week's story has already begun. The posts written so far this week are listed below. Write the week's story, day by day, from today through Sunday, so the story moves forward from the posts already written.
 
@@ -437,7 +471,7 @@ Name what should dominate messaging this week, based on the outside words above.
 
 DRU CLEAR carries ™ in every reference. Every other framework name is written plain.`;
 
-  return { prompt, header, theme, sources: sourceTitles, ...(reading ? { themeSources: { used, reading } } : {}) };
+  return { prompt, header, theme, sources: sourceTitles, ...(reading ? { themeSources: { used, reading } } : {}), ...(redo ? { redoCard: `${redo.card}\n${sourceTitles.map(t => `- ${t}`).join('\n')}` } : {}) };
 }
 
 // ─── For Darius, Nia and the other weekly producers ───────────────────────────────────────

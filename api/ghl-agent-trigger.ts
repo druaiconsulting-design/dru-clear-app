@@ -39,6 +39,7 @@ const AGENT_ROUTES: Record<string, AgentRoute> = {
   cron_zara_product:              { agent_id: 'zara',     agent_name: 'Zara Ahmed',        division: 'Client Delivery', task: 'acc_weekly_pdf_content',        pipeline: 'p1_zara' },
   manual_kwame_grant_draft:       { agent_id: 'kwame',    agent_name: 'Kwame Asante',      division: 'Revenue, Growth & Sales', task: 'grant_application_draft',       pipeline: 'p1_kwame_grants' },
   cron_adaeze_grant_scout:        { agent_id: 'adaeze',   agent_name: 'Adaeze Nwosu',      division: 'Revenue, Growth & Sales', task: 'weekly_grant_scout',            pipeline: 'p1_adaeze_scout' },
+  camila_redo_framework:          { agent_id: 'camila',   agent_name: 'Camila Flores',     division: 'Content & Brand',  task: 'generate_weekly_linkedin_queue',pipeline: 'p2_camila_redo' },
   cron_camila_linkedin_queue:     { agent_id: 'camila',   agent_name: 'Camila Flores',     division: 'Content & Brand',  task: 'generate_weekly_linkedin_queue',pipeline: 'p2_camila' },
   cron_darius_linkedin_post:      { agent_id: 'darius',   agent_name: 'Darius King',       division: 'Content & Brand',  task: 'generate_daily_linkedin_post',  pipeline: 'p2_darius' },
   cron_ravi_design_brief:         { agent_id: 'ravi',     agent_name: 'Ravi Gupta',        division: 'Content & Brand',  task: 'generate_design_brief',         pipeline: 'p2_ravi' },
@@ -607,7 +608,7 @@ async function runRyan(): Promise<{started:boolean}> {
 // FIXED: Camila now writes to CSQ like all other agents — full chain (Isabella → Governance → Command Layer → Twin)
 // Nov 13, 2026: reads the outside world's raw words, picks the week's theme and sources, then writes the brief (api/_lib/camilaInputs.ts)
 // content_queue write removed — everything flows through CSQ
-async function runCamila(): Promise<string|null> {
+async function runCamila(redo = false): Promise<string|null> {
   // Nov 13, 2026 rewrite (DeAnna's design): Camila reads the outside world's raw words herself
   // (Aaliyah's leads, social comments, support requests, community comments and posts, website
   // chat questions, Nia's published pieces, her own last briefs), then picks the week's theme and
@@ -615,13 +616,17 @@ async function runCamila(): Promise<string|null> {
   // the licensed library, the DISC Sales Assessment). Last week's framework sits out. No date calendar. All reading and picking lives in api/_lib/camilaInputs.ts.
   const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
   const positioning=await fetchBrandCopy('positioning');
-  const week = await prepareCamilaWeek({ today, positioning, voiceDna: VOICE_DNA });
+  const week = await prepareCamilaWeek({ today, positioning, voiceDna: VOICE_DNA, redo });
   if (!week) return null;
   // The theme title is saved with her brief (context) so every producer's card can carry it.
   const csqId = await runAgentToCSQ(
     'camila','Camila Flores','Content & Brand','generate_weekly_linkedin_queue','content_strategy',
     week.prompt,'normal',0,null,4000,'claude-haiku-4-5-20251001',week.theme,week.header
   );
+  if (csqId && week.redoCard) {
+    const day = new Date().toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric', timeZone:'America/Chicago' });
+    await writeApprovalDirect({ source:'camila_theme_sources', trigger_type:'theme_sources', agent_name:'Camila Flores', agent_role:'Weekly Theme Sources', division:'Content & Brand', task_brief:`Weekly Theme Sources — Camila Flores | ${day}`, output:week.redoCard, week_theme:week.theme, status:'pending', notify_deanna:false, priority:'NORMAL', category:'content_brand', platform:null });
+  }
   // Dec 7, 2026: with a new theme, DeAnna gets a card showing what it was built from.
   if (csqId && week.themeSources) {
     const { used, reading } = week.themeSources;
@@ -1486,6 +1491,7 @@ Write the complete article; this is the full PDF content.`,
     }
   }
   else if (route.pipeline==='p1_aaliyah_scout'){const result=await runAaliyahProspectScout();res.status(202).json({success:true,agent:route.agent_name,opportunities_found:result.count,csq_id:result.csqId});}
+  else if (route.pipeline==='p2_camila_redo'){const id=await runCamila(true);res.status(202).json({success:true,agent:route.agent_name,csq_id:id});}
   else if (route.pipeline==='p2_camila'){const id=await runCamila();res.status(202).json({success:true,agent:route.agent_name,csq_id:id});}
   else if (route.pipeline==='p2_darius'){const id=await runDarius();res.status(202).json({success:true,agent:route.agent_name,csq_id:id});}
   else if (route.pipeline==='p2_ravi'){const id=await runRavi();res.status(202).json({success:true,agent:route.agent_name,csq_id:id});}
