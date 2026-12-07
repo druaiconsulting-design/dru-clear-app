@@ -15,9 +15,12 @@
 // day by day. When she runs after Monday and this week already has a brief, the week's story has
 // begun: the theme and sources saved with that brief stay, she reads the posts written so far this
 // week, and she writes the story from today through Sunday.
+// Dec 7, 2026: she also reads the web pages Aaliyah Foster saved since her last theme, finds the pain
+// points in them and builds the week's theme from those (api/_lib/camilaPages.ts).
 
 import { assertUnderDailyCap } from './claude.js';
 import { chicagoWeekStart, chicagoWeekday, getWeekPosts } from './weekPosts.js';
+import { readPainPoints, painPointLines, type PainPoint, type PageReading } from './camilaPages.js';
 const IP_BUCKET = 'social-media-ip-content';
 const EXTRACT_URL = 'https://app.druaiconsulting.com/api/extract-docx';
 const MODEL = 'claude-haiku-4-5-20251001';
@@ -25,6 +28,7 @@ const ITEM_CHARS = 60000;      // each lead, comment, request, post, question or
 const OWN_BRIEF_CHARS = 2500;  // each of her own earlier briefs is cut here
 const SOURCE_CHARS = 60000;    // each chosen source is cut here
 const MAX_SOURCES = 3;
+const MAX_PAIN_POINTS = 8;     // the most pain points one theme is built on
 
 const IP_TITLES: Record<string, string> = {
   'dru-clear.docx': 'DRU CLEAR™',
@@ -203,7 +207,7 @@ async function logUsage(inputTokens: number, outputTokens: number, durationMs: n
 
 // A forced tool call: the reply is always the theme text plus source numbers drawn from the
 // catalog, so there is no free-form answer for the code to misread.
-async function chooseWeek(prompt: string, catalogSize: number): Promise<{ theme: string; picks: number[] } | null> {
+async function chooseWeek(prompt: string, catalogSize: number, painCount: number): Promise<{ theme: string; picks: number[]; pains: number[] } | null> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) { console.error('[camila-inputs] ANTHROPIC_API_KEY not set'); return null; }
   const properties: Record<string, unknown> = {
@@ -218,6 +222,14 @@ async function chooseWeek(prompt: string, catalogSize: number): Promise<{ theme:
     };
     required.push('sources');
   }
+  if (painCount > 0) {
+    properties.pain_points = {
+      type: 'array', minItems: 1, maxItems: MAX_PAIN_POINTS, uniqueItems: true,
+      items: { type: 'integer', enum: Array.from({ length: painCount }, (_, i) => i + 1) },
+      description: `The numbers of the pain points (the number after P) this week's theme is built on.`,
+    };
+    required.push('pain_points');
+  }
   const startedAt = Date.now();
   try {
     await assertUnderDailyCap();
@@ -226,7 +238,7 @@ async function chooseWeek(prompt: string, catalogSize: number): Promise<{ theme:
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: MODEL, max_tokens: 800,
-        tools: [{ name: 'choose_week', description: "Record this week's theme and the catalog sources it draws from.", input_schema: { type: 'object', properties, required } }],
+        tools: [{ name: 'choose_week', description: "Record this week's theme and what it draws from.", input_schema: { type: 'object', properties, required } }],
         tool_choice: { type: 'tool', name: 'choose_week' },
         messages: [{ role: 'user', content: prompt }],
       }),
@@ -235,12 +247,15 @@ async function chooseWeek(prompt: string, catalogSize: number): Promise<{ theme:
     const data = await res.json();
     await logUsage(data.usage?.input_tokens ?? 0, data.usage?.output_tokens ?? 0, Date.now() - startedAt);
     const block = (data.content ?? []).find((b: Row) => b?.type === 'tool_use');
-    const input = block?.input as { theme?: unknown; sources?: unknown } | undefined;
+    const input = block?.input as { theme?: unknown; sources?: unknown; pain_points?: unknown } | undefined;
     const theme = String(input?.theme ?? '').trim();
     const picks = Array.isArray(input?.sources)
       ? Array.from(new Set((input!.sources as unknown[]).map(Number).filter(v => Number.isInteger(v) && v >= 1 && v <= catalogSize))).slice(0, MAX_SOURCES)
       : [];
-    return { theme, picks };
+    const pains = Array.isArray(input?.pain_points)
+      ? Array.from(new Set((input!.pain_points as unknown[]).map(Number).filter(v => Number.isInteger(v) && v >= 1 && v <= painCount))).slice(0, MAX_PAIN_POINTS)
+      : [];
+    return { theme, picks, pains };
   } catch (err) { console.error('[camila-inputs] choose_week error:', err); return null; }
 }
 
@@ -268,10 +283,16 @@ async function findThisWeeksBrief(now: Date): Promise<{ theme: string; sourceTit
 
 // ─── Both steps, ending with the prompt for the brief ─────────────────────────────────────
 
-export async function prepareCamilaWeek(opts: { today: string; positioning: string; voiceDna: string }): Promise<{ prompt: string; theme: string; sources: string[] } | null> {
+// themeSources is filled when she picks a new theme: the pain points it was built on and what she read.
+export interface CamilaWeek { prompt: string; theme: string; sources: string[]; themeSources?: { used: PainPoint[]; reading: PageReading } }
+
+export async function prepareCamilaWeek(opts: { today: string; positioning: string; voiceDna: string }): Promise<CamilaWeek | null> {
   const now = new Date();
   const [{ outside, own }, catalog, begun] = await Promise.all([readOutsideWords(), buildCatalog(), findThisWeeksBrief(now)]);
-  if (!outside && !own && catalog.items.length === 0 && !begun) { console.error('[camila-inputs] nothing to read and no catalog — no brief written'); return null; }
+  // A week that has begun keeps its theme, so new pages wait for the next one.
+  const reading = begun ? null : await readPainPoints();
+  const painList = reading?.points ?? [];
+  if (!outside && !own && painList.length === 0 && catalog.items.length === 0 && !begun) { console.error('[camila-inputs] nothing to read and no catalog — no brief written'); return null; }
   const weekday = chicagoWeekday(now);
 
   const intro = `You are Camila Flores, Social Media Strategist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Her positioning is "${opts.positioning}." Today: ${opts.today}.`;
@@ -280,7 +301,10 @@ export async function prepareCamilaWeek(opts: { today: string; positioning: stri
 
   const pickPrompt = `${intro}
 
-Your job in this step: choose this week's theme and the sources it draws from.
+Your job in this step: choose this week's theme and the sources it draws from.${painList.length ? `
+
+Pain points from the web pages Aaliyah Foster searched since your last theme. Build this week's theme from these:
+${painPointLines(painList)}` : ''}
 
 WHAT THE OUTSIDE WORLD IS SAYING — raw words, newest first:
 ${outsideBlock}
@@ -291,20 +315,24 @@ ${ownBlock}
 CATALOG OF SOURCE MATERIAL (choose by number):
 ${catalog.text || '(the catalog is empty)'}
 
-Call choose_week with this week's theme title and the numbers of the catalog sources it draws from.`;
+Choose a theme that opens new ground, distinct from the themes in your earlier briefs.
+
+Call choose_week with this week's theme title and the numbers of the catalog sources it draws from${painList.length ? ', and the numbers of the pain points it is built on' : ''}.`;
 
   // A week that has begun keeps its theme and sources. Otherwise she picks them.
   let chosen: CatalogItem[];
   let theme: string;
+  let used: PainPoint[] = [];
   if (begun) {
     const wanted = begun.sourceTitles.map(normalTitle);
     chosen = catalog.items.filter(it => wanted.includes(normalTitle(it.title)));
     theme = begun.theme;
   } else {
-    const choice = await chooseWeek(pickPrompt, catalog.items.length);
+    const choice = await chooseWeek(pickPrompt, catalog.items.length, painList.length);
     if (!choice) return null;
     chosen = choice.picks.map(p => catalog.items[p - 1]).filter(Boolean);
     theme = choice.theme || chosen[0]?.title || '';
+    used = choice.pains.map(n => painList[n - 1]).filter(Boolean);
   }
   if (!theme) { console.error('[camila-inputs] no theme came back — no brief written'); return null; }
   const postsSoFar = begun ? await getWeekPosts() : '';
@@ -320,7 +348,10 @@ Call choose_week with this week's theme title and the numbers of the catalog sou
 
 ${intro}
 
-THIS WEEK'S THEME${begun ? '' : ' (your own choice)'}: ${theme}${sourceBlock}${begun ? `
+THIS WEEK'S THEME${begun ? '' : ' (your own choice)'}: ${theme}${used.length ? `
+
+The pain points this week's theme is built on, from the web pages Aaliyah Foster searched. Speak to them through the week:
+${painPointLines(used)}` : ''}${sourceBlock}${begun ? `
 
 This week's story has already begun. The posts written so far this week are listed below. Write the week's story, day by day, from today through Sunday, so the story moves forward from the posts already written.
 
@@ -369,7 +400,7 @@ Name what should dominate messaging this week, based on the outside words above.
 
 DRU CLEAR carries ™ in every reference. Every other framework name is written plain.`;
 
-  return { prompt, theme, sources: sourceTitles };
+  return { prompt, theme, sources: sourceTitles, ...(reading ? { themeSources: { used, reading } } : {}) };
 }
 
 // ─── For Darius, Nia and the other weekly producers ───────────────────────────────────────

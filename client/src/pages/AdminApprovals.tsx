@@ -16,6 +16,7 @@ import NewBadge from "../components/NewBadge";
 import TravisApprovedVideo from "../components/TravisApprovedVideo";
 import SendToTravisPanel, { type TravisChoice } from "../components/SendToTravisPanel";
 import { stampItem } from "../lib/stampItem";
+import { isResearchCard, withLinks } from "../lib/researchCards";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -370,18 +371,17 @@ function getStatusText(approval: Approval, status: "posting" | "posted" | "faile
   return status === "posted" ? "✓ Posted" : status === "posting" ? "Posting..." : "⚠ Post Failed";
 }
 
-// Renders **bold** inline markdown within a line of text
-function renderInlineMarkdown(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.startsWith('**') && part.endsWith('**')
-          ? <strong key={i} style={{ fontWeight: 700, fontFamily: "'Montserrat', sans-serif" }}>{part.slice(2, -2)}</strong>
-          : <span key={i}>{part}</span>
-      )}
-    </>
+// Renders **bold** inline markdown and [title](link) links within a line of text
+function renderBold(text: string) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith('**') && part.endsWith('**')
+      ? <strong key={i} style={{ fontWeight: 700, fontFamily: "'Montserrat', sans-serif" }}>{part.slice(2, -2)}</strong>
+      : <span key={i}>{part}</span>
   );
+}
+
+function renderInlineMarkdown(text: string) {
+  return <>{withLinks(text, part => renderBold(part))}</>;
 }
 
 // Renders agent output with full markdown support:
@@ -2608,7 +2608,8 @@ export default function AdminApprovals() {
               if (approval.category === "sd_report") return <SdReportCard key={approval.id} approval={approval} photo={agentPhotoByName[approval.agent_name]} isNew={isNewCard(approval, approvedReports)} />;
               const badge         = getBadgeInfo(approval);
               const origCol       = getOriginalColumn(approval);
-              const draftHead     = isOwnReportCard(approval) ? approval.agent_role : getDraftHeading(approval);
+              const isResearch    = isResearchCard(approval);
+              const draftHead     = isOwnReportCard(approval) || isResearch ? approval.agent_role : getDraftHeading(approval);
               const isBriefing    = approval.category !== "social" && approval.category !== "email" && approval.category !== "community_post";
               const isAwaitingYou = approval.category === "grant_applications" && approval.status === "needs_your_input";
               const qs            = getQS(approval.id);
@@ -2619,7 +2620,7 @@ export default function AdminApprovals() {
               const isCCReply     = approval.category === "community_comment_reply";
               const isCCPost      = approval.category === "community_post";
               const isUpsell      = approval.category === "cc_upsell_outreach";
-              const isKnowledge   = READ_CATEGORIES.has(approval.category);
+              const isKnowledge   = READ_CATEGORIES.has(approval.category) || isResearch;
               const isCorrections = approval.category === "business_outlook_corrections";
               const crmReportCard = parseCrmReport(approval);
               const crmCheckedJobs = (crmReportCard && crmChecked[approval.id]) || [];
@@ -2657,7 +2658,7 @@ export default function AdminApprovals() {
                       {isMulti && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.52rem", fontWeight:700, padding:"2px 7px", borderRadius:20, background:"rgba(255,255,255,0.1)", border:"1px solid rgba(255,255,255,0.2)", color:"rgba(255,255,255,0.8)" }}>3 Platforms</span>}
                       {isKnowledge && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.52rem", fontWeight:700, padding:"2px 7px", borderRadius:20, background:"rgba(192,208,232,0.1)", border:"1px solid rgba(192,208,232,0.3)", color:"rgba(192,208,232,0.8)" }}>Knowledge Vault</span>}
                       <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.55rem", fontWeight:700, padding:"2px 8px", borderRadius:20, background:"transparent", border:`1px solid ${PRIORITY_COLORS[approval.priority] ?? PRIORITY_COLORS.NORMAL}`, color:PRIORITY_COLORS[approval.priority] ?? PRIORITY_COLORS.NORMAL }}>{approval.priority || "NORMAL"}</span>
-                      <span style={{ fontFamily:"'Inter', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.62rem" }}>{isCorrections ? "Raymond Holloway · Issues needing your attention" : isBriefing && !ownReport ? `${approval.division} Division` : `${approval.agent_name} · ${approval.agent_role}`}</span>
+                      <span style={{ fontFamily:"'Inter', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.62rem" }}>{isCorrections ? "Raymond Holloway · Issues needing your attention" : isBriefing && !ownReport && !isResearch ? `${approval.division} Division` : `${approval.agent_name} · ${approval.agent_role}`}</span>
                       {approval.week_theme && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.55rem", fontWeight:700, padding:"2px 9px", borderRadius:20, background:"rgba(212,175,55,0.12)", border:"1px solid rgba(212,175,55,0.45)", color:"#D4AF37" }}>Theme: {approval.week_theme}</span>}
                       {isLead && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.52rem", fontWeight:700, padding:"2px 7px", borderRadius:20, background:"rgba(212,175,55,0.15)", border:"1px solid rgba(212,175,55,0.4)", color:"#D4AF37" }}>Routes to GHL</span>}
                       {isCCReply && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.52rem", fontWeight:700, padding:"2px 7px", borderRadius:20, background:"rgba(45,90,142,0.2)", border:"1px solid rgba(45,90,142,0.5)", color:"#7BA7D4" }}>Posts to Community</span>}
@@ -2740,7 +2741,7 @@ export default function AdminApprovals() {
                         // Only these categories are genuine multi-agent roll-ups where more than
                         // one agent's work could appear in a single card — text-matching is needed
                         // to figure out who's actually in today's synthesis.
-                        const isMultiAgentRollup = ['daily_briefing','content_brand','legal_finance','ai_governance','hr','customer_support'].includes(approval.category);
+                        const isMultiAgentRollup = !isResearch && ['daily_briefing','content_brand','legal_finance','ai_governance','hr','customer_support'].includes(approval.category);
                         let agentsToShow: typeof divAgents;
                         if (isMultiAgentRollup) {
                           const contentText = approval.edited_output || approval.output || '';
@@ -3140,7 +3141,7 @@ export default function AdminApprovals() {
                       Serena, Elena, and Chloe's unrelated daily rejects, and an
                       earlier pass here dumped that entire backlog onto every grant
                       item's card. */}
-                  {isBriefing && !isCorrections && approval.category !== "prospects" && approval.category !== "grants" && approval.category !== "grant_applications" && (() => {
+                  {isBriefing && !isResearch && !isCorrections && approval.category !== "prospects" && approval.category !== "grants" && approval.category !== "grant_applications" && (() => {
                     // Same-day match: a card only ever shows hard-rejects from its own
                     // calendar day, so the Aug 24 card and the Sept 9 card each show
                     // their own day's items instead of today's whole backlog stamped

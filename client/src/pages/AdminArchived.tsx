@@ -6,6 +6,7 @@ import { cardFamily, courseCardKind, isSending, sendCounts, type SendResults } f
 import { VideoScriptBlocks, VideoScriptEditor } from "../components/VideoScriptCard";
 import { videoCardText } from "../lib/videoCard";
 import { PILL_LABELS, PILL_ORDER, pillCategory, isProposalsPressCard } from "../lib/pills";
+import { isResearchCard, withLinks } from "../lib/researchCards";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -58,10 +59,11 @@ function timeAgo(timestamp: string): string {
   return `${Math.floor(days / 30)}mo ago`;
 }
 
-function renderDraft(text: string) {
+// keepLines: the pages and theme source cards keep each line on its own line, with links that can be tapped.
+function renderDraft(text: string, keepLines = false) {
   return text.split('\n\n').map((para, i) => (
-    <p key={i} style={{ margin:'0 0 0.75rem 0', fontFamily:"'Inter', sans-serif", color:'rgba(10,35,66,0.65)', fontSize:'0.75rem', lineHeight:1.6 }}>
-      {para.replace(/\n/g, ' ')}
+    <p key={i} style={{ margin:'0 0 0.75rem 0', fontFamily:"'Inter', sans-serif", color:'rgba(10,35,66,0.65)', fontSize:'0.75rem', lineHeight:1.6, ...(keepLines ? { whiteSpace:'pre-wrap' as const, overflowWrap:'anywhere' as const } : {}) }}>
+      {keepLines ? withLinks(para.replace(/^## /gm, '').replace(/\*\*/g, ''), part => part) : para.replace(/\n/g, ' ')}
     </p>
   ));
 }
@@ -339,7 +341,7 @@ export default function AdminArchived() {
     const fullText = isScript ? videoCardText(savedText) : savedText;
     const isExpanded = expandedIds.has(approval.id);
     const needsTruncation = fullText.length > 500;
-    const shown = isExpanded || !needsTruncation ? fullText : fullText.slice(0, 500) + '...';
+    const shown = isExpanded || !needsTruncation ? fullText : fullText.slice(0, 500).replace(/\[[^\]\n]*(\]\([^)\n]*)?$/, '') + '...';
     const sends = approval.send_results;
     return (
       <div key={approval.id} style={{ borderRadius:12, overflow:"hidden", border:"1px solid rgba(10,35,66,0.1)", borderLeft:`3px solid ${failed ? "#C2185B" : "#D4AF37"}`, background:"rgba(10,35,66,0.02)" }}>
@@ -358,7 +360,7 @@ export default function AdminArchived() {
             <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.9)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, margin:"0 0 0.5rem" }}>{approval.task_brief}</p>
           )}
           {sends && <p style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.66rem", color:failed ? "#C2185B" : "rgba(10,35,66,0.55)", margin:"0 0 0.6rem" }}>{sendCounts(sends)}{sends.error ? ` · ${sends.error}` : ""}</p>}
-          <div>{isScript && (isExpanded || !needsTruncation) ? <VideoScriptBlocks raw={savedText} /> : renderDraft(shown)}</div>
+          <div>{isScript && (isExpanded || !needsTruncation) ? <VideoScriptBlocks raw={savedText} /> : renderDraft(shown, isResearchCard(approval))}</div>
           {needsTruncation && (
             <button onClick={() => toggleExpand(approval.id)}
               style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#D4AF37", background:"none", border:"none", cursor:"pointer", padding:0, marginTop:"0.25rem", letterSpacing:"0.06em" }}>
@@ -427,10 +429,10 @@ export default function AdminArchived() {
             const fullText = isScript ? videoCardText(savedText) : savedText;
             const isExpanded = expandedIds.has(approval.id);
             const needsTruncation = fullText.length > 500;
-            const shown = isExpanded || !needsTruncation ? fullText : fullText.slice(0, 500) + '...';
+            const shown = isExpanded || !needsTruncation ? fullText : fullText.slice(0, 500).replace(/\[[^\]\n]*(\]\([^)\n]*)?$/, '') + '...';
             return (
               <>
-                <div>{isScript && (isExpanded || !needsTruncation) ? <VideoScriptBlocks raw={savedText} /> : renderDraft(shown)}</div>
+                <div>{isScript && (isExpanded || !needsTruncation) ? <VideoScriptBlocks raw={savedText} /> : renderDraft(shown, isResearchCard(approval))}</div>
                 {needsTruncation && (
                   <button onClick={() => toggleExpand(approval.id)}
                     style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#D4AF37", background:"none", border:"none", cursor:"pointer", padding:0, marginTop:"0.25rem", letterSpacing:"0.06em" }}>

@@ -15,6 +15,8 @@ import { POST_REPLY_INSTRUCTION, ARTICLE_REPLY_INSTRUCTION, EMAIL_REPLY_FORMAT }
 import { subscribeLink, NIA_SUBSCRIBE_NOTE } from './_lib/subscribeLinks.js';
 import { prepareCamilaWeek, getLatestCamilaBrief } from './_lib/camilaInputs.js';
 import { getWeekPosts } from './_lib/weekPosts.js';
+import { pagesFromSearch, openPages, savePages, pagesCardText } from './_lib/scoutPages.js';
+import { markPagesUsed, themeCardText } from './_lib/camilaPages.js';
 import { getZaraSeriesState, fetchZaraSource, buildZaraSeriesBlock, ZARA_LESSON_FORMAT, ZARA_SUMMARY_PAGE, ZARA_EXAMPLE_PDF, ZARA_MAX_TOKENS, ZARA_MODEL } from './_lib/zaraSeries.js';
 import { runMorningCourse } from './_lib/courseCards.js';
 import crypto from 'crypto';
@@ -84,8 +86,9 @@ async function callAnthropic(prompt: string, maxTokens = 2000, model = 'claude-h
 // max_uses hard-caps search calls per run (cost control after the July on-demand
 // cascade incident); Anthropic bills web search at $10/1,000 searches, so a cap
 // of 6 keeps a weekly run to a few cents regardless of what Claude tries to do.
-async function callAnthropicWithWebSearch(prompt: string, maxTokens = 3000, maxSearches = 6, label = 'web_search'): Promise<string> {
+async function callAnthropicWithWebSearch(prompt: string, maxTokens = 3000, maxSearches = 6, label = 'web_search', onReply?: (blocks: Array<{type:string;[key:string]:unknown}>) => void): Promise<string> {
   const result = await callClaude({ sourceFile: 'ghl-agent-trigger', label, model: 'claude-haiku-4-5-20251001', maxTokens, messages: [{ role: 'user', content: prompt }], tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxSearches }] });
+  onReply?.(result.blocks);
   const blocks = result.blocks as Array<{type:string;text?:string;name?:string;input?:{query?:string};content?:Array<{url?:string;title?:string}>}>;
 
   // Previously discarded entirely -- only text blocks were kept, so there was
@@ -365,6 +368,33 @@ async function writeProspectOpportunities(items: Record<string,unknown>[]): Prom
   const data = await res.json(); return Array.isArray(data)?data.length:0;
 }
 
+// Dec 7, 2026: every page Aaliyah's searches return is saved for Camila to read, and DeAnna gets a card
+// listing them, on days with prospects and days without (api/_lib/scoutPages.ts).
+async function reportScoutPages(blocks: Array<{type:string;[key:string]:unknown}>): Promise<void> {
+  try {
+    const { queries, pages } = pagesFromSearch(blocks);
+    if (queries.length === 0) return;
+    const read = await openPages(pages);
+    const saved = await savePages(read);
+    const day = new Date().toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric', timeZone:'America/Chicago' });
+    await writeApprovalDirect({
+      source: 'aaliyah_scout_pages',
+      trigger_type: 'scout_pages',
+      agent_name: 'Aaliyah Foster',
+      agent_role: 'Pages Searched',
+      division: 'Revenue, Growth & Sales',
+      task_brief: `Pages Searched — Aaliyah Foster | ${day}`,
+      output: pagesCardText(queries, read, saved),
+      status: 'pending',
+      notify_deanna: false,
+      priority: 'NORMAL',
+      category: 'revenue_growth',
+      platform: null,
+    });
+    console.log(`[aaliyah] ${read.length} page(s) from ${queries.length} search(es), ${read.filter(p => p.opened).length} opened, saved: ${saved}.`);
+  } catch (err) { console.error('[aaliyah] Saving the searched pages failed:', err); }
+}
+
 // Aaliyah's job: Prospect Scout. Reassigned from Kwame Asante Aug 27, 2026 --
 // same approved prompt, word for word, just running under Aaliyah Foster.
 // Signal-only — deliberately no demographic, title, company-size, or industry
@@ -372,12 +402,13 @@ async function writeProspectOpportunities(items: Record<string,unknown>[]): Prom
 // (web-search-enabled call, dedup against known rows, write to a dedicated
 // table, surface top picks).
 async function runAaliyahProspectScout(): Promise<{count:number;csqId:string|null}> {
+  let searched: Array<{type:string;[key:string]:unknown}> = [];
   try {
     const positioning = await fetchBrandCopy('positioning');
     const agentKnowledge = await getAgentKnowledge();
     const agentCorrections = await getAgentCorrections('Aaliyah Foster');
     const prompt = `${GENIUS_MODE}\n\n${agentKnowledge}${agentCorrections}\n\nYou are Aaliyah Foster, Prospect Scout for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Her positioning is "${positioning}."\n\nWHO YOU ARE LOOKING FOR: your complete, standalone definition of who qualifies is below, independent of any client or framework description elsewhere in this prompt. A real, named person responsible for other people getting results. Any setting, any title, any size, all qualify equally: a crew lead, a unit manager, a school principal, a founder with three employees, a nonprofit director, a department head, a shop owner. Signal-only: what qualifies someone is the real signal they put out, regardless of title, company size, industry, or demographic.\n\nWHAT THE SIGNAL LOOKS LIKE: the person is expressing real pain, in whatever words they use for it. Angry, exhausted, defeated, lost, done trying, at the end of what they know how to do. The pain shows up in areas like these:\n- Confused about AI: overwhelmed, unsure where to start, watching others move while they stand still\n- Their team needs leadership they don't have to give right now\n- Silos: teams that don't talk to each other, and they're carrying the cost\n- Culture problems: trust breaking down, turnover, conflict they can't resolve\n- Any other people-and-AI struggle in this same pattern\n\nSomeone publicly reaching for growth in these same areas qualifies too. Same bar: a real person, their own words, a real stake.\n\nWHERE TO LOOK: search where people speak in their own words, and where a real name is attached to what they said. Interviews, podcast transcripts, quoted case studies in industry press, articles from publications that quote a named person, personal blogs and newsletters, local news, LinkedIn posts and comments, and forum posts and comments where a named person is attached to what was written. Each of these is a prospect, saved together with the source it came from.\n\nSEARCH SPREAD: run at least one of your searches aimed specifically at a small-scale or non-corporate setting — a local business, a school, a small nonprofit, a small team. Large, well-known companies are easy to find and fill the other searches on their own; this one exists to reach the settings that don't show up by default.\n\nHARD REQUIREMENT — REAL NAMED INDIVIDUAL: prospect_name is a real, specific, named human being (or organization is a real, specific, named company), grounded in a real quote, post, article, or interview you actually found.\n\nIDENTITY-LEVEL STAKE, NOT TOPIC-LEVEL: the signal shows what the struggle costs this person personally — their trust, their clarity, their confidence, their control, the respect they hold. Example only, not exact wording to search for: a broad statement about a company looking into AI is topic-level; a specific, personal statement about how it's costing them is identity-level.\n\nRespond with ONLY a single JSON object, no preamble, no markdown fences:\n{\n  \"opportunities\": [\n    {\n      \"prospect_name\": string (a real, named individual),\n      \"organization\": string (a real, named company or group),\n      \"stake_word\": string (a single word for the personal stake — e.g. "Trust," "Clarity," "Confidence," "Respect"),\n      \"signal_summary\": string (the named person's words exactly as they appear in the source, copied letter for letter, followed by a line naming the source and the situation around it — plain text, with the person's words left exactly as written),\n      \"source_url\": string,\n      \"status\": \"new\"\n    }\n  ]\n}\nInclude prospects that pass both requirements above with real, current information you found. A genuine zero-result day is a normal, expected outcome — if nothing clears both bars, return {\"opportunities\": []}. Zero is always a complete, correct answer.`;
-    const [raw, knownKeys] = await Promise.all([callAnthropicWithWebSearch(prompt, 6000, 6, 'aaliyah'), getKnownProspectKeys()]);
+    const [raw, knownKeys] = await Promise.all([callAnthropicWithWebSearch(prompt, 6000, 6, 'aaliyah', blocks => { searched = blocks; }), getKnownProspectKeys()]);
     const parsed = extractJSONObject(raw);
     const allFound = Array.isArray(parsed?.opportunities) ? parsed!.opportunities as Record<string,unknown>[] : [];
     // Claude's web-search-grounded output can carry raw <cite> markup in its text --
@@ -446,6 +477,7 @@ async function runAaliyahProspectScout(): Promise<{count:number;csqId:string|nul
     }
     return { count: written, csqId: approvalId };
   } catch(error){ console.error('[aaliyah] Prospect Scout error:',error); return { count:0, csqId:null }; }
+  finally { await reportScoutPages(searched); }
 }
 
 async function writeApprovalDirect(record: Record<string, unknown>): Promise<string | null> {
@@ -456,7 +488,7 @@ async function writeApprovalDirect(record: Record<string, unknown>): Promise<str
     headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}`, Prefer: 'return=representation' },
     body: JSON.stringify(record),
   });
-  if (!res.ok) { console.error(`[adaeze] Direct approvals write failed: ${await res.text()}`); return null; }
+  if (!res.ok) { console.error(`[approvals] Direct card write failed for ${String(record.agent_name ?? 'an agent')}: ${await res.text()}`); return null; }
   const data = await res.json();
   return data?.[0]?.id ?? null;
 }
@@ -582,10 +614,33 @@ async function runCamila(): Promise<string|null> {
   const week = await prepareCamilaWeek({ today, positioning, voiceDna: VOICE_DNA });
   if (!week) return null;
   // The theme title is saved with her brief (context) so every producer's card can carry it.
-  return await runAgentToCSQ(
+  const csqId = await runAgentToCSQ(
     'camila','Camila Flores','Content & Brand','generate_weekly_linkedin_queue','content_strategy',
     week.prompt,'normal',0,null,4000,'claude-haiku-4-5-20251001',week.theme
   );
+  // Dec 7, 2026: with a new theme, DeAnna gets a card showing what it was built from.
+  if (csqId && week.themeSources) {
+    const { used, reading } = week.themeSources;
+    const day = new Date().toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric', timeZone:'America/Chicago' });
+    const cardId = await writeApprovalDirect({
+      source: 'camila_theme_sources',
+      trigger_type: 'theme_sources',
+      agent_name: 'Camila Flores',
+      agent_role: 'Weekly Theme Sources',
+      division: 'Content & Brand',
+      task_brief: `Weekly Theme Sources — Camila Flores | ${day}`,
+      output: themeCardText(week.theme, used, reading, week.sources),
+      week_theme: week.theme,
+      status: 'pending',
+      notify_deanna: false,
+      priority: 'NORMAL',
+      category: 'content_brand',
+      platform: null,
+    });
+    // Pages are marked as used once her card is in; until then they wait for her next run.
+    if (cardId) await markPagesUsed(reading.rowIds);
+  }
+  return csqId;
 }
 
 // PHASE 2 UPDATED: Darius generates 3 platform-native versions as structured JSON
