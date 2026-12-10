@@ -376,7 +376,15 @@ ${docs}`;
 export const BRAND_VOCABULARY = `## BRAND VOCABULARY — NOT TRADEMARKS, WRITE PLAIN
 These are DeAnna's real brand phrases and should be used freely and naturally in writing, always plain, with no ™: CLEAR, Insight, People-Centered Leadership, AI-Powered Insight, Leadership Clarity, AI Mastery, Measurable Results. If a phrase isn't in the approved list above verbatim, write it plain — either brand vocabulary or an ordinary word.`;
 
-export async function getAgentKnowledge(): Promise<string> {
+// The course "From Confusion to Confidence with AI" has no calls to action. Its knowledge base holds the
+// same trademark, vocabulary and framework rules as every agent's, and leaves out the assessment link, the
+// brand lines and the governing documents (the Results Disclaimer belongs to the assessment).
+export async function getCourseKnowledge(): Promise<string> {
+  return getAgentKnowledge({ course: true });
+}
+
+export async function getAgentKnowledge(options: { course?: boolean } = {}): Promise<string> {
+  const forCourse = options.course === true;
   let tmMarks: string[] = [];
 
   try {
@@ -404,10 +412,29 @@ export async function getAgentKnowledge(): Promise<string> {
   }
 
   const tmList = tmMarks.map(m => `  - ${m}`).join('\n');
-  const positioningLine = await fetchBrandCopy('positioning');
-  const assessmentHook = await fetchBrandCopy('assessment_hook');
-  const governingDocs = await getGoverningDocuments();
+  const positioningLine = forCourse ? '' : await fetchBrandCopy('positioning');
+  const assessmentHook = forCourse ? '' : await fetchBrandCopy('assessment_hook');
+  const governingDocs = forCourse ? '' : await getGoverningDocuments();
   const governingSection = governingDocs ? `${governingDocs}\n\n---\n` : '';
+  const brandLinesSection = forCourse ? '' : `## BRAND LINES — CURRENT WORDING
+Write the brand line on two lines, exactly as shown, wherever it appears:
+${positioningLine}
+
+Write the assessment hook on two lines, exactly as shown:
+${assessmentHook}
+
+The tagline sits on the second line every time. These Brand Lines are the current wording and take precedence over any other version of the brand line that appears elsewhere in your instructions.
+
+---
+
+`;
+  const ctaSection = forCourse
+    ? `## THE COURSE HOLDS TEACHING ONLY
+The course From Confusion to Confidence with AI is DeAnna's teaching, start to finish. Each lesson, deck and video script is the learner's learning, written for the learner's Confidence. The assessment link, the Results Disclaimer, the brand lines and every offer or consultation line belong to DeAnna's marketing and sales material, so the course holds none of them.`
+    : `## REQUIRED CTA
+Every piece of content MUST include this link as the primary call to action:
+assessment.druaiconsulting.com
+This is the ONLY entry point into the DRU AI Leadership Ecosystem.`;
 
   return `
 ╔══════════════════════════════════════════════════════════════════════════════╗
@@ -433,26 +460,12 @@ ${BRAND_VOCABULARY}
 
 ---
 
-## BRAND LINES — CURRENT WORDING
-Write the brand line on two lines, exactly as shown, wherever it appears:
-${positioningLine}
-
-Write the assessment hook on two lines, exactly as shown:
-${assessmentHook}
-
-The tagline sits on the second line every time. These Brand Lines are the current wording and take precedence over any other version of the brand line that appears elsewhere in your instructions.
-
----
-
-## COMPLIANCE INTEGRITY
+${brandLinesSection}## COMPLIANCE INTEGRITY
 Compliance clearance stamps, status lines, reviewer names, and "cleared for publication" signatures come from the external compliance review process, issued after your content is written. Leave them out of your own draft.
 
 ---
 
-## REQUIRED CTA
-Every piece of content MUST include this link as the primary call to action:
-assessment.druaiconsulting.com
-This is the ONLY entry point into the DRU AI Leadership Ecosystem.
+${ctaSection}
 
 ---
 

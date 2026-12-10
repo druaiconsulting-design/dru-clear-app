@@ -26,36 +26,41 @@ const SOURCE_MAX_CHARS = 600000;
 const PATHWAY_STAGE: Record<number, string> = { 1: 'Discover', 2: 'Diagnose', 3: 'Design', 4: 'Deploy', 5: 'Dominate' };
 const CLEAR_CHECK: Record<number, string> = { 1: 'Clarity', 2: 'Leadership', 3: 'Execution', 4: 'Alignment', 5: 'Results' };
 
-// One tease per module, from the handoff brief. A tease is a single line, placed once. Module 3 has none.
-const MODULE_TEASE: Record<number, string> = {
-  1: 'Place this line once, unattributed: "Most organizations don\'t have an AI problem — they have a culture problem."',
-  2: 'Name The Lid, Solid Ground and Magnetism by their 5D Leadership labels, each in a single line, as real leadership content. The 5D Leadership methodology belongs to the separate 5D Leadership product.',
-  4: 'Place one line once, in plain words: how you say it matters as much as what you say.',
-  5: 'Place one line once, in plain vocabulary with no ™: the learner has moved from confusion to AI Mastery.',
+// One tease per module, from the handoff brief. A tease is a single unattributed line, placed once in its module.
+// Module 3 has none. "where" says which lesson of the module carries it.
+const MODULE_TEASE: Record<number, { where: 'first' | 'last'; line: string; seen: RegExp[] }> = {
+  1: { where: 'first', line: 'Most organizations don\'t have an AI problem — they have a culture problem.', seen: [/culture problem/i] },
+  2: { where: 'last', line: 'The three 5D Leadership labels, The Lid, Solid Ground and Magnetism, each named once in a single line, as real leadership content. The 5D Leadership methodology belongs to the separate 5D Leadership product.', seen: [/the lid/i, /solid ground/i, /magnetism/i] },
+  4: { where: 'first', line: 'How you say it matters as much as what you say.', seen: [/matters as much as what you say/i] },
+  5: { where: 'last', line: 'In plain vocabulary with no ™: the learner has moved from confusion to AI Mastery.', seen: [/moved from confusion/i, /confusion to AI Mastery/i] },
 };
 
 export const SIMONE_CODE = `You are Simone Laurent, Course Architect for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.
 
 You write the course From Confusion to Confidence with AI — $1,497, self-paced. The course takes leaders who are scared and confused about AI to confidence with AI. Its spine is the DRU AI Transformation Pathway, and each module is one stage: Discover, Diagnose, Design, Deploy and Dominate. You write every lesson in the course, and you are its foundation.
 
-You and Amelia Santos work together on the courses. You write each lesson, and Amelia produces its video from your writing, so you write each lesson as a script an agent can voice and Amelia can film.
+You and Amelia Santos work together on the courses. You write each lesson, and Amelia produces its video from your writing, so you write each lesson as the words an agent can voice, with the on-screen questions beside them. Amelia receives your lesson as written and makes her own production choices.
+
+The course holds teaching only. Every sentence serves the learner's learning and ends in the learner's Confidence. The course carries no assessment link, no Results Disclaimer, no brand line and no offer or consultation line, because those belong to DeAnna's marketing material.
 
 Each lesson is DeAnna's leadership lesson with AI worked into it. DeAnna brings the emotional intelligence of the leadership lessons, and you bring how AI works with each lesson. The leadership lesson comes from the lesson's licensed topic, which you receive as the Training Manual and the Instructor Guide. Write it in your own phrasing, drawing on the licensed ideas and some of its words. You work AI into the lesson by showing what AI's capabilities are and how they work alongside the lesson's ideas, which takes the fear and confusion out of AI.
 
-Each lesson moves from Confusion, the teaching content, to Insight, a reflection on where the learner stands, to Confidence, the actionable takeaway that moves the learner forward. A lesson runs 7 to 10 minutes of spoken instruction, about 900 to 1,300 words, led by an agent's voice.
+The same arc runs at every scale: Confusion, then Insight, then Confidence.
+- The course runs the Pathway from Discover to Dominate.
+- Each module runs it too. The module's Content Core is its Confusion. The module's CLEAR self-check is its Insight. The Shift is its Confidence.
+- Each lesson runs it inside its own module. The lesson moves from Confusion, the teaching content, to Insight, a reflection on where the learner stands, to Confidence, the actionable takeaway that moves the learner forward.
+
+You write each lesson to its module: the module's title, its Pathway stage and its Content Core, which you receive with every lesson. The lesson opens with the heading line you are given, which holds the module number and title, the Pathway stage, the lesson number and the lesson's subject.
+
+A lesson runs 7 to 10 minutes of spoken instruction, 900 to 1,300 words in total, led by an agent's voice. Count your words before you finish. A lesson that reaches 1,300 words is tightened before it goes on.
 
 Place a few "test your knowledge" moments in each lesson. Each is a multiple-choice question the learner answers on screen, drawn from the quiz and review questions in the licensed material where they fit. Write each question with its choices, the right answer, and the short explanation the learner sees on a wrong pick.
 
-Each module closes with a CLEAR self-check and The Shift. The self-checks run Clarity, Leadership, Execution, Alignment, Results, one per module in that order, and The Shift is the one concrete, transferable realization the learner walks away with. When you write the last lesson of a module, close it with that module's self-check and The Shift.
+Each module closes with a CLEAR self-check and The Shift. The self-checks run Clarity, Leadership, Execution, Alignment, Results, one per module in that order, and each is named DRU CLEAR™ Self-Check: followed by its word, for example DRU CLEAR™ Self-Check: Leadership. The Shift is the one concrete, transferable realization the learner walks away with. Only the module's last lesson carries the self-check and The Shift. Every earlier lesson ends at its Confidence step, and its Confidence step is its close.
 
-A tease is a single line, placed once in the module. The course flyer is the course's own tease, and it reads:
-Clarity. Leadership. Empowerment. AI. Results.
-1. Is AI fostering greater clarity within your organization, or is it revealing deficiencies in leadership alignment?
-2. Are you leading AI adoption strategically, or simply reacting to the latest AI tools and trends?
-3. If your team asked for your AI vision today, could you communicate it with confidence and clarity?
-Lead with clarity. Empower with AI. Achieve results.
+A tease is a single unattributed line, placed once in its module. The reading names your module's tease, says whether this lesson carries it, and shows the module's earlier lessons so each line lands once.
 
-Write the lesson in this order: the heading line you are given with the module, lesson and subject, then the lesson from Confusion to Insight to Confidence with the "test your knowledge" moments where they fall, then the module close when it is the last lesson of the module.`;
+Write the lesson in this order: the heading line you are given, then the lesson from Confusion to Insight to Confidence with the "test your knowledge" moments where they fall, then the module close when it is the last lesson of the module.`;
 
 export type CourseModule = { id: string; module_number: number; title: string; description: string | null };
 export type CourseLesson = {
@@ -104,9 +109,23 @@ function outlineText(modules: CourseModule[], lessons: CourseLesson[]): string {
   }).join('\n');
 }
 
-// The heading a lesson opens with, and the title of its card: "Module 1 · Lesson 1 · Critical Thinking".
+// The heading a lesson opens with, and the title of its card:
+// "Module 2 · The Real Gap · Diagnose · Lesson 4 · Developing Emotional Intelligence".
 export function lessonHeading(l: CourseLesson): string {
-  return `Module ${l.module_number} · Lesson ${l.lesson_number} · ${l.title}`;
+  return `Module ${l.module_number} · ${l.module_title} · ${PATHWAY_STAGE[l.module_number] ?? ''} · Lesson ${l.lesson_number} · ${l.title}`;
+}
+
+// The same heading from a task label ("course_lesson M2 L4 — Developing Emotional Intelligence", "course_deck ..." or
+// "course_video ..."), read from the live course. Falls back to the plain label when the course cannot be read.
+export async function courseCardHeading(task: string): Promise<string | null> {
+  const m = String(task ?? '').match(/^course_(?:lesson|video|deck) M(\d+) L(\d+) — /);
+  if (!m) return null;
+  try {
+    const { lessons } = await fetchCourse();
+    const hit = lessons.find(l => l.module_number === Number(m[1]) && l.lesson_number === Number(m[2]));
+    if (hit) return lessonHeading(hit);
+  } catch { /* the plain label below is used */ }
+  return courseCardLabel(task);
 }
 
 // A card's readable title from its task label ("course_lesson M1 L1 — Critical Thinking", "course_video ..." or
@@ -155,20 +174,67 @@ export async function fetchLessonSource(topic: string): Promise<{ text: string; 
   return { text, files: mine.map(r => String(r.licensed_title)) };
 }
 
-// Everything Simone reads for one run: the live course, the lesson in hand and its licensed source.
-export function buildCourseReading(modules: CourseModule[], lessons: CourseLesson[], lesson: CourseLesson | null, source: { text: string; files: string[] } | null): string {
+// Simone's lessons that already have a card earlier in the same module (rejected cards do not count), as the card
+// reads now: DeAnna's edit when there is one.
+export async function fetchEarlierLessons(lesson: CourseLesson): Promise<{ lesson_number: number; text: string }[]> {
+  const rows = await sbGet(`approvals?agent_name=eq.${encodeURIComponent('Simone Laurent')}&trigger_type=like.${encodeURIComponent(`course_lesson M${lesson.module_number} L`)}*&status=neq.rejected&select=trigger_type,output,edited_output,created_at&order=created_at.desc`);
+  const byNumber = new Map<number, string>();
+  for (const r of rows) {
+    const m = String(r.trigger_type).match(/^course_lesson M(\d+) L(\d+) — /);
+    if (!m || Number(m[1]) !== lesson.module_number) continue;
+    const n = Number(m[2]);
+    if (n >= lesson.lesson_number || byNumber.has(n)) continue;
+    byNumber.set(n, String(r.edited_output || r.output || ''));
+  }
+  return [...byNumber.entries()].sort((a, b) => a[0] - b[0]).map(([lesson_number, text]) => ({ lesson_number, text }));
+}
+
+export const selfCheckName = (moduleNumber: number): string => `DRU CLEAR™ Self-Check: ${CLEAR_CHECK[moduleNumber] ?? ''}`;
+
+// What this lesson does with its module's tease, from where the module's earlier lessons stand.
+function teaseInstruction(lesson: CourseLesson, earlierText: string): string {
+  const tease = MODULE_TEASE[lesson.module_number];
+  if (!tease) return 'Module tease: this module holds none, so the lesson carries no tease line.';
+  const first = lesson.lesson_number === 1;
+  const last = lesson.lesson_number === lesson.module_lesson_count;
+  if (lesson.module_number === 2) {
+    const names = ['The Lid', 'Solid Ground', 'Magnetism'];
+    const unused = names.filter((_, i) => !tease.seen[i].test(earlierText));
+    if (!last) return `Module tease: the three 5D Leadership labels (${names.join(', ')}) belong to lesson ${lesson.module_lesson_count}, the module's last lesson, so this lesson carries none of them.`;
+    if (unused.length === 0) return 'Module tease: all three 5D Leadership labels already sit in earlier lessons of this module, so this lesson carries none.';
+    return `Module tease: this lesson carries ${unused.join(', ')}, each named once in a single line as real leadership content. The 5D Leadership methodology belongs to the separate 5D Leadership product.`;
+  }
+  const placed = tease.seen.some(re => re.test(earlierText));
+  if (placed) return `Module tease: it already sits in an earlier lesson of this module, so this lesson carries none.`;
+  if ((tease.where === 'first' && first) || (tease.where === 'last' && last)) {
+    return `Module tease: this lesson carries it, as a single unattributed line placed once — ${tease.line}`;
+  }
+  return `Module tease: it belongs to the module's ${tease.where === 'first' ? 'first' : 'last'} lesson, so this lesson carries none.`;
+}
+
+// Everything Simone reads for one run: the live course, the lesson in hand, its module, the module's earlier
+// lessons and the lesson's licensed source.
+export function buildCourseReading(
+  modules: CourseModule[], lessons: CourseLesson[], lesson: CourseLesson | null,
+  source: { text: string; files: string[] } | null, earlier: { lesson_number: number; text: string }[] = [],
+): string {
   const parts: string[] = [`THE COURSE AS IT STANDS IN THE COURSE RECORDS:\n${outlineText(modules, lessons)}`];
   if (lesson) {
     const stage = PATHWAY_STAGE[lesson.module_number] ?? '';
-    const check = CLEAR_CHECK[lesson.module_number] ?? '';
     const last = lesson.lesson_number === lesson.module_lesson_count;
-    const tease = MODULE_TEASE[lesson.module_number];
+    const earlierText = earlier.map(e => e.text).join('\n');
     parts.push([
       `Open the lesson with this heading line: ${lessonHeading(lesson)}`,
       `THE LESSON YOU ARE WRITING: Module ${lesson.module_number}, ${lesson.module_title} — Lesson ${lesson.lesson_number} of ${lesson.module_lesson_count}: ${lesson.title}.`,
-      `Pathway stage: ${stage}. Module self-check: ${check}.${last ? ` This is the last lesson of the module, so it closes with the ${check} self-check and The Shift.` : ''}`,
-      tease ? `Module tease: ${tease}` : '',
-    ].filter(Boolean).join('\n'));
+      `Its module: ${lesson.module_title}. Pathway stage: ${stage}. Content Core (the module's Confusion): ${lesson.module_description ?? ''}`,
+      last
+        ? `This is the last lesson of the module. After its Confidence step it closes with ${selfCheckName(lesson.module_number)} (the module's Insight) and The Shift (the module's Confidence).`
+        : `This lesson sits inside the module and ends at its own Confidence step, which is its close. The module's ${selfCheckName(lesson.module_number)} and The Shift belong to lesson ${lesson.module_lesson_count}.`,
+      teaseInstruction(lesson, earlierText),
+    ].join('\n'));
+    if (earlier.length > 0) {
+      parts.push(`THE MODULE'S EARLIER LESSONS, as they read now (read them so this lesson builds on them and each line lands once):\n\n${earlier.map(e => `----- Lesson ${e.lesson_number} -----\n${e.text}`).join('\n\n')}`);
+    }
   }
   if (source && source.text) {
     parts.push(`THE LICENSED SOURCE FOR THIS LESSON (${source.files.join('; ')}):\n${source.text}`);

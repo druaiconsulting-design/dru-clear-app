@@ -10,10 +10,10 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { waitUntil } from "@vercel/functions";
 export const config = { maxDuration: 300 };
 
-import { GENIUS_MODE, TRADEMARK_RULES, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, getAgentKnowledge, getAgentCorrections } from './_lib/agentKnowledge.js';
+import { GENIUS_MODE, TRADEMARK_RULES, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, getAgentKnowledge, getCourseKnowledge, getAgentCorrections } from './_lib/agentKnowledge.js';
 import { RYAN_JOB_DESCRIPTION } from './_lib/ryanJob.js';
 import { NIA_ON_DEMAND_SUBSCRIBE_NOTE, DARIUS_ON_DEMAND_SUBSCRIBE_NOTE } from './_lib/subscribeLinks.js';
-import { SIMONE_CODE, COURSE_LESSON_MAX_TOKENS, SIMONE_MODEL, fetchCourse, findNamedLesson, fetchLessonSource, buildCourseReading, lessonTask, lessonHeading } from './_lib/simoneCourse.js';
+import { SIMONE_CODE, COURSE_LESSON_MAX_TOKENS, SIMONE_MODEL, fetchCourse, findNamedLesson, fetchLessonSource, buildCourseReading, lessonTask, lessonHeading, fetchEarlierLessons } from './_lib/simoneCourse.js';
 import type { CourseLesson } from './_lib/simoneCourse.js';
 import { fetchApprovedLessons, approvedLessonText, buildVideoReading, videoTask, AMELIA_CODE, AMELIA_COURSE_MAX_TOKENS } from './_lib/ameliaCourse.js';
 import { THEO_CODE, THEO_COURSE_MAX_TOKENS, THEO_MODEL, deckTask, fetchApprovedDecks, approvedDeckText, buildDeckReading } from './_lib/theoCourse.js';
@@ -326,7 +326,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   // Layer in the live knowledge block (fetched fresh from Supabase brand_marks) on top of
   // the synced static rules above — this way a mark added in Supabase shows up immediately,
   // without needing a redeploy of this file.
-  const liveKnowledge = await getAgentKnowledge();
+  const liveKnowledge = agent_id === "simone" || ameliaLesson || theoLesson ? await getCourseKnowledge() : await getAgentKnowledge();
   const agentCorrections = await getAgentCorrections(agentName);
   const systemPrompt = `${baseSystemPrompt}\n\n${liveKnowledge}${agentCorrections}`;
 
@@ -413,7 +413,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       const course = await fetchCourse();
       simoneLesson = findNamedLesson(String(task), course.lessons);
       const source = simoneLesson ? await fetchLessonSource(simoneLesson.title) : null;
-      courseReading = `\n\n${buildCourseReading(course.modules, course.lessons, simoneLesson, source)}`;
+      courseReading = `\n\n${buildCourseReading(course.modules, course.lessons, simoneLesson, source, simoneLesson ? await fetchEarlierLessons(simoneLesson) : [])}`;
     } else if (ameliaLesson) {
       courseReading = ameliaReading;
     } else if (theoLesson) {

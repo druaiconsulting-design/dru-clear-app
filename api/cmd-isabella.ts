@@ -7,8 +7,8 @@
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 export const config = { maxDuration: 300 };
-import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, fetchBrandCopy, getAgentCorrections, rewriteMaxTokens, noteLaneFor } from './_lib/agentKnowledge.js';
-import { SIMONE_MODEL } from './_lib/simoneCourse.js';
+import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getCourseKnowledge, fetchBrandCopy, getAgentCorrections, rewriteMaxTokens, noteLaneFor } from './_lib/agentKnowledge.js';
+import { SIMONE_MODEL, courseCardLabel } from './_lib/simoneCourse.js';
 import { askClaude } from './_lib/claude.js';
 import { isDirectToDeanna } from './_lib/directToDeanna.js';
 
@@ -91,7 +91,7 @@ export async function writeAgentCorrection(agentName: string, note: string, csqI
 // the same row once, at the end.
 async function runIsabellaCorrectionText(item: CSQItem, currentContent: string, correctionNotes: string): Promise<string | null> {
   try {
-    const agentKnowledge = await getAgentKnowledge();
+    const agentKnowledge = courseCardLabel(item.task) ? await getCourseKnowledge() : await getAgentKnowledge();
     const agentCorrections = await getAgentCorrections(item.agent_name, noteLaneFor(item.agent_name, item.task));
     const output = await callAnthropic(
       `${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}${agentCorrections}\n\nYou are ${item.agent_name}, working for DRU AI Consulting. Your previous submission for task "${item.task}" was returned with corrections:\nCORRECTION NOTES: ${correctionNotes}\nYOUR PREVIOUS OUTPUT: ${currentContent}\nProduce a corrected version that applies exactly what the correction notes above require, whether that is a trademark symbol or a service class fix. Full rules for both are in the knowledge base above.\nOutput ONLY the corrected content. No compliance notes or metadata.`,
@@ -116,7 +116,7 @@ export async function reviewWithIsabella(item: CSQItem, options: { deadline?: nu
   let finalNotes = '';
   let cleared = false;
   try {
-    const agentKnowledge = await getAgentKnowledge();
+    const agentKnowledge = courseCardLabel(item.task) ? await getCourseKnowledge() : await getAgentKnowledge();
     const brandLine = await fetchBrandCopy('positioning');
 
     for (let attempt = 0; attempt <= 2; attempt++) {

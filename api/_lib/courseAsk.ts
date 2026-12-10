@@ -5,9 +5,9 @@
 // Guide. Isabella Moreno and the AI Governance panel check the new version, and it replaces the lesson on
 // the card. The card stays pending until DeAnna presses Send to Theo.
 
-import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getAgentCorrections } from './agentKnowledge.js';
+import { GENIUS_MODE, VOICE_DNA, getCourseKnowledge, getAgentCorrections } from './agentKnowledge.js';
 import { callClaude, DailyCapReached, type ClaudeMessage } from './claude.js';
-import { SIMONE_CODE, SIMONE_MODEL, fetchCourse, fetchLessonSource, buildCourseReading, lessonTask } from './simoneCourse.js';
+import { SIMONE_CODE, SIMONE_MODEL, fetchCourse, fetchLessonSource, buildCourseReading, lessonTask, fetchEarlierLessons } from './simoneCourse.js';
 import { db, checkCourseText, type CourseRow } from './courseCards.js';
 
 export const REWRITE_MARK = '[[rewrite]]';
@@ -79,7 +79,7 @@ export async function askAboutLesson(card: LessonCard, question: string, started
   const unchanged = (text: string) => finish({ role: 'agent', agentName: HUB, text });
 
   try {
-    const knowledge = await getAgentKnowledge();
+    const knowledge = await getCourseKnowledge();
     const corrections = await getAgentCorrections('Simone Laurent');
     const first = await callClaude({
       sourceFile: 'course-ask', model: SIMONE_MODEL, maxTokens: ANSWER_MAX_TOKENS,
@@ -97,7 +97,7 @@ export async function askAboutLesson(card: LessonCard, question: string, started
 
     const written = await callClaude({
       sourceFile: 'course-ask', model: SIMONE_MODEL, maxTokens: REWRITE_MAX_TOKENS,
-      messages: [{ role: 'user', content: `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${SIMONE_CODE}\n\n${buildCourseReading(course.modules, course.lessons, lesson, source)}${corrections}\n\nTHE LESSON AS IT READS ON DEANNA'S CARD:\n${current}\n\nYOUR CONVERSATION WITH DEANNA ABOUT THIS LESSON:\n${transcript(conversation)}\n\nRewrite the lesson with the changes DeAnna asks for in this conversation, and keep the rest as it reads on her card. Reply with the whole lesson exactly as it should read on the card, starting with its heading line.` }],
+      messages: [{ role: 'user', content: `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${SIMONE_CODE}\n\n${buildCourseReading(course.modules, course.lessons, lesson, source, await fetchEarlierLessons(lesson))}${corrections}\n\nTHE LESSON AS IT READS ON DEANNA'S CARD:\n${current}\n\nYOUR CONVERSATION WITH DEANNA ABOUT THIS LESSON:\n${transcript(conversation)}\n\nRewrite the lesson with the changes DeAnna asks for in this conversation, and keep the rest as it reads on her card. Reply with the whole lesson exactly as it should read on the card, starting with its heading line.` }],
     });
     const draft = written.text.trim();
     if (!draft || written.stopReason === 'max_tokens') return unchanged('The new version did not come back whole, so the card is unchanged. Please ask again.');

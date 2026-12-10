@@ -25,7 +25,7 @@
 // The AI Twin no longer runs daily synthesis — she is the face of all video content and retains on-demand chat (twin.ts).
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { courseCardLabel } from "./_lib/simoneCourse.js";
+import { courseCardLabel, courseCardHeading } from "./_lib/simoneCourse.js";
 import { readyText, WRITES_READY_TEXT } from './_lib/readyText.js';
 export const config = { maxDuration: 300 };
 
@@ -467,7 +467,7 @@ async function runRaymondSynthesis(): Promise<{ cards_created: number; items_syn
             : isJaylen && JAYLEN_LABELS[item.task]
             ? `${JAYLEN_LABELS[item.task]} — ${item.agent_name} | ${today}${JAYLEN_SEQUENCE_DAY[item.task] ?? ''}`
             : courseCardLabel(item.task)
-            ? `${courseCardLabel(item.task)} — ${item.agent_name} | ${today}`
+            ? `${(await courseCardHeading(item.task)) ?? courseCardLabel(item.task)} — ${item.agent_name} | ${today}`
             : item.task === 'acc_weekly_pdf_content'
             ? `ACC Bi-Weekly PDF — ${item.agent_name} | ${today}`
             : `${item.task.replace(/_/g, ' ')} — ${item.agent_name} | ${today}`,

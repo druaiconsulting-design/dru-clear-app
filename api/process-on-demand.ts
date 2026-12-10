@@ -8,7 +8,7 @@
 //   On-demand synthesis cards remain the Twin's — on-demand chat is her retained role.
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { courseCardLabel } from "./_lib/simoneCourse.js";
+import { courseCardLabel, courseCardHeading } from "./_lib/simoneCourse.js";
 import { isCourseTask, putCourseCard } from "./_lib/courseCards.js";
 import type { CourseRow } from "./_lib/courseCards.js";
 export const config = { maxDuration: 300 };
@@ -791,7 +791,7 @@ async function runTwinSynthesisOnItem(
       agent_name:    item.agent_name,
       agent_role:    item.division,
       division:      item.division,
-      task_brief:    `${courseCardLabel(item.task as string) ?? (item.task === 'acc_weekly_pdf_content' ? 'ACC Bi-Weekly PDF' : (item.task as string).replace(/_/g, ' '))} — On-Demand: ${item.agent_name} | ${today}`,
+      task_brief:    `${(await courseCardHeading(item.task as string)) ?? courseCardLabel(item.task as string) ?? (item.task === 'acc_weekly_pdf_content' ? 'ACC Bi-Weekly PDF' : (item.task as string).replace(/_/g, ' '))} — On-Demand: ${item.agent_name} | ${today}`,
       output:        content,
       status:        "pending",
       notify_deanna: true,

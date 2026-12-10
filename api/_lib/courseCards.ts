@@ -8,13 +8,14 @@
 //
 // Queue statuses used here ('course_writing', 'course_review') are ones the queue reviewers leave alone.
 
-import { GENIUS_MODE, VOICE_DNA, getAgentKnowledge, getAgentCorrections, getGoverningDocuments, noteLaneFor } from './agentKnowledge.js';
+import { GENIUS_MODE, VOICE_DNA, getCourseKnowledge, getAgentCorrections, getGoverningDocuments, noteLaneFor } from './agentKnowledge.js';
 import { askClaude } from './claude.js';
 import { COURSE_STALE_MS, isDeadClaim } from './courseClaims.js';
 import {
   SIMONE_CODE, SIMONE_MODEL, COURSE_LESSON_MAX_TOKENS, fetchCourse, fetchLessonSource, buildCourseReading,
-  lessonTask, pickNextLesson, courseCardLabel,
+  lessonTask, lessonHeading, pickNextLesson, courseCardLabel, courseCardHeading, fetchEarlierLessons,
 } from './simoneCourse.js';
+import { lessonProblems, stepProblems, withHeading, fixRequest, wordCount, MAX_FIX_ROUNDS } from './courseChecks.js';
 import {
   THEO_CODE, THEO_MODEL, THEO_COURSE_MAX_TOKENS, deckTask, fetchApprovedDecks, approvedDeckText,
   pickNextDeckLesson, buildDeckReading,
@@ -29,12 +30,18 @@ import { reviewWithGovernance } from '../cmd-governance.js';
 const DIVISION = 'Client Delivery';
 // No new correction is started after this much of the function's 300 seconds has passed.
 const CORRECTION_WINDOW_MS = 180 * 1000;
+// No new round with the writer is started after this much of the function's 300 seconds has passed.
+const FIX_WINDOW_MS = 140 * 1000;
 
 export type CourseAgentId = 'simone' | 'theo' | 'amelia';
 
 export interface CourseStep {
   agentId: CourseAgentId; agentName: string; category: string; task: string;
   code: string; reading: string; model: string; maxTokens: number;
+  // The automatic check on the written text: it returns the text with its heading line set and what still needs changing.
+  verify?: (text: string) => { text: string; problems: string[] };
+  // What the writer reads when the text goes back to her for changes (no licensed source), and what the text is called.
+  fixReading?: string; kind?: 'lesson' | 'deck script' | 'video script';
 }
 
 export interface CourseRow {
@@ -122,7 +129,7 @@ export async function putCourseCard(row: CourseRow, content: string, reviewNote:
     agent_name: row.agent_name,
     agent_role: row.division,
     division: row.division,
-    task_brief: `${courseCardLabel(row.task)} — ${onDemand ? 'On-Demand: ' : ''}${row.agent_name} | ${today}`,
+    task_brief: `${(await courseCardHeading(row.task)) ?? courseCardLabel(row.task)} — ${onDemand ? 'On-Demand: ' : ''}${row.agent_name} | ${today}`,
     output,
     status: 'pending',
     notify_deanna: onDemand,
@@ -184,7 +191,7 @@ export async function checkCourseText(row: CourseRow, startedAt: number): Promis
   return { content, review, reasons, objection };
 }
 
-export async function reviewAndCard(row: CourseRow, startedAt: number): Promise<CourseResult> {
+export async function reviewAndCard(row: CourseRow, startedAt: number, openItems: string[] = []): Promise<CourseResult> {
   const onDemand = String(row.raymond_notes ?? '').startsWith('On-demand request');
   const carded = await findCard(row);
   if (carded) {
@@ -197,6 +204,7 @@ export async function reviewAndCard(row: CourseRow, startedAt: number): Promise<
 
   // The checked text is saved before the card, so a card that fails to save can be finished later.
   await updateQueue(row.id, review);
+  if (openItems.length > 0) reasons.unshift(`The automatic check still finds ${openItems.length === 1 ? 'this' : 'these'} after ${MAX_FIX_ROUNDS} rounds with the writer:\n${openItems.map(i => `- ${i}`).join('\n')}`);
   const note = reasons.length > 0 ? reasons.join('\n\n') : null;
   const approvalId = await putCourseCard(row, content, note, onDemand);
 
@@ -213,11 +221,29 @@ export async function writeCourseStep(step: CourseStep, sourceFile: string, star
   const row = await claim(step);
   if (!row) return { outcome: 'already_there', task: step.task };
   let text = '';
+  let openItems: string[] = [];
   try {
-    const knowledge = await getAgentKnowledge();
+    const knowledge = await getCourseKnowledge();
     const corrections = await getAgentCorrections(step.agentName, noteLaneFor(step.agentName, step.task));
     text = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${step.code}\n\n${step.reading}${corrections}`, step.maxTokens, step.model);
     if (!text.trim()) throw new Error('no text came back');
+    // The automatic check: what it finds goes back to the writer, who fixes it, before Isabella Moreno sees the text.
+    if (step.verify) {
+      let checked = step.verify(text);
+      for (let round = 1; round <= MAX_FIX_ROUNDS && checked.problems.length > 0 && Date.now() - startedAt < FIX_WINDOW_MS; round++) {
+        console.log(`[course] ${step.task}: sent back to ${step.agentName} (round ${round}, ${checked.problems.length} items, ${wordCount(checked.text)} words)`);
+        try {
+          const fixed = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${step.code}\n\n${step.fixReading ?? ''}${corrections}\n\n${fixRequest(step.kind ?? 'lesson', checked.text, checked.problems)}`, step.maxTokens, step.model);
+          if (!fixed.trim()) break;
+          checked = step.verify(fixed);
+        } catch (error) {
+          console.error(`[course] ${step.agentName} could not make the changes on ${step.task}:`, error);
+          break;
+        }
+      }
+      text = checked.text;
+      openItems = checked.problems;
+    }
     await updateQueue(row.id, { raw_output: text, status: 'course_review' });
   } catch (error) {
     // Nothing was written, so the step is opened again for the next run.
@@ -225,7 +251,7 @@ export async function writeCourseStep(step: CourseStep, sourceFile: string, star
     await removeQueue(row.id).catch(() => {});
     return { outcome: 'not_written', task: step.task };
   }
-  return reviewAndCard({ ...row, raw_output: text, status: 'course_review' }, startedAt);
+  return reviewAndCard({ ...row, raw_output: text, status: 'course_review' }, startedAt, openItems);
 }
 
 // A written step whose checks or card stopped part way is finished before anything new is written.
@@ -243,26 +269,37 @@ type Lesson = Course['lessons'][number];
 async function lessonStep(course: Course, lesson: Lesson): Promise<CourseStep | null> {
   const source = await fetchLessonSource(lesson.title);
   if (!source.text) { console.error(`[course] No licensed files found for ${lesson.title}`); return null; }
+  const earlier = await fetchEarlierLessons(lesson);
+  const earlierText = earlier.map(e => e.text).join('\n');
   return {
     agentId: 'simone', agentName: 'Simone Laurent', category: 'course_architecture', task: lessonTask(lesson),
-    code: SIMONE_CODE, reading: buildCourseReading(course.modules, course.lessons, lesson, source),
+    code: SIMONE_CODE, reading: buildCourseReading(course.modules, course.lessons, lesson, source, earlier),
     model: SIMONE_MODEL, maxTokens: COURSE_LESSON_MAX_TOKENS,
+    kind: 'lesson', fixReading: buildCourseReading(course.modules, course.lessons, lesson, null, earlier),
+    verify: (text: string) => {
+      const fixed = withHeading(text, lessonHeading(lesson));
+      return { text: fixed, problems: lessonProblems(fixed, lesson, earlierText) };
+    },
   };
 }
 
 function deckStep(course: Course, lesson: Lesson, lessonText: string): CourseStep {
+  const reading = buildDeckReading(course.modules, course.lessons, lesson, lessonText);
   return {
     agentId: 'theo', agentName: 'Theo Nguyen', category: 'presentation_design', task: deckTask(lesson),
-    code: THEO_CODE, reading: buildDeckReading(course.modules, course.lessons, lesson, lessonText),
-    model: THEO_MODEL, maxTokens: THEO_COURSE_MAX_TOKENS,
+    code: THEO_CODE, reading, model: THEO_MODEL, maxTokens: THEO_COURSE_MAX_TOKENS,
+    kind: 'deck script', fixReading: reading,
+    verify: (text: string) => { const fixed = withHeading(text, lessonHeading(lesson)); return { text: fixed, problems: stepProblems(fixed, lesson) }; },
   };
 }
 
 function videoStep(course: Course, lesson: Lesson, lessonText: string, deckText: string): CourseStep {
+  const reading = buildVideoReading(course.modules, course.lessons, lesson, lessonText, deckText);
   return {
     agentId: 'amelia', agentName: 'Amelia Santos', category: 'video_production', task: videoTask(lesson),
-    code: AMELIA_CODE, reading: buildVideoReading(course.modules, course.lessons, lesson, lessonText, deckText),
-    model: AMELIA_MODEL, maxTokens: AMELIA_COURSE_MAX_TOKENS,
+    code: AMELIA_CODE, reading, model: AMELIA_MODEL, maxTokens: AMELIA_COURSE_MAX_TOKENS,
+    kind: 'video script', fixReading: reading,
+    verify: (text: string) => { const fixed = withHeading(text, lessonHeading(lesson)); return { text: fixed, problems: stepProblems(fixed, lesson) }; },
   };
 }
 
