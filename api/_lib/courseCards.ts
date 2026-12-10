@@ -223,7 +223,12 @@ export async function reviewAndCard(row: CourseRow, startedAt: number, openItems
 async function generateStepText(step: CourseStep, sourceFile: string, startedAt: number): Promise<{ text: string; openItems: string[] }> {
   const knowledge = await getCourseKnowledge();
   const corrections = await getAgentCorrections(step.agentName, noteLaneFor(step.agentName, step.task));
-  let text = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${COURSE_VOICE_DNA}\n\n${step.code}\n\n${step.reading}${corrections}`, step.maxTokens, step.model);
+  let text = '';
+  // A write that spends its whole room before any text arrives gets a second try.
+  for (let attempt = 1; attempt <= 2 && !text.trim(); attempt++) {
+    text = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${COURSE_VOICE_DNA}\n\n${step.code}\n\n${step.reading}${corrections}`, step.maxTokens, step.model);
+    if (!text.trim()) console.error(`[course] ${step.task}: attempt ${attempt} came back without text`);
+  }
   if (!text.trim()) throw new Error('no text came back');
   let openItems: string[] = [];
   if (step.verify) {
