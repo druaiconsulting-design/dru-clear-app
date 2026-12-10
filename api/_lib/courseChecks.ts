@@ -79,7 +79,7 @@ export function lessonProblems(text: string, lesson: CourseLesson, earlierText =
   const problems: string[] = [];
   const last = lesson.lesson_number === lesson.module_lesson_count;
   const words = wordCount(text);
-  if (words > LESSON_MAX_WORDS) problems.push(`The lesson runs ${words} words. Cut at least ${words - 1200} words so it lands at 1,200 words or fewer. Trim repeated explanations and long examples, and keep the lesson's steps in their order, the module tease line where this lesson carries it, the module close in a last lesson, and the "test your knowledge" moments.`);
+  if (words > LESSON_MAX_WORDS) problems.push(`The lesson runs ${words} words. Cut at least ${words - 1200} words so it lands at 1,200 words or fewer. Keep three "test your knowledge" questions, fold the longest teaching section into fewer sentences, and trim repeated explanations and long examples. Keep the lesson's steps in their order, the module tease line where this lesson carries it, and the module close in a last lesson.`);
   if (words < LESSON_MIN_WORDS) problems.push(`The lesson runs ${words} words. Bring it to at least ${LESSON_MIN_WORDS} words, up to 1,300.`);
   problems.push(...sellingProblems(text));
   if (/\bAmelia\b|\[\s*Agent voice/i.test(text)) problems.push('Keep the lesson to the words the agent speaks and the on-screen questions. Production choices belong to Amelia.');
