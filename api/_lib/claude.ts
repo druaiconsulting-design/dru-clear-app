@@ -23,6 +23,7 @@ export interface ClaudeCall {
   tools?: unknown[];
   toolChoice?: unknown;
   thinking?: unknown;                 // set this only to override the default handling below
+  effort?: 'low' | 'medium' | 'high'; // how much the model deliberates; left out, the model's own default applies
   label?: string;                     // name shown in the log line
 }
 
@@ -142,6 +143,7 @@ export async function callClaude(call: ClaudeCall): Promise<ClaudeResult> {
     ...(call.tools ? { tools: call.tools } : {}),
     ...(call.toolChoice ? { tool_choice: call.toolChoice } : {}),
     ...(thinking ? { thinking } : {}),
+    ...(call.effort ? { output_config: { effort: call.effort } } : {}),
   };
 
   const startedAt = Date.now();
@@ -171,7 +173,7 @@ export async function callClaude(call: ClaudeCall): Promise<ClaudeResult> {
 }
 
 // The common case: one prompt in, the written text out.
-export async function askClaude(sourceFile: string, prompt: string, maxTokens: number, model: string): Promise<string> {
-  const r = await callClaude({ sourceFile, model, maxTokens, messages: [{ role: 'user', content: prompt }] });
+export async function askClaude(sourceFile: string, prompt: string, maxTokens: number, model: string, effort?: 'low' | 'medium' | 'high'): Promise<string> {
+  const r = await callClaude({ sourceFile, model, maxTokens, effort, messages: [{ role: 'user', content: prompt }] });
   return r.text;
 }

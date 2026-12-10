@@ -226,7 +226,7 @@ async function generateStepText(step: CourseStep, sourceFile: string, startedAt:
   let text = '';
   // A write that spends its whole room before any text arrives gets a second try.
   for (let attempt = 1; attempt <= 2 && !text.trim(); attempt++) {
-    text = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${COURSE_VOICE_DNA}\n\n${step.code}\n\n${step.reading}${corrections}`, step.maxTokens, step.model);
+    text = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${COURSE_VOICE_DNA}\n\n${step.code}\n\n${step.reading}${corrections}`, step.maxTokens, step.model, 'medium');
     if (!text.trim()) console.error(`[course] ${step.task}: attempt ${attempt} came back without text`);
   }
   if (!text.trim()) throw new Error('no text came back');
@@ -236,7 +236,7 @@ async function generateStepText(step: CourseStep, sourceFile: string, startedAt:
     for (let round = 1; round <= MAX_FIX_ROUNDS && checked.problems.length > 0 && Date.now() - startedAt < FIX_WINDOW_MS; round++) {
       console.log(`[course] ${step.task}: sent back to ${step.agentName} (round ${round}, ${checked.problems.length} items, ${wordCount(checked.text)} words)`);
       try {
-        const fixed = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${COURSE_VOICE_DNA}\n\n${step.code}\n\n${step.fixReading ?? ''}${corrections}\n\n${fixRequest(step.kind ?? 'lesson', checked.text, checked.problems)}`, step.maxTokens, step.model);
+        const fixed = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${COURSE_VOICE_DNA}\n\n${step.code}\n\n${step.fixReading ?? ''}${corrections}\n\n${fixRequest(step.kind ?? 'lesson', checked.text, checked.problems)}`, step.maxTokens, step.model, 'medium');
         if (!fixed.trim()) break;
         checked = step.verify(fixed);
       } catch (error) {

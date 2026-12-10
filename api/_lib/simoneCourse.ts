@@ -197,7 +197,7 @@ export const selfCheckName = (moduleNumber: number): string => `DRU CLEAR™ Sel
 // What this lesson does with its module's tease, from where the module's earlier lessons stand.
 function teaseInstruction(lesson: CourseLesson, earlierText: string): string {
   if (lesson.module_number === 2) {
-    return `Module tease: Module 2's tease is its Content Core, which names The Lid, Solid Ground and Magnetism as real leadership content. You place each one where this module's licensed topics bring it to life, each named once across the module. Use stories that the licensed material gives you, and leave DeAnna's own stories for her to supply. The 5D Leadership methodology belongs to the separate 5D Leadership product, so each label arrives as a name and a plain line of meaning.`;
+    return `Module tease: Module 2's tease is its Content Core, which names The Lid, Solid Ground and Magnetism as real leadership content. Each is named once across the module, in a single line, in the lesson whose subject brings it to life. Labels that sit in earlier lessons stay there.`;
   }
   const tease = MODULE_TEASE[lesson.module_number];
   if (!tease) return 'Module tease: Module 3 teaches on its own terms, so this lesson is written as teaching from its first line to its close, and the frameworks it names are the Pathway stage in its heading and, in the last lesson, the self-check.';
