@@ -26,13 +26,13 @@ const SOURCE_MAX_CHARS = 600000;
 const PATHWAY_STAGE: Record<number, string> = { 1: 'Discover', 2: 'Diagnose', 3: 'Design', 4: 'Deploy', 5: 'Dominate' };
 const CLEAR_CHECK: Record<number, string> = { 1: 'Clarity', 2: 'Leadership', 3: 'Execution', 4: 'Alignment', 5: 'Results' };
 
-// One tease per module, from the handoff brief. A tease is a single unattributed line, placed once in its module.
-// Module 3 has one of its own: none. "where" says which lesson of the module carries it.
-const MODULE_TEASE: Record<number, { where: 'first' | 'last'; line: string; seen: RegExp[] }> = {
-  1: { where: 'first', line: 'Most organizations don\'t have an AI problem — they have a culture problem.', seen: [/culture problem/i] },
-  2: { where: 'last', line: 'The three 5D Leadership labels, The Lid, Solid Ground and Magnetism, each named once in a single line, as real leadership content. The 5D Leadership methodology belongs to the separate 5D Leadership product.', seen: [/the lid/i, /solid ground/i, /magnetism/i] },
-  4: { where: 'first', line: 'How you say it matters as much as what you say.', seen: [/matters as much as what you say/i] },
-  5: { where: 'last', line: 'Written as plain words: the learner has moved from confusion to AI Mastery.', seen: [/moved from confusion/i, /confusion to AI Mastery/i] },
+// One tease per module, from the handoff brief. The brief gives each tease as an idea. Simone writes it as a single
+// unattributed line in DeAnna's marketing voice, placed once in its module. "where" says which lesson carries it.
+// Module 2 carries no separate tease line, because its Content Core holds the three 5D labels. Module 3 has none.
+const MODULE_TEASE: Record<number, { where: 'first' | 'last'; idea: string }> = {
+  1: { where: 'first', idea: 'the culture side of AI, the part of the picture that sits beside the technology' },
+  4: { where: 'first', idea: 'how you say it matters as much as what you say' },
+  5: { where: 'last', idea: 'the learner has moved from confusion to AI Mastery, written in plain vocabulary' },
 };
 
 export const SIMONE_CODE = `You are Simone Laurent, Course Architect for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.
@@ -58,7 +58,9 @@ Place a few "test your knowledge" moments in each lesson. Each is a multiple-cho
 
 Each module closes with a CLEAR self-check and The Shift. The self-checks run Clarity, Leadership, Execution, Alignment, Results, one per module in that order, and each is named DRU CLEAR™ Self-Check: followed by its word, for example DRU CLEAR™ Self-Check: Leadership. The Shift is the concrete, transferable realization the learner walks away with, and it marks the learner leaving the confusion. The module's last lesson carries the self-check and The Shift. Every earlier lesson ends at its Confidence step, and that step is its close.
 
-A tease is a single unattributed line, placed once in its module. The reading names your module's tease, says whether this lesson carries it, and shows the module's earlier lessons so each line lands once.
+A tease is DeAnna's marketing, written as a single unattributed line and placed once in its module. The reading gives the idea for your module's tease, says whether this lesson carries it, and shows the module's earlier lessons so each line lands once. You write each tease in DeAnna's voice from the voice notes you hold: a short hook that stands alone, then one sentence that unpacks it, in positive wording, spoken to leaders and organizations broadly.
+
+DeAnna's frameworks sit in the places the course gives them: each module's DRU CLEAR™ Self-Check in its last lesson, the Pathway stage in every heading, and the labels The Lid, Solid Ground and Magnetism in Module 2's Content Core. Every other line in a lesson teaches the lesson's subject with AI, and each tease is an unattributed idea in plain words.
 
 Write the lesson in this order: the heading line you are given, the lesson's steps with the "test your knowledge" moments where they fall, and the module close when the lesson is the last of its module.`;
 
@@ -193,21 +195,17 @@ export const selfCheckName = (moduleNumber: number): string => `DRU CLEAR™ Sel
 
 // What this lesson does with its module's tease, from where the module's earlier lessons stand.
 function teaseInstruction(lesson: CourseLesson, earlierText: string): string {
+  if (lesson.module_number === 2) {
+    return `Module tease: Module 2's tease is its Content Core, which names The Lid, Solid Ground and Magnetism as real leadership content. You place each one where this module's licensed topics bring it to life, each named once across the module. Use stories that the licensed material gives you, and leave DeAnna's own stories for her to supply. The 5D Leadership methodology belongs to the separate 5D Leadership product, so each label arrives as a name and a plain line of meaning.`;
+  }
   const tease = MODULE_TEASE[lesson.module_number];
-  if (!tease) return 'Module tease: Module 3 teaches on its own terms, so this lesson is written as teaching from its first line to its close.';
+  if (!tease) return 'Module tease: Module 3 teaches on its own terms, so this lesson is written as teaching from its first line to its close, and the frameworks it names are the Pathway stage in its heading and, in the last lesson, the self-check.';
   const first = lesson.lesson_number === 1;
   const last = lesson.lesson_number === lesson.module_lesson_count;
-  if (lesson.module_number === 2) {
-    const names = ['The Lid', 'Solid Ground', 'Magnetism'];
-    const unused = names.filter((_, i) => !tease.seen[i].test(earlierText));
-    if (!last) return `Module tease: the three 5D Leadership labels (${names.join(', ')}) arrive together in lesson ${lesson.module_lesson_count}, the module's last lesson, and this lesson moves ahead with its own teaching.`;
-    if (unused.length === 0) return 'Module tease: all three 5D Leadership labels sit in earlier lessons of this module, and this lesson moves ahead with its own teaching.';
-    return `Module tease: this lesson carries ${unused.join(', ')}, each named once in a single line as real leadership content. The 5D Leadership methodology belongs to the separate 5D Leadership product.`;
-  }
-  const placed = tease.seen.some(re => re.test(earlierText));
-  if (placed) return `Module tease: it sits in an earlier lesson of this module, and this lesson moves ahead with its own teaching.`;
-  if ((tease.where === 'first' && first) || (tease.where === 'last' && last)) {
-    return `Module tease: this lesson carries it, as a single unattributed line placed once — ${tease.line}`;
+  const earlier = earlierText.trim().length > 0;
+  const carries = (tease.where === 'first' && first) || (tease.where === 'last' && last);
+  if (carries) {
+    return `Module tease: this lesson carries it. The idea is ${tease.idea}. Write it as a single unattributed line in DeAnna's marketing voice from your voice notes, placed once in this lesson.${earlier ? ' The module\'s earlier lessons are shown below, so each line lands once.' : ''}`;
   }
   return `Module tease: it arrives in the module's ${tease.where === 'first' ? 'first' : 'last'} lesson, and this lesson moves ahead with its own teaching.`;
 }

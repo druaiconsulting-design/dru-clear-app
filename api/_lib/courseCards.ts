@@ -8,7 +8,7 @@
 //
 // Queue statuses used here ('course_writing', 'course_review') are ones the queue reviewers leave alone.
 
-import { GENIUS_MODE, VOICE_DNA, getCourseKnowledge, getAgentCorrections, getGoverningDocuments, noteLaneFor } from './agentKnowledge.js';
+import { GENIUS_MODE, COURSE_VOICE_DNA, getCourseKnowledge, getAgentCorrections, getGoverningDocuments, noteLaneFor } from './agentKnowledge.js';
 import { askClaude } from './claude.js';
 import { COURSE_STALE_MS, isDeadClaim } from './courseClaims.js';
 import {
@@ -223,7 +223,7 @@ export async function reviewAndCard(row: CourseRow, startedAt: number, openItems
 async function generateStepText(step: CourseStep, sourceFile: string, startedAt: number): Promise<{ text: string; openItems: string[] }> {
   const knowledge = await getCourseKnowledge();
   const corrections = await getAgentCorrections(step.agentName, noteLaneFor(step.agentName, step.task));
-  let text = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${step.code}\n\n${step.reading}${corrections}`, step.maxTokens, step.model);
+  let text = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${COURSE_VOICE_DNA}\n\n${step.code}\n\n${step.reading}${corrections}`, step.maxTokens, step.model);
   if (!text.trim()) throw new Error('no text came back');
   let openItems: string[] = [];
   if (step.verify) {
@@ -231,7 +231,7 @@ async function generateStepText(step: CourseStep, sourceFile: string, startedAt:
     for (let round = 1; round <= MAX_FIX_ROUNDS && checked.problems.length > 0 && Date.now() - startedAt < FIX_WINDOW_MS; round++) {
       console.log(`[course] ${step.task}: sent back to ${step.agentName} (round ${round}, ${checked.problems.length} items, ${wordCount(checked.text)} words)`);
       try {
-        const fixed = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${step.code}\n\n${step.fixReading ?? ''}${corrections}\n\n${fixRequest(step.kind ?? 'lesson', checked.text, checked.problems)}`, step.maxTokens, step.model);
+        const fixed = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${COURSE_VOICE_DNA}\n\n${step.code}\n\n${step.fixReading ?? ''}${corrections}\n\n${fixRequest(step.kind ?? 'lesson', checked.text, checked.problems)}`, step.maxTokens, step.model);
         if (!fixed.trim()) break;
         checked = step.verify(fixed);
       } catch (error) {

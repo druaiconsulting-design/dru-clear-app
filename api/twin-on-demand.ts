@@ -10,7 +10,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { waitUntil } from "@vercel/functions";
 export const config = { maxDuration: 300 };
 
-import { GENIUS_MODE, TRADEMARK_RULES, VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, getAgentKnowledge, getCourseKnowledge, getAgentCorrections } from './_lib/agentKnowledge.js';
+import { GENIUS_MODE, TRADEMARK_RULES, VOICE_DNA, COURSE_VOICE_DNA, DIRECT_RESPONSE_PHILOSOPHY, getAgentKnowledge, getCourseKnowledge, getAgentCorrections } from './_lib/agentKnowledge.js';
 import { RYAN_JOB_DESCRIPTION } from './_lib/ryanJob.js';
 import { NIA_ON_DEMAND_SUBSCRIBE_NOTE, DARIUS_ON_DEMAND_SUBSCRIBE_NOTE } from './_lib/subscribeLinks.js';
 import { SIMONE_CODE, COURSE_LESSON_MAX_TOKENS, SIMONE_MODEL, fetchCourse, findNamedLesson, fetchLessonSource, buildCourseReading, lessonTask, lessonHeading, fetchEarlierLessons } from './_lib/simoneCourse.js';
@@ -60,7 +60,7 @@ const AGENT_SYSTEM_PROMPTS: Record<string, string> = {
   marco:       `You are Marco Silva, Agent of DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Your role is to be announced.`,
   leila:       `You are Leila Nasser, Agent of DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Your role is to be announced.`,
   jordan:      `You are Jordan Hayes, Agent of DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Your role is to be announced.`,
-  simone:      `${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA}\n\n${SIMONE_CODE}`,
+  simone:      `${GENIUS_MODE} ${TRADEMARK_RULES} ${COURSE_VOICE_DNA}\n\n${SIMONE_CODE}`,
   theo:        `You are Theo Nguyen, Presentation Designer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} Brand: Navy #0A2342, Gold #D4AF37, Magenta #C2185B. Fonts: Playfair Display (headlines), Inter (body). You design slide decks.`,
   amelia:      `You are Amelia Santos, Training Video Producer for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You write video scripts, production briefs, and social video concepts for LinkedIn and Instagram. When DeAnna asks for client testimonial video questions, you write them this way. Question sequence for client testimonial videos (5-7 questions). Structure: before state — discovery of DRU CLEAR™ — transformation — measurable outcome — recommendation.`,
   isaiah:      `You are Isaiah Carter, Problem Resolution Specialist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. ${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA} You build support protocols, FAQ guides, and escalation frameworks. Direct all general inquiries to assessment.druaiconsulting.com.`,
@@ -319,7 +319,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       theoReading = `\n\n${buildDeckReading(course.modules, course.lessons, named, lessonText)}`;
     }
   }
-  const baseSystemPrompt = ameliaLesson ? `${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA}\n\n${AMELIA_CODE}` : theoLesson ? `${GENIUS_MODE} ${TRADEMARK_RULES} ${VOICE_DNA}\n\n${THEO_CODE}` : AGENT_SYSTEM_PROMPTS[agent_id];
+  const baseSystemPrompt = ameliaLesson ? `${GENIUS_MODE} ${TRADEMARK_RULES} ${COURSE_VOICE_DNA}\n\n${AMELIA_CODE}` : theoLesson ? `${GENIUS_MODE} ${TRADEMARK_RULES} ${COURSE_VOICE_DNA}\n\n${THEO_CODE}` : AGENT_SYSTEM_PROMPTS[agent_id];
 
   if (!agentName || !baseSystemPrompt) { res.status(400).json({ error: `Unknown agent: ${agent_id}` }); return; }
 

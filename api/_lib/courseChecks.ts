@@ -44,11 +44,33 @@ export function sellingProblems(text: string): string[] {
   return [...found].map(label => `Replace ${label} with teaching that serves the learner's Confidence, so the lesson stays teaching from first line to close.`);
 }
 
-const TEASE_LABELS: { name: string; re: RegExp }[] = [
-  { name: 'The Lid', re: /\bthe lid\b/gi },
-  { name: 'Solid Ground', re: /\bsolid ground\b/gi },
-  { name: 'Magnetism', re: /\bmagnetism\b/gi },
+// Module 2's Content Core labels from the course handoff brief.
+const CORE_LABELS: { name: string; re: RegExp }[] = [
+  { name: 'The Lid', re: /\bthe lid\b/i },
+  { name: 'Solid Ground', re: /\bsolid ground\b/i },
+  { name: 'Magnetism', re: /\bmagnetism\b/i },
 ];
+
+// DeAnna's framework names sit where the course gives them: the module's DRU CLEAR™ Self-Check in its last lesson and,
+// in Module 2, the 5D Leadership labels of its Content Core. A name anywhere else is a line the lesson can teach instead.
+const FRAMEWORK_NAMES: { re: RegExp; label: string; module2Ok?: boolean }[] = [
+  { re: /\bCLEAR\b/, label: 'DRU CLEAR' },
+  { re: /Leadership Clarity/i, label: 'Leadership Clarity' },
+  { re: /Cultural DNA|\b5C\b/i, label: '5C Cultural DNA' },
+  { re: /AI Sales Mastery/i, label: 'AI Sales Mastery' },
+  { re: /\b5D\b|5 Dimensions of Leadership/i, label: '5D Leadership', module2Ok: true },
+];
+
+export function frameworkProblems(text: string, lesson: CourseLesson): string[] {
+  const last = lesson.lesson_number === lesson.module_lesson_count;
+  const body = last ? text.split(selfCheckName(lesson.module_number)).join(' ') : text;
+  const found: string[] = [];
+  for (const f of FRAMEWORK_NAMES) {
+    if (f.module2Ok && lesson.module_number === 2) continue;
+    if (f.re.test(body)) found.push(f.label);
+  }
+  return found.map(label => `Replace the ${label} line with teaching on this lesson's subject. The frameworks stay in the places the course gives them: the module's ${selfCheckName(lesson.module_number)} heading in its last lesson${lesson.module_number === 2 ? ', and the Content Core labels The Lid, Solid Ground and Magnetism' : ''}.`);
+}
 
 const count = (text: string, re: RegExp): number => (text.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`)) ?? []).length;
 
@@ -57,7 +79,7 @@ export function lessonProblems(text: string, lesson: CourseLesson, earlierText =
   const problems: string[] = [];
   const last = lesson.lesson_number === lesson.module_lesson_count;
   const words = wordCount(text);
-  if (words > LESSON_MAX_WORDS) problems.push(`The lesson runs ${words} words. Cut at least ${words - 1200} words so it lands at 1,200 words or fewer. Trim repeated explanations and long examples, and keep every part of the Confusion, Insight and Confidence arc, the module tease line and the "test your knowledge" moments.`);
+  if (words > LESSON_MAX_WORDS) problems.push(`The lesson runs ${words} words. Cut at least ${words - 1200} words so it lands at 1,200 words or fewer. Trim repeated explanations and long examples, and keep every part of the Confusion, Insight and Confidence arc, the module tease line where this lesson carries it, and the "test your knowledge" moments.`);
   if (words < LESSON_MIN_WORDS) problems.push(`The lesson runs ${words} words. Bring it to at least ${LESSON_MIN_WORDS} words, up to 1,300.`);
   problems.push(...sellingProblems(text));
   if (/\bAmelia\b|\[\s*Agent voice/i.test(text)) problems.push('Keep the lesson to the words the agent speaks and the on-screen questions. Production choices belong to Amelia.');
@@ -80,27 +102,10 @@ export function lessonProblems(text: string, lesson: CourseLesson, earlierText =
     if (shift) problems.push(`End the lesson at its Confidence step. The Shift arrives in lesson ${lesson.module_lesson_count}, the module's last lesson.`);
   }
 
-  const m = lesson.module_number;
-  if (m === 1) {
-    const here = count(text, /culture problem/i);
-    if (here > 1) problems.push('The line about the culture problem appears more than once. Keep it once.');
-    if (here > 0 && /culture problem/i.test(earlierText)) problems.push('The line about the culture problem sits in an earlier lesson of this module. Keep it there and let this lesson move ahead with its own teaching.');
-    if (here === 0 && lesson.lesson_number === 1) problems.push('Place the module tease once, as a single unattributed line: "Most organizations don\'t have an AI problem — they have a culture problem."');
-  }
-  if (m === 4) {
-    const re = /matters as much as what you say/i;
-    if (count(text, re) > 1) problems.push('The line "how you say it matters as much as what you say" appears more than once. Keep it once.');
-    if (re.test(text) && re.test(earlierText)) problems.push('The line "how you say it matters as much as what you say" sits in an earlier lesson of this module. Keep it there and let this lesson move ahead with its own teaching.');
-    if (!re.test(text) && lesson.lesson_number === 1) problems.push('Place the module tease once, as a single plain line: how you say it matters as much as what you say.');
-  }
-  if (m === 2) {
-    for (const t of TEASE_LABELS) {
-      const here = count(text, t.re);
-      if (!last && here > 0) problems.push(`Save ${t.name} for lesson ${lesson.module_lesson_count}, the module's last lesson, where the three 5D Leadership labels are named once each.`);
-      if (last && here > 1) problems.push(`${t.name} appears ${here} times. Name it once, in a single line.`);
-      if (last && here === 0 && !new RegExp(t.re.source, 'i').test(earlierText)) problems.push(`Name ${t.name} once, in a single line, as real leadership content.`);
-      if (last && here > 0 && new RegExp(t.re.source, 'i').test(earlierText)) problems.push(`${t.name} sits in an earlier lesson of this module. Keep it there and let this lesson move ahead with its own teaching.`);
-    }
+  problems.push(...frameworkProblems(text, lesson));
+  if (lesson.module_number === 2 && last) {
+    const module = `${earlierText}\n${text}`;
+    for (const t of CORE_LABELS) if (!t.re.test(module)) problems.push(`Name ${t.name} once in this module, as real leadership content from its Content Core.`);
   }
   return problems;
 }
