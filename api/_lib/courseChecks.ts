@@ -77,11 +77,13 @@ export function lessonProblems(text: string, lesson: CourseLesson, earlierText =
     const here = count(text, /culture problem/i);
     if (here > 1) problems.push('The line about the culture problem appears more than once. Keep it once.');
     if (here > 0 && /culture problem/i.test(earlierText)) problems.push('The line about the culture problem already sits in an earlier lesson of this module. Take it out of this one.');
+    if (here === 0 && lesson.lesson_number === 1) problems.push('Place the module tease once, as a single unattributed line: "Most organizations don\'t have an AI problem — they have a culture problem."');
   }
   if (m === 4) {
     const re = /matters as much as what you say/i;
     if (count(text, re) > 1) problems.push('The line "how you say it matters as much as what you say" appears more than once. Keep it once.');
     if (re.test(text) && re.test(earlierText)) problems.push('The line "how you say it matters as much as what you say" already sits in an earlier lesson of this module. Take it out of this one.');
+    if (!re.test(text) && lesson.lesson_number === 1) problems.push('Place the module tease once, as a single plain line: how you say it matters as much as what you say.');
   }
   if (m === 2) {
     for (const t of TEASE_LABELS) {
