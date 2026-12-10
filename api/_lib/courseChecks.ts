@@ -8,7 +8,7 @@ import { lessonHeading, selfCheckName, type CourseLesson } from './simoneCourse.
 
 export const LESSON_MAX_WORDS = 1300;
 export const LESSON_MIN_WORDS = 900;
-export const MAX_FIX_ROUNDS = 2;
+export const MAX_FIX_ROUNDS = 3;
 
 export const wordCount = (text: string): number => (String(text ?? '').trim().match(/\S+/g) ?? []).length;
 
@@ -57,7 +57,7 @@ export function lessonProblems(text: string, lesson: CourseLesson, earlierText =
   const problems: string[] = [];
   const last = lesson.lesson_number === lesson.module_lesson_count;
   const words = wordCount(text);
-  if (words > LESSON_MAX_WORDS) problems.push(`The lesson runs ${words} words. Tighten it to 1,300 words or fewer, aiming for 1,100 to 1,250, keeping every part of the Confusion, Insight and Confidence arc and the "test your knowledge" moments.`);
+  if (words > LESSON_MAX_WORDS) problems.push(`The lesson runs ${words} words. Cut at least ${words - 1200} words so it lands at 1,200 words or fewer. Trim repeated explanations and long examples, and keep every part of the Confusion, Insight and Confidence arc, the module tease line and the "test your knowledge" moments.`);
   if (words < LESSON_MIN_WORDS) problems.push(`The lesson runs ${words} words. Bring it to at least ${LESSON_MIN_WORDS} words, up to 1,300.`);
   problems.push(...sellingProblems(text));
   if (/\bAmelia\b|\[\s*Agent voice/i.test(text)) problems.push('Take the production directions to Amelia out of the lesson. The lesson holds the words the agent speaks and the on-screen questions.');
