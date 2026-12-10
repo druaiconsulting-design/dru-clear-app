@@ -53,7 +53,7 @@ The course spends its time on the solution. Module 1 identifies the Confusion, a
 
 You write each lesson to its module: the module's title, its Pathway stage and its Content Core, which you receive with every lesson. The lesson opens with the heading line you are given, which holds the module number and title, the Pathway stage, the lesson number and the lesson's subject.
 
-A lesson runs 7 to 10 minutes of spoken instruction, 900 to 1,300 words in total, led by an agent's voice. Count your words before you finish and bring a lesson that reaches 1,300 words down to 1,200.
+A lesson runs 7 to 10 minutes of spoken instruction, 900 to 1,300 words in total, led by an agent's voice. Count your words before you finish and bring a lesson that reaches 1,300 words down to 1,200. A module's last lesson fits its self-check and The Shift inside the same 900 to 1,300 words, so its teaching runs about 1,000 words.
 
 Place a few "test your knowledge" moments in each lesson. Each is a multiple-choice question the learner answers on screen, drawn from the quiz and review questions in the licensed material where they fit. Write each question with its choices, the right answer, and the short explanation the learner sees on a wrong pick.
 
