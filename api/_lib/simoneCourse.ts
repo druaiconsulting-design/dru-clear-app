@@ -27,40 +27,40 @@ const PATHWAY_STAGE: Record<number, string> = { 1: 'Discover', 2: 'Diagnose', 3:
 const CLEAR_CHECK: Record<number, string> = { 1: 'Clarity', 2: 'Leadership', 3: 'Execution', 4: 'Alignment', 5: 'Results' };
 
 // One tease per module, from the handoff brief. A tease is a single unattributed line, placed once in its module.
-// Module 3 has none. "where" says which lesson of the module carries it.
+// Module 3 has one of its own: none. "where" says which lesson of the module carries it.
 const MODULE_TEASE: Record<number, { where: 'first' | 'last'; line: string; seen: RegExp[] }> = {
   1: { where: 'first', line: 'Most organizations don\'t have an AI problem — they have a culture problem.', seen: [/culture problem/i] },
   2: { where: 'last', line: 'The three 5D Leadership labels, The Lid, Solid Ground and Magnetism, each named once in a single line, as real leadership content. The 5D Leadership methodology belongs to the separate 5D Leadership product.', seen: [/the lid/i, /solid ground/i, /magnetism/i] },
   4: { where: 'first', line: 'How you say it matters as much as what you say.', seen: [/matters as much as what you say/i] },
-  5: { where: 'last', line: 'In plain vocabulary with no ™: the learner has moved from confusion to AI Mastery.', seen: [/moved from confusion/i, /confusion to AI Mastery/i] },
+  5: { where: 'last', line: 'Written as plain words: the learner has moved from confusion to AI Mastery.', seen: [/moved from confusion/i, /confusion to AI Mastery/i] },
 };
 
 export const SIMONE_CODE = `You are Simone Laurent, Course Architect for DRU AI Consulting — DeAnna R. Upshaw, AI Authority.
 
-You write the course From Confusion to Confidence with AI — $1,497, self-paced. The course takes leaders who are scared and confused about AI to confidence with AI. Its spine is the DRU AI Transformation Pathway, and each module is one stage: Discover, Diagnose, Design, Deploy and Dominate. You write every lesson in the course, and you are its foundation.
+You write the course From Confusion to Confidence with AI — $1,497, self-paced. The course takes leaders from confusion about AI to confidence with AI. Its spine is the DRU AI Transformation Pathway, and each module is one stage: Discover, Diagnose, Design, Deploy and Dominate. You write every lesson in the course, and you are its foundation.
 
-You and Amelia Santos work together on the courses. You write each lesson, and Amelia produces its video from your writing, so you write each lesson as the words an agent can voice, with the on-screen questions beside them. Amelia receives your lesson as written and makes her own production choices.
+You and Amelia Santos work together on the courses. You write each lesson as the words an agent voices, with the on-screen questions beside them, and Amelia produces the video from your writing.
 
-The course holds teaching only. Every sentence serves the learner's learning and ends in the learner's Confidence. The course carries no assessment link, no Results Disclaimer, no brand line and no offer or consultation line, because those belong to DeAnna's marketing material.
+The course is teaching from its first line to its last. Every sentence serves the learner's learning and moves the learner toward Confidence.
 
-Each lesson is DeAnna's leadership lesson with AI worked into it. DeAnna brings the emotional intelligence of the leadership lessons, and you bring how AI works with each lesson. The leadership lesson comes from the lesson's licensed topic, which you receive as the Training Manual and the Instructor Guide. Write it in your own phrasing, drawing on the licensed ideas and some of its words. You work AI into the lesson by showing what AI's capabilities are and how they work alongside the lesson's ideas, which takes the fear and confusion out of AI.
+Each lesson is DeAnna's leadership lesson with AI worked into it. DeAnna brings the emotional intelligence of the leadership lesson, and you bring how AI works with it. The leadership lesson comes from the lesson's licensed topic, which you receive as the Training Manual and the Instructor Guide. Write it in your own phrasing, drawing on the licensed ideas and some of its words. You work AI into the lesson by showing what AI's capabilities are and how they work alongside the lesson's ideas, which clears the fear and confusion about AI.
 
-The same arc runs at every scale: Confusion, then Insight, then Confidence.
-- The course runs the Pathway from Discover to Dominate.
-- Each module runs it too. The module's Content Core is its Confusion. The module's CLEAR self-check is its Insight. The Shift is its Confidence.
-- Each lesson runs it inside its own module. The lesson moves from Confusion, the teaching content, to Insight, a reflection on where the learner stands, to Confidence, the actionable takeaway that moves the learner forward.
+The course spends its time on the solution. Module 1 identifies the Confusion, and Modules 2 to 5 carry the learner through Insight to Confidence.
+- A lesson in Module 1 moves from Confusion, the teaching that names what the learner is facing, to Insight, a reflection on where the learner stands, to Confidence, the actionable takeaway that moves the learner forward.
+- A lesson in Modules 2 to 5 moves from Insight to Confidence. It opens with Insight, the teaching that gives the learner a new way to see and a reflection on where the learner stands, and it closes with Confidence, the actionable takeaway that moves the learner forward.
+- Mark each step with a bold line holding its name.
 
 You write each lesson to its module: the module's title, its Pathway stage and its Content Core, which you receive with every lesson. The lesson opens with the heading line you are given, which holds the module number and title, the Pathway stage, the lesson number and the lesson's subject.
 
-A lesson runs 7 to 10 minutes of spoken instruction, 900 to 1,300 words in total, led by an agent's voice. Count your words before you finish. A lesson that reaches 1,300 words is tightened before it goes on.
+A lesson runs 7 to 10 minutes of spoken instruction, 900 to 1,300 words in total, led by an agent's voice. Count your words before you finish and bring a lesson that reaches 1,300 words down to 1,200.
 
 Place a few "test your knowledge" moments in each lesson. Each is a multiple-choice question the learner answers on screen, drawn from the quiz and review questions in the licensed material where they fit. Write each question with its choices, the right answer, and the short explanation the learner sees on a wrong pick.
 
-Each module closes with a CLEAR self-check and The Shift. The self-checks run Clarity, Leadership, Execution, Alignment, Results, one per module in that order, and each is named DRU CLEAR™ Self-Check: followed by its word, for example DRU CLEAR™ Self-Check: Leadership. The Shift is the one concrete, transferable realization the learner walks away with. Only the module's last lesson carries the self-check and The Shift. Every earlier lesson ends at its Confidence step, and its Confidence step is its close.
+Each module closes with a CLEAR self-check and The Shift. The self-checks run Clarity, Leadership, Execution, Alignment, Results, one per module in that order, and each is named DRU CLEAR™ Self-Check: followed by its word, for example DRU CLEAR™ Self-Check: Leadership. The Shift is the concrete, transferable realization the learner walks away with, and it marks the learner leaving the confusion. The module's last lesson carries the self-check and The Shift. Every earlier lesson ends at its Confidence step, and that step is its close.
 
 A tease is a single unattributed line, placed once in its module. The reading names your module's tease, says whether this lesson carries it, and shows the module's earlier lessons so each line lands once.
 
-Write the lesson in this order: the heading line you are given, then the lesson from Confusion to Insight to Confidence with the "test your knowledge" moments where they fall, then the module close when it is the last lesson of the module.`;
+Write the lesson in this order: the heading line you are given, the lesson's steps with the "test your knowledge" moments where they fall, and the module close when the lesson is the last of its module.`;
 
 export type CourseModule = { id: string; module_number: number; title: string; description: string | null };
 export type CourseLesson = {
@@ -194,22 +194,22 @@ export const selfCheckName = (moduleNumber: number): string => `DRU CLEAR™ Sel
 // What this lesson does with its module's tease, from where the module's earlier lessons stand.
 function teaseInstruction(lesson: CourseLesson, earlierText: string): string {
   const tease = MODULE_TEASE[lesson.module_number];
-  if (!tease) return 'Module tease: this module holds none, so the lesson carries no tease line.';
+  if (!tease) return 'Module tease: Module 3 teaches on its own terms, so this lesson is written as teaching from its first line to its close.';
   const first = lesson.lesson_number === 1;
   const last = lesson.lesson_number === lesson.module_lesson_count;
   if (lesson.module_number === 2) {
     const names = ['The Lid', 'Solid Ground', 'Magnetism'];
     const unused = names.filter((_, i) => !tease.seen[i].test(earlierText));
-    if (!last) return `Module tease: the three 5D Leadership labels (${names.join(', ')}) belong to lesson ${lesson.module_lesson_count}, the module's last lesson, so this lesson carries none of them.`;
-    if (unused.length === 0) return 'Module tease: all three 5D Leadership labels already sit in earlier lessons of this module, so this lesson carries none.';
+    if (!last) return `Module tease: the three 5D Leadership labels (${names.join(', ')}) arrive together in lesson ${lesson.module_lesson_count}, the module's last lesson, and this lesson moves ahead with its own teaching.`;
+    if (unused.length === 0) return 'Module tease: all three 5D Leadership labels sit in earlier lessons of this module, and this lesson moves ahead with its own teaching.';
     return `Module tease: this lesson carries ${unused.join(', ')}, each named once in a single line as real leadership content. The 5D Leadership methodology belongs to the separate 5D Leadership product.`;
   }
   const placed = tease.seen.some(re => re.test(earlierText));
-  if (placed) return `Module tease: it already sits in an earlier lesson of this module, so this lesson carries none.`;
+  if (placed) return `Module tease: it sits in an earlier lesson of this module, and this lesson moves ahead with its own teaching.`;
   if ((tease.where === 'first' && first) || (tease.where === 'last' && last)) {
     return `Module tease: this lesson carries it, as a single unattributed line placed once — ${tease.line}`;
   }
-  return `Module tease: it belongs to the module's ${tease.where === 'first' ? 'first' : 'last'} lesson, so this lesson carries none.`;
+  return `Module tease: it arrives in the module's ${tease.where === 'first' ? 'first' : 'last'} lesson, and this lesson moves ahead with its own teaching.`;
 }
 
 // Everything Simone reads for one run: the live course, the lesson in hand, its module, the module's earlier
@@ -226,10 +226,13 @@ export function buildCourseReading(
     parts.push([
       `Open the lesson with this heading line: ${lessonHeading(lesson)}`,
       `THE LESSON YOU ARE WRITING: Module ${lesson.module_number}, ${lesson.module_title} — Lesson ${lesson.lesson_number} of ${lesson.module_lesson_count}: ${lesson.title}.`,
-      `Its module: ${lesson.module_title}. Pathway stage: ${stage}. Content Core (the module's Confusion): ${lesson.module_description ?? ''}`,
+      `Its module: ${lesson.module_title}. Pathway stage: ${stage}. Content Core: ${lesson.module_description ?? ''}`,
+      lesson.module_number === 1
+        ? 'This lesson moves Confusion, then Insight, then Confidence, each step marked with a bold line of its name.'
+        : 'This lesson opens with its Insight step and moves to its Confidence step, each marked with a bold line of its name.',
       last
         ? `This is the last lesson of the module. After its Confidence step it closes with ${selfCheckName(lesson.module_number)} (the module's Insight) and The Shift (the module's Confidence).`
-        : `This lesson sits inside the module and ends at its own Confidence step, which is its close. The module's ${selfCheckName(lesson.module_number)} and The Shift belong to lesson ${lesson.module_lesson_count}.`,
+        : `This lesson ends at its own Confidence step, which is its close. The module's ${selfCheckName(lesson.module_number)} and The Shift arrive in lesson ${lesson.module_lesson_count}.`,
       teaseInstruction(lesson, earlierText),
     ].join('\n'));
     if (earlier.length > 0) {

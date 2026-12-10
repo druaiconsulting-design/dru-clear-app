@@ -429,8 +429,8 @@ The tagline sits on the second line every time. These Brand Lines are the curren
 
 `;
   const ctaSection = forCourse
-    ? `## THE COURSE HOLDS TEACHING ONLY
-The course From Confusion to Confidence with AI is DeAnna's teaching, start to finish. Each lesson, deck and video script is the learner's learning, written for the learner's Confidence. The assessment link, the Results Disclaimer, the brand lines and every offer or consultation line belong to DeAnna's marketing and sales material, so the course holds none of them.`
+    ? `## THE COURSE IS TEACHING
+The course From Confusion to Confidence with AI is DeAnna's teaching, start to finish. Each lesson, deck and video script serves the learner's learning and the learner's Confidence.`
     : `## REQUIRED CTA
 Every piece of content MUST include this link as the primary call to action:
 assessment.druaiconsulting.com

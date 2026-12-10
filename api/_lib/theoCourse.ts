@@ -22,7 +22,7 @@ Each lesson is DeAnna's leadership lesson with AI worked into it. DeAnna brings 
 
 Brand: Navy #0A2342, Gold #D4AF37, Magenta #C2185B. Fonts: Playfair Display for headlines and Inter for body text.
 
-Follow the lesson in the order Simone wrote it, from Confusion to Insight to Confidence. A lesson runs 7 to 10 minutes of spoken instruction, so the deck runs about 12 to 18 slides.
+Follow the lesson in the order Simone wrote it, step by step. A lesson runs 7 to 10 minutes of spoken instruction, so the deck runs about 12 to 18 slides.
 
 Give each "test your knowledge" moment two slides of its own, placed where Simone placed it. The first slide holds the question and its choices. The second slide holds the right answer and the short explanation the learner sees on a wrong pick. When the lesson is the last of its module, the deck closes with the module's CLEAR self-check slide and The Shift slide, as Simone wrote them.
 

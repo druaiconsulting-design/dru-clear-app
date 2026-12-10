@@ -41,7 +41,7 @@ const SELLING: { re: RegExp; label: string }[] = [
 export function sellingProblems(text: string): string[] {
   const found = new Set<string>();
   for (const { re, label } of SELLING) if (re.test(text)) found.add(label);
-  return [...found].map(label => `Remove ${label}. The course holds teaching only.`);
+  return [...found].map(label => `Replace ${label} with teaching that serves the learner's Confidence, so the lesson stays teaching from first line to close.`);
 }
 
 const TEASE_LABELS: { name: string; re: RegExp }[] = [
@@ -60,38 +60,46 @@ export function lessonProblems(text: string, lesson: CourseLesson, earlierText =
   if (words > LESSON_MAX_WORDS) problems.push(`The lesson runs ${words} words. Cut at least ${words - 1200} words so it lands at 1,200 words or fewer. Trim repeated explanations and long examples, and keep every part of the Confusion, Insight and Confidence arc, the module tease line and the "test your knowledge" moments.`);
   if (words < LESSON_MIN_WORDS) problems.push(`The lesson runs ${words} words. Bring it to at least ${LESSON_MIN_WORDS} words, up to 1,300.`);
   problems.push(...sellingProblems(text));
-  if (/\bAmelia\b|\[\s*Agent voice/i.test(text)) problems.push('Take the production directions to Amelia out of the lesson. The lesson holds the words the agent speaks and the on-screen questions.');
+  if (/\bAmelia\b|\[\s*Agent voice/i.test(text)) problems.push('Keep the lesson to the words the agent speaks and the on-screen questions. Production choices belong to Amelia.');
 
+  const stepLine = (name: string) => new RegExp(`^[#*\\s]*${name}\\b`, 'im').test(text);
+  if (lesson.module_number === 1) {
+    if (!stepLine('Confusion')) problems.push('Open the lesson with its Confusion step, marked with a bold line of its name, and move to Insight and Confidence.');
+  } else if (stepLine('Confusion')) {
+    problems.push('Open the lesson with its Insight step, marked with a bold line of its name, and move to Confidence. The teaching that sat in Confusion goes into Insight.');
+  }
+  if (!stepLine('Insight')) problems.push('Mark the Insight step with a bold line of its name.');
+  if (!stepLine('Confidence')) problems.push('Mark the Confidence step with a bold line of its name.');
   const selfCheck = /self-?check/i.test(text);
   const shift = /\bthe shift\b/i.test(text);
   if (last) {
     if (!text.includes(selfCheckName(lesson.module_number))) problems.push(`Close the lesson with the heading ${selfCheckName(lesson.module_number)}, written exactly like that.`);
     if (!shift) problems.push('Close the lesson with The Shift, after the self-check.');
   } else {
-    if (selfCheck) problems.push(`Take the self-check out. It belongs to lesson ${lesson.module_lesson_count}, the module's last lesson, and this lesson ends at its Confidence step.`);
-    if (shift) problems.push(`Take The Shift out. It belongs to lesson ${lesson.module_lesson_count}, the module's last lesson, and this lesson ends at its Confidence step.`);
+    if (selfCheck) problems.push(`End the lesson at its Confidence step. The self-check arrives in lesson ${lesson.module_lesson_count}, the module's last lesson.`);
+    if (shift) problems.push(`End the lesson at its Confidence step. The Shift arrives in lesson ${lesson.module_lesson_count}, the module's last lesson.`);
   }
 
   const m = lesson.module_number;
   if (m === 1) {
     const here = count(text, /culture problem/i);
     if (here > 1) problems.push('The line about the culture problem appears more than once. Keep it once.');
-    if (here > 0 && /culture problem/i.test(earlierText)) problems.push('The line about the culture problem already sits in an earlier lesson of this module. Take it out of this one.');
+    if (here > 0 && /culture problem/i.test(earlierText)) problems.push('The line about the culture problem sits in an earlier lesson of this module. Keep it there and let this lesson move ahead with its own teaching.');
     if (here === 0 && lesson.lesson_number === 1) problems.push('Place the module tease once, as a single unattributed line: "Most organizations don\'t have an AI problem — they have a culture problem."');
   }
   if (m === 4) {
     const re = /matters as much as what you say/i;
     if (count(text, re) > 1) problems.push('The line "how you say it matters as much as what you say" appears more than once. Keep it once.');
-    if (re.test(text) && re.test(earlierText)) problems.push('The line "how you say it matters as much as what you say" already sits in an earlier lesson of this module. Take it out of this one.');
+    if (re.test(text) && re.test(earlierText)) problems.push('The line "how you say it matters as much as what you say" sits in an earlier lesson of this module. Keep it there and let this lesson move ahead with its own teaching.');
     if (!re.test(text) && lesson.lesson_number === 1) problems.push('Place the module tease once, as a single plain line: how you say it matters as much as what you say.');
   }
   if (m === 2) {
     for (const t of TEASE_LABELS) {
       const here = count(text, t.re);
-      if (!last && here > 0) problems.push(`Take ${t.name} out. The three 5D Leadership labels are named once each, in lesson ${lesson.module_lesson_count}, the module's last lesson.`);
+      if (!last && here > 0) problems.push(`Save ${t.name} for lesson ${lesson.module_lesson_count}, the module's last lesson, where the three 5D Leadership labels are named once each.`);
       if (last && here > 1) problems.push(`${t.name} appears ${here} times. Name it once, in a single line.`);
       if (last && here === 0 && !new RegExp(t.re.source, 'i').test(earlierText)) problems.push(`Name ${t.name} once, in a single line, as real leadership content.`);
-      if (last && here > 0 && new RegExp(t.re.source, 'i').test(earlierText)) problems.push(`${t.name} already sits in an earlier lesson of this module. Take it out of this one.`);
+      if (last && here > 0 && new RegExp(t.re.source, 'i').test(earlierText)) problems.push(`${t.name} sits in an earlier lesson of this module. Keep it there and let this lesson move ahead with its own teaching.`);
     }
   }
   return problems;
