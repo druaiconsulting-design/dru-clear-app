@@ -217,33 +217,41 @@ export async function reviewAndCard(row: CourseRow, startedAt: number, openItems
 
 // ─── Write ───────────────────────────────────────────────────────────────────
 
+// The writer's text for one step, then the automatic check: what it finds goes back to the writer, who makes the
+// changes, before Isabella Moreno sees the text. Returns the text and whatever the check still finds after the
+// writer's tries.
+async function generateStepText(step: CourseStep, sourceFile: string, startedAt: number): Promise<{ text: string; openItems: string[] }> {
+  const knowledge = await getCourseKnowledge();
+  const corrections = await getAgentCorrections(step.agentName, noteLaneFor(step.agentName, step.task));
+  let text = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${step.code}\n\n${step.reading}${corrections}`, step.maxTokens, step.model);
+  if (!text.trim()) throw new Error('no text came back');
+  let openItems: string[] = [];
+  if (step.verify) {
+    let checked = step.verify(text);
+    for (let round = 1; round <= MAX_FIX_ROUNDS && checked.problems.length > 0 && Date.now() - startedAt < FIX_WINDOW_MS; round++) {
+      console.log(`[course] ${step.task}: sent back to ${step.agentName} (round ${round}, ${checked.problems.length} items, ${wordCount(checked.text)} words)`);
+      try {
+        const fixed = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${step.code}\n\n${step.fixReading ?? ''}${corrections}\n\n${fixRequest(step.kind ?? 'lesson', checked.text, checked.problems)}`, step.maxTokens, step.model);
+        if (!fixed.trim()) break;
+        checked = step.verify(fixed);
+      } catch (error) {
+        console.error(`[course] ${step.agentName} could not make the changes on ${step.task}:`, error);
+        break;
+      }
+    }
+    text = checked.text;
+    openItems = checked.problems;
+  }
+  return { text, openItems };
+}
+
 export async function writeCourseStep(step: CourseStep, sourceFile: string, startedAt: number = Date.now()): Promise<CourseResult> {
   const row = await claim(step);
   if (!row) return { outcome: 'already_there', task: step.task };
   let text = '';
   let openItems: string[] = [];
   try {
-    const knowledge = await getCourseKnowledge();
-    const corrections = await getAgentCorrections(step.agentName, noteLaneFor(step.agentName, step.task));
-    text = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${step.code}\n\n${step.reading}${corrections}`, step.maxTokens, step.model);
-    if (!text.trim()) throw new Error('no text came back');
-    // The automatic check: what it finds goes back to the writer, who fixes it, before Isabella Moreno sees the text.
-    if (step.verify) {
-      let checked = step.verify(text);
-      for (let round = 1; round <= MAX_FIX_ROUNDS && checked.problems.length > 0 && Date.now() - startedAt < FIX_WINDOW_MS; round++) {
-        console.log(`[course] ${step.task}: sent back to ${step.agentName} (round ${round}, ${checked.problems.length} items, ${wordCount(checked.text)} words)`);
-        try {
-          const fixed = await askClaude(sourceFile, `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}\n\n${step.code}\n\n${step.fixReading ?? ''}${corrections}\n\n${fixRequest(step.kind ?? 'lesson', checked.text, checked.problems)}`, step.maxTokens, step.model);
-          if (!fixed.trim()) break;
-          checked = step.verify(fixed);
-        } catch (error) {
-          console.error(`[course] ${step.agentName} could not make the changes on ${step.task}:`, error);
-          break;
-        }
-      }
-      text = checked.text;
-      openItems = checked.problems;
-    }
+    ({ text, openItems } = await generateStepText(step, sourceFile, startedAt));
     await updateQueue(row.id, { raw_output: text, status: 'course_review' });
   } catch (error) {
     // Nothing was written, so the step is opened again for the next run.
@@ -252,6 +260,34 @@ export async function writeCourseStep(step: CourseStep, sourceFile: string, star
     return { outcome: 'not_written', task: step.task };
   }
   return reviewAndCard({ ...row, raw_output: text, status: 'course_review' }, startedAt, openItems);
+}
+
+// One-time use (api/course-rewrite-once.ts): Simone writes a lesson again with the current code, and the new
+// lesson goes onto the lesson's existing card in the Hub in place of the old text and any edit on it.
+export async function rewriteLessonOnCard(taskLabel: string, sourceFile: string, startedAt: number = Date.now()): Promise<{ ok: boolean; detail: string }> {
+  const course = await fetchCourse();
+  const lesson = course.lessons.find(l => lessonTask(l) === taskLabel);
+  if (!lesson) return { ok: false, detail: `No lesson in the course records matches ${taskLabel}.` };
+  const cards = await db(`approvals?agent_name=eq.${encodeURIComponent('Simone Laurent')}&trigger_type=eq.${encodeURIComponent(taskLabel)}&status=eq.pending&select=id&order=created_at.desc`);
+  if (cards.length !== 1) return { ok: false, detail: `Expected one waiting card for ${taskLabel} and found ${cards.length}.` };
+  const rows = await db(`chief_of_staff_queue?agent_id=eq.simone&task=eq.${encodeURIComponent(taskLabel)}&status=neq.rejected&select=*&order=created_at.desc&limit=1`);
+  const queued = rows[0] as CourseRow | undefined;
+  if (!queued) return { ok: false, detail: `No queue row found for ${taskLabel}.` };
+
+  const step = await lessonStep(course, lesson);
+  if (!step) return { ok: false, detail: `The licensed files for ${lesson.title} could not be read.` };
+  const { text, openItems } = await generateStepText(step, sourceFile, startedAt);
+  const { content, review, reasons, objection } = await checkCourseText({ ...queued, raw_output: text, status: 'course_review' }, startedAt);
+  if (objection) await writeAgentCorrection(queued.agent_name, objection, queued.id);
+  if (openItems.length > 0) reasons.unshift(`The automatic check still finds ${openItems.length === 1 ? 'this' : 'these'} after ${MAX_FIX_ROUNDS} rounds with the writer:\n${openItems.map(i => `- ${i}`).join('\n')}`);
+  const note = reasons.length > 0 ? reasons.join('\n\n') : null;
+  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
+  await updateQueue(queued.id, { ...review, raw_output: content, correction_notes: objection ?? '' });
+  await db(`approvals?id=eq.${cards[0].id}&status=eq.pending`, {
+    method: 'PATCH', prefer: 'return=minimal',
+    body: { output: content, edited_output: null, review_note: note, task_brief: `${lessonHeading(lesson)} — ${queued.agent_name} | ${today}` },
+  });
+  return { ok: true, detail: `${taskLabel}: ${wordCount(content)} words${note ? ', with a reason on the card' : ''}` };
 }
 
 // A written step whose checks or card stopped part way is finished before anything new is written.
