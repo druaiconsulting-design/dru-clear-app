@@ -14,7 +14,8 @@
 
 import { isDeadClaim } from './courseClaims.js';
 
-export const COURSE_LESSON_MAX_TOKENS = 6000;
+// The writer may think before it writes, and the thinking counts against this room, so it holds well over a lesson (about 2,000 tokens).
+export const COURSE_LESSON_MAX_TOKENS = 12000;
 // Simone writes on Claude Sonnet 5.5 (DeAnna, Nov 18, 2026), the same model as Imani.
 export const SIMONE_MODEL = 'claude-sonnet-5-5';
 
