@@ -163,7 +163,7 @@ export async function callClaude(call: ClaudeCall): Promise<ClaudeResult> {
   const outputTokens = Number(data?.usage?.output_tokens ?? 0);
   const webSearches = Number(data?.usage?.server_tool_use?.web_search_requests ?? 0);
   const stopReason = String(data?.stop_reason ?? 'unknown');
-  console.log(`[${call.label ?? call.sourceFile}] ${call.model} stop_reason: ${stopReason}`);
+  console.log(`[${call.label ?? call.sourceFile}] ${call.model} stop_reason: ${stopReason}; blocks: ${blocks.map(b => `${b.type}:${String((b as { text?: string; thinking?: string }).text ?? (b as { thinking?: string }).thinking ?? '').length}`).join(', ')}`);
 
   await recordUsage({ sourceFile: call.sourceFile, model: call.model, inputTokens, outputTokens, durationMs: Date.now() - startedAt, webSearches }).catch(() => {});
 
