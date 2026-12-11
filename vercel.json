@@ -42,9 +42,6 @@
     },
     "api/ryan-apply.ts": {
       "maxDuration": 300
-    },
-    "api/course-rewrite-once.ts": {
-      "maxDuration": 300
     }
   },
   "headers": [

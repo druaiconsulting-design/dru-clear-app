@@ -267,7 +267,7 @@ export async function writeCourseStep(step: CourseStep, sourceFile: string, star
   return reviewAndCard({ ...row, raw_output: text, status: 'course_review' }, startedAt, openItems);
 }
 
-// One-time use (api/course-rewrite-once.ts): Simone writes a lesson again with the current code, and the new
+// One-time use (a route that has since been removed): Simone writes a lesson again with the current code, and the new
 // lesson goes onto the lesson's existing card in the Hub in place of the old text and any edit on it.
 export async function rewriteLessonOnCard(taskLabel: string, sourceFile: string, startedAt: number = Date.now()): Promise<{ ok: boolean; detail: string }> {
   const course = await fetchCourse();
