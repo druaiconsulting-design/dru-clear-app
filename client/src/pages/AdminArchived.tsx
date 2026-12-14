@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactElement } from "react";
 import { createClient } from "@supabase/supabase-js";
 import AdminLayout from "../components/AdminLayout";
 import SdReportCard from "../components/SdReportCard";
@@ -35,6 +35,14 @@ const DIVISION_COLORS: Record<string, string> = {
 const PRIORITY_COLORS: Record<Priority, string> = {
   URGENT:"#C2185B", HIGH:"#D4AF37", NORMAL:"rgba(10,35,66,0.3)",
 };
+
+// Where a course card belongs, read from its task: course_lesson | course_deck | course_video M# L#.
+interface CourseModuleRow { module_number: number; title: string; }
+const COURSE_CARD_ORDER: Record<string, number> = { lesson: 0, deck: 1, video: 2 };
+function coursePlace(a: { trigger_type?: string | null }): { kind: string; module: number; lesson: number } {
+  const found = /^course_(lesson|deck|video) M(\d+) L(\d+) — /.exec(a.trigger_type ?? "");
+  return { kind: found?.[1] ?? "", module: Number(found?.[2] ?? 0), lesson: Number(found?.[3] ?? 0) };
+}
 
 // Support Tickets closed on the Support Tickets page land here.
 interface ClosedTicket { id: string; created_at: string; member_name: string | null; member_email: string | null; question: string | null; source_address: string | null; category?: string | null; }
@@ -91,6 +99,7 @@ export default function AdminArchived() {
   const [socialOpen, setSocialOpen]         = useState(false);
   const [emailsOpen, setEmailsOpen]         = useState(false);
   const [coursesOpen, setCoursesOpen]       = useState(false);
+  const [courseModules, setCourseModules]   = useState<CourseModuleRow[]>([]);
   const [restoreError, setRestoreError]     = useState<Record<string, string>>({});
   const [reportsOpen, setReportsOpen]     = useState(false);
   const [ticketsOpen, setTicketsOpen]     = useState(false);
@@ -130,7 +139,14 @@ export default function AdminArchived() {
     if (!c.error) setTicketCards((c.data as TicketCard[]) ?? []);
   };
 
-  useEffect(() => { fetchArchived(); fetchAgentPhotos(); fetchClosedTickets(); }, []);
+  // The module names come from the course records.
+  const fetchCourseModules = async () => {
+    const { data, error } = await supabase.from("course_modules").select("module_number,title").eq("course_id", "confusion_to_confidence").order("module_number");
+    if (error) console.error("Failed to fetch course modules:", error);
+    else setCourseModules((data as CourseModuleRow[]) || []);
+  };
+
+  useEffect(() => { fetchArchived(); fetchAgentPhotos(); fetchClosedTickets(); fetchCourseModules(); }, []);
 
   // Grant Application Drafts get their own bucket by category, not status --
   // Sept 1, 2026 fix. A grant card can carry a status this page never knew
@@ -145,7 +161,7 @@ export default function AdminArchived() {
   // are posted, scheduled or marked Already created (and any other post that was scheduled). Emails
   // holds sent, scheduled and send-failed emails. Courses holds Simone Laurent's lesson cards, Theo
   // Nguyen's slide cards and Amelia Santos's course video script cards. Cards in these three banners
-  // show nowhere else.
+  // show nowhere else. Inside Courses, each module has its own sub-banner (Dec 14, 2026).
   const FILED = ["approved", "posted", "scheduled", "already_created", "ready_to_use", "archived", "sent", "send_failed"];
   const isEmailItem  = (a: Approval) => a.category === "email" && FILED.includes(a.status);
   const isCourseItem = (a: Approval) => courseCardKind(a) !== null && FILED.includes(a.status);
@@ -383,7 +399,7 @@ export default function AdminArchived() {
     );
   };
 
-  const renderBanner = (title: string, items: Approval[], open: boolean, toggle: () => void) => (
+  const renderBanner = (title: string, items: Approval[], open: boolean, toggle: () => void, body?: ReactElement) => (
     <div style={{ marginBottom:"1.25rem" }}>
       <button onClick={toggle}
         style={{ width:"100%", background:"rgba(212,175,55,0.06)", border:"1px solid rgba(212,175,55,0.25)", borderRadius:10, padding:"1rem 1.25rem", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", fontFamily:"'Montserrat', sans-serif" }}>
@@ -392,15 +408,56 @@ export default function AdminArchived() {
         </span>
         <span style={{ color:"rgba(212,175,55,0.6)", fontSize:"0.75rem" }}>{open ? "▲" : "▼"}</span>
       </button>
-      {open && (
+      {open && (body ?? (
         <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.75rem", marginTop:"0.75rem" }}>
           {items.length === 0
             ? <p style={{ textAlign:"center" as const, padding:"1rem", color:"rgba(10,35,66,0.35)", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", margin:0 }}>Nothing here yet</p>
             : items.map(approval => renderFiledCard(approval))}
         </div>
-      )}
+      ))}
     </div>
   );
+
+  // One sub-banner for each module, shown even when empty. Cards run in lesson order: the lesson, its
+  // slides, then its video script.
+  const renderModuleBanners = (): ReactElement | undefined => {
+    const numbers = Array.from(new Set([...courseModules.map(m => m.module_number), ...courseItems.map(a => coursePlace(a).module)]))
+      .sort((x, y) => x - y);
+    if (numbers.length === 0) return undefined;
+    return (
+      <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.6rem", marginTop:"0.6rem", paddingLeft:"1rem" }}>
+        {numbers.map(number => {
+          const key = `course-module-${number}`;
+          const open = openBanners.has(key);
+          const title = courseModules.find(m => m.module_number === number)?.title;
+          const items = courseItems
+            .filter(a => coursePlace(a).module === number)
+            .sort((x, y) => {
+              const a = coursePlace(x), b = coursePlace(y);
+              return a.lesson - b.lesson || COURSE_CARD_ORDER[a.kind] - COURSE_CARD_ORDER[b.kind];
+            });
+          return (
+            <div key={key}>
+              <button onClick={() => toggleBanner(key)}
+                style={{ width:"100%", background:"rgba(10,35,66,0.03)", border:"1px solid rgba(10,35,66,0.12)", borderRadius:8, padding:"0.75rem 1rem", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"0.75rem", cursor:"pointer", fontFamily:"'Montserrat', sans-serif", textAlign:"left" as const }}>
+                <span style={{ fontSize:"0.66rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#0A2342" }}>
+                  Module {number}{title ? ` · ${title}` : ""} ({items.length})
+                </span>
+                <span style={{ color:"rgba(212,175,55,0.8)", fontSize:"0.7rem" }}>{open ? "▲" : "▼"}</span>
+              </button>
+              {open && (
+                <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.75rem", marginTop:"0.6rem" }}>
+                  {items.length === 0
+                    ? <p style={{ textAlign:"center" as const, padding:"0.75rem", color:"rgba(10,35,66,0.35)", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", margin:0 }}>Nothing here yet</p>
+                    : items.map(approval => renderFiledCard(approval))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   const renderCard = (approval: Approval) => {
     const badge = getBadgeInfo(approval);
@@ -499,7 +556,7 @@ export default function AdminArchived() {
 
         {!loading && renderBanner("Social Media Posts", socialItems, socialOpen, () => setSocialOpen(prev => !prev))}
         {!loading && renderBanner("Emails", emailItems, emailsOpen, () => setEmailsOpen(prev => !prev))}
-        {!loading && renderBanner("Courses", courseItems, coursesOpen, () => setCoursesOpen(prev => !prev))}
+        {!loading && renderBanner("Courses", courseItems, coursesOpen, () => setCoursesOpen(prev => !prev), renderModuleBanners())}
 
         {/* Grant Application Drafts — own section by category, not status, so
             any grant card (whatever its status) always has a real home here. */}
