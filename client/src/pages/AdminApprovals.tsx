@@ -1164,7 +1164,10 @@ export default function AdminApprovals() {
 
       // Parse content
       const cardText = (approval.edited_output || approval.output || "").trim();
-      const rawContent = approval.category === "video_script" ? videoCardText(cardText) : cardText;
+      // The printout's font has no arrow characters, so they print as ->.
+      const rawContent = (approval.category === "video_script" ? videoCardText(cardText) : cardText).replace(/[→⇒➔➜]/g, "->");
+      // Lesson and slide cards print each line on its own line.
+      const keepLines = ["lesson", "deck"].includes(courseCardKind(approval) ?? "");
       const paragraphs = rawContent.split(/\n\n+/).map((p: string) => p.trim()).filter(Boolean);
       let contentStart = 0;
 
@@ -1226,7 +1229,11 @@ export default function AdminApprovals() {
       };
 
       const addPageIfNeeded = (needed: number) => {
-        if (curY + needed > BOTTOM) { doc.addPage(); warmBg(); addPageHeader(); }
+        if (curY + needed <= BOTTOM) return;
+        // The page header uses its own small gold type, so the text's type is put back afterwards.
+        const font = doc.getFont(), size = doc.getFontSize(), color = doc.getTextColor();
+        doc.addPage(); warmBg(); addPageHeader();
+        doc.setFont(font.fontName, font.fontStyle); doc.setFontSize(size); doc.setTextColor(color);
       };
 
       addPageHeader();
@@ -1255,6 +1262,15 @@ export default function AdminApprovals() {
           doc.text(spaced(txt.toUpperCase()), MARGIN, curY);
           curY += 14;
           continue;
+        }
+
+        // Lesson and slide cards: one printed line for each line on the card. A block that fits on a page stays together.
+        if (keepLines) {
+          doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.setTextColor(26,26,26);
+          const lines: string[] = doc.splitTextToSize(para.replace(/\*\*(.*?)\*\*/g,"$1"), CONTENT_W);
+          addPageIfNeeded(Math.min(lines.length * LINE_H, BOTTOM - 50));
+          for (const line of lines) { addPageIfNeeded(LINE_H); doc.text(line, MARGIN, curY); curY += LINE_H; }
+          curY += 12; continue;
         }
 
         // Section labels: THE PATTERN / THE REAL COST / WHAT ... DO INSTEAD / THIS WEEK'S ACTION / REFLECTION / MISTAKE / BRING IT
