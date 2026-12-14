@@ -1030,7 +1030,7 @@ export default function AdminApprovals() {
   }, [editingId]);
 
   const isCourseDeckCard = (a: Approval): boolean =>
-    a.agent_name === "Theo Nguyen" && /^course_deck M\d+ L\d+ — /.test(a.trigger_type ?? "") && (a.status === "approved" || a.status === "ready_to_use");
+    a.agent_name === "Theo Nguyen" && /^course_deck M\d+ L\d+ — /.test(a.trigger_type ?? "") && ["pending", "approved", "ready_to_use"].includes(a.status);
 
   const deckPicToken = async (): Promise<string> => (await supabase.auth.getSession()).data.session?.access_token ?? "";
 
