@@ -2180,7 +2180,7 @@ export default function AdminApprovals() {
   const handleArchive = async (id: string) => { setSaving(id); await supabase.from("approvals").update({ archived:true }).eq("id", id); setSaving(null); };
 
   // Send to Theo (Simone Laurent's lesson) and Send to Amelia (Theo Nguyen's slides) approve the card as it
-  // reads and start the next step. The card stays in her Hub, where its Archive button appears.
+  // reads and start the next step. The card stays in her Hub with its Archive button.
   const handleSendCourse = async (approval: Approval) => {
     const id = approval.id;
     setSaving(id);
@@ -3317,6 +3317,16 @@ export default function AdminApprovals() {
                           </button>}
                           {/* Archive — reusable deliverables (Client Delivery, Customer Support, Marketing, Content & Brand,
                               Content Review, Grants, plus Chloe's and Kwame's cards by platform tag) */}
+                          {/* Archive without sending (Dec 14, 2026): an unsent lesson or slide card files under its
+                              module on the Archived page, and nothing goes to the next step. */}
+                          {courseSendTo && (
+                            <button
+                              onClick={() => handleFileAway(approval.id)}
+                              disabled={saving === approval.id || lessonBusy}
+                              style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"none", background:"#0A2342", color:"#FAFAF8", letterSpacing:"0.06em", opacity:(saving === approval.id || lessonBusy) ? 0.6 : 1 }}>
+                              Archive
+                            </button>
+                          )}
                           {courseSendTo ? (
                             <button
                               onClick={() => handleSendCourse(approval)}
