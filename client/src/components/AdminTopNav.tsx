@@ -412,7 +412,7 @@ export default function AdminTopNav({ onToggleSidebar, currentPath }: AdminTopNa
             --topnav-h: 64px;
             --admin-bottom-bar-h: ${BOTTOM_BAR_H}px;
           }
-          .dru-topnav-nav        { height: 64px !important; background: transparent !important; border-bottom: none !important; }
+          .dru-topnav-nav        { height: 64px !important; background: #FAFAF8 !important; border-bottom: none !important; }
           .dru-logo-full         { display: none !important; }
           .dru-logo-shield       { display: block !important; }
           .dru-desktop-right     { display: none !important; }
@@ -428,7 +428,7 @@ export default function AdminTopNav({ onToggleSidebar, currentPath }: AdminTopNa
         position: 'fixed',
         top: 0, left: 0, right: 0,
         height: isMobile ? 64 : 120,
-        background: isMobile ? 'transparent' : '#0A2342',
+        background: isMobile ? '#FAFAF8' : '#0A2342',
         borderBottom: isMobile ? 'none' : '1px solid rgba(212,175,55,0.18)',
         zIndex: 1000,
         display: 'flex',
