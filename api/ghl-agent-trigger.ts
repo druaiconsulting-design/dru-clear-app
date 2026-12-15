@@ -22,6 +22,7 @@ import { runMorningCourse } from './_lib/courseCards.js';
 import crypto from 'crypto';
 import { callClaude, askClaude } from './_lib/claude.js';
 import { isDirectToDeanna } from './_lib/directToDeanna.js';
+import { writeAidenReport } from './_lib/aidenReview.js';
 
 interface AgentRoute { agent_id: string; agent_name: string; division: string; task: string; pipeline?: string; }
 interface TriggerPayload { trigger_type: string; source?: string; [key: string]: unknown; }
@@ -1346,12 +1347,18 @@ async function runNaomi(): Promise<string|null> {
   // Naomi Williams' role is TBA -- the recruiting role was retired Nov 12, 2026. Nothing is generated or queued.
   return null;
 }
+// Aiden Park: weekly onboarding review from GHL facts, Mondays (api/_lib/aidenReview.ts).
 async function runAiden(): Promise<string|null> {
-  const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
-  const previousRecs = await getCrossRead(['aiden'], 1);
-  const prevSection = previousRecs ? `WHAT YOU DESIGNED YESTERDAY (skip anything listed here and design what is new):\n${previousRecs}` : 'No previous designs on record.';
-  const agentKnowledge = await getAgentKnowledge();
-  return await runAgentToCSQ('aiden','Aiden Park','HR','daily_onboarding_readiness','onboarding',`${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Aiden Park, Internal Onboarding Specialist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}.\nCLIENT ONBOARDING FLOW: DRU CLEAR™ Assessment — GHL automation — welcome sequence — diagnostic scheduling.\n\n${prevSection}\n\nDesign the client onboarding flow for the client's first 24-hour experience.\n\nFormat: 200 words or fewer. Write in first person as Aiden.`,'normal',0,null,1500);
+  try {
+    const [knowledge, corrections] = await Promise.all([getAgentKnowledge(), getAgentCorrections('Aiden Park', noteLaneFor('Aiden Park','daily_onboarding_readiness'))]);
+    const { report, context, problems } = await writeAidenReport(
+      prompt => callAnthropic(prompt, 1500, 'claude-haiku-4-5-20251001'),
+      `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}`, corrections,
+    );
+    if (problems.length) console.error('[aiden] GHL reads that failed:', problems.join(' | '));
+    // The task name stays as it was so DeAnna's earlier corrections to him still reach him.
+    return await writeToCSQ({agent_id:'aiden',agent_name:'Aiden Park',division:'HR',task:'daily_onboarding_readiness',category:'onboarding',raw_output:report,priority:'normal',status:'pending',retry_count:0,...(context?{context}:{})});
+  } catch(error){ console.error('[aiden] Error:', error); return null; }
 }
 async function runFatima(): Promise<string|null> {
   // Fatima Al-Rashid's role is TBA -- the internal helpdesk role was retired Nov 12, 2026. Nothing is generated or queued.

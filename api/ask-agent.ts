@@ -10,6 +10,7 @@
 
 import { RYAN_JOB_DESCRIPTION } from './_lib/ryanJob.js';
 import { callClaude, ClaudeApiError, type ClaudeResult, type ClaudeMessage } from './_lib/claude.js';
+import { gatherAidenFacts, aidenQuestionSystem, unbackedNumbers } from './_lib/aidenReview.js';
 
 export const config = { maxDuration: 30 };
 
@@ -138,6 +139,10 @@ ${isIsabella ? 'Respond with legal precision and compliance authority.' : ''}
 
 Answer DeAnna\'s question directly. If she asks you to expand on something you identified, go deep. If she asks how to implement something you recommended, give her clear actionable steps. Never be vague — she needs specifics.`;
 
+  // Aiden answers from live GHL facts, and every number in his answer is checked against them.
+  const aidenFacts = agent_id === 'aiden' ? await gatherAidenFacts() : null;
+  const system = aidenFacts ? aidenQuestionSystem(aidenFacts, agentOriginalOutput) : systemPrompt;
+
   // ── Use Sonnet for Twin and Isabella, Haiku for all others ─
   const model = (isTwin || isIsabella)
     ? 'claude-sonnet-5-5'
@@ -168,7 +173,7 @@ Answer DeAnna\'s question directly. If she asks you to expand on something you i
   try {
     let claudeReply: ClaudeResult;
     try {
-      claudeReply = await callClaude({ sourceFile: 'ask-agent', model, maxTokens: 1000, system: systemPrompt, messages: messages as ClaudeMessage[] });
+      claudeReply = await callClaude({ sourceFile: 'ask-agent', model, maxTokens: 1000, system, messages: messages as ClaudeMessage[] });
     } catch (claudeErr) {
       if (claudeErr instanceof ClaudeApiError) {
         console.error('[ask-agent] Anthropic error:', claudeErr.body);
@@ -177,7 +182,10 @@ Answer DeAnna\'s question directly. If she asks you to expand on something you i
       }
       throw claudeErr;
     }
-    const response = claudeReply.text || 'I was unable to generate a response. Please try again.';
+    let response = claudeReply.text || 'I was unable to generate a response. Please try again.';
+    if (aidenFacts && unbackedNumbers(response, `${aidenFacts.text}\n${question}`).length > 0) {
+      response = `I can't back one of the numbers in my answer with GHL, so here are the GHL facts themselves.\n\n${aidenFacts.text}`;
+    }
 
     console.log(`[ask-agent] ✅ ${agent_name} responded to DeAnna's question`);
     await writeAgentCorrection(question);
