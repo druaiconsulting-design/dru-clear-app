@@ -117,9 +117,9 @@ function finish(c: { number: number; rest: string; body: string[] }): DeckSlide 
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function slideHtml(sl: DeckSlide, index: number, total: number, heading: string, pic?: string, layout = 'standard', position = 'right'): string {
+function slideHtml(sl: DeckSlide, index: number, total: number, heading: string, pic?: string, layout = 'standard', position = 'right', fill = false): string {
   const pos = positionsFor(sl, index).some(p => p.id === position) ? position : 'right';
-  const art = pic ? `<div class="art ${pos}" style="background-image:url(${pic})"></div>` : '';
+  const art = pic ? `<div class="art ${pos}${fill ? ' fill' : ''}" style="background-image:url(${pic})"></div>` : '';
   const hp = pic ? ` has-pic pos-${pos}` : '';
   const num = `<div class="num">${index + 1}</div>`;
   const foot = `<div class="foot">DRU AI Consulting</div>${num}`;
@@ -220,6 +220,7 @@ h1, h2 { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; line
 .light .foot { left: 120px; }
 .cover .foot { left: 130px; }
 .art { position: absolute; background-size: contain; background-position: center; background-repeat: no-repeat; }
+.art.fill { background-size: cover; }
 .art.right { right: 0; top: 0; bottom: 0; width: 480px; }
 .art.left { left: 0; top: 0; bottom: 0; width: 480px; }
 .light .art.left, .cover .art.left { left: 22px; }
@@ -285,23 +286,23 @@ h1, h2 { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; line
 .stmtl .num { color: #FFFFFF; }
 .num { position: absolute; right: 56px; bottom: 24px; font-size: 14px; font-weight: 600; color: #D4AF37; }`;
 
-function deckSections(deck: Deck, pictures: Record<number, string>, layouts: Record<number, string>, positions: Record<number, string>): string[] {
-  return deck.slides.map((s, i) => slideHtml(s, i, deck.slides.length, deck.heading, pictures[s.number], normalizeLayout(layouts[s.number] ?? '') || s.layout || 'standard', normalizePosition(positions[s.number] ?? '') || 'right'));
+function deckSections(deck: Deck, pictures: Record<number, string>, layouts: Record<number, string>, positions: Record<number, string>, fits: Record<number, string>): string[] {
+  return deck.slides.map((s, i) => slideHtml(s, i, deck.slides.length, deck.heading, pictures[s.number], normalizeLayout(layouts[s.number] ?? '') || s.layout || 'standard', normalizePosition(positions[s.number] ?? '') || 'right', fits[s.number] === 'fill'));
 }
 
-export function deckHtml(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}): string {
+export function deckHtml(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}, fits: Record<number, string> = {}): string {
   return `<!doctype html><html><head><meta charset="utf-8">
 <style>
 ${DECK_CSS}
 </style></head><body>
-${deckSections(deck, pictures, layouts, positions).join('\n')}
+${deckSections(deck, pictures, layouts, positions, fits).join('\n')}
 </body></html>`;
 }
 
 // The same slides as separate pieces, for the small previews in the Hub: one style sheet, one fitting script and
 // each slide's markup, so a preview is drawn the way Build PDF draws it.
-export function deckPreview(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}): { css: string; fit: string; slides: string[] } {
-  return { css: DECK_CSS, fit: FIT_SCRIPT, slides: deckSections(deck, pictures, layouts, positions) };
+export function deckPreview(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}, fits: Record<number, string> = {}): { css: string; fit: string; slides: string[] } {
+  return { css: DECK_CSS, fit: FIT_SCRIPT, slides: deckSections(deck, pictures, layouts, positions, fits) };
 }
 
 // Runs in the page. Body text steps down until it fits its space; a title steps down until it holds to two lines.
@@ -327,7 +328,7 @@ const FIT_SCRIPT = `(() => {
   return changed;
 })()`;
 
-export async function buildDeckPdf(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}): Promise<{ pdf: Buffer; pages: number; fontsLoaded: boolean; shrunk: number }> {
+export async function buildDeckPdf(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}, fits: Record<number, string> = {}): Promise<{ pdf: Buffer; pages: number; fontsLoaded: boolean; shrunk: number }> {
   const browser = await puppeteer.launch({
     args: chromium.args,
     executablePath: await chromiumPath(),
@@ -336,7 +337,7 @@ export async function buildDeckPdf(deck: Deck, pictures: Record<number, string> 
   });
   try {
     const page = await browser.newPage();
-    await page.setContent(deckHtml(deck, pictures, layouts, positions), { waitUntil: 'load', timeout: 45000 });
+    await page.setContent(deckHtml(deck, pictures, layouts, positions, fits), { waitUntil: 'load', timeout: 45000 });
     await page.evaluate('document.fonts.ready');
     const fontsLoaded = await page.evaluate(`document.fonts.check('700 20px "Playfair Display"') && document.fonts.check('600 20px "Inter"')`) as boolean;
     // Titles and text that run past their space step down in size until they fit.

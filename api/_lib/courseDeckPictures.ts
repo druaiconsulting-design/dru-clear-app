@@ -145,3 +145,23 @@ export async function savePosition(sb: SupabaseClient, lessonId: string, slide: 
   const { error } = await sb.storage.from(DECK_BUCKET).upload(`${lessonId}/positions.json`, Buffer.from(JSON.stringify(cur)), { contentType: 'application/json', upsert: true });
   if (error) throw new Error(`The picture position could not be saved: ${error.message}`);
 }
+
+// How each picture sits in its space, by slide number. A slide that has no entry shows the whole picture; 'fill'
+// covers the space edge to edge and trims what hangs over. Kept beside the pictures: <lesson id>/fits.json.
+export async function loadFits(sb: SupabaseClient, lessonId: string): Promise<Record<number, string>> {
+  const data = await readNewest(sb, `${lessonId}/fits.json`);
+  if (!data) return {};
+  try {
+    const raw = JSON.parse(await data.text());
+    const out: Record<number, string> = {};
+    for (const [k, v] of Object.entries(raw ?? {})) if (v === 'fill' && Number.isInteger(Number(k))) out[Number(k)] = 'fill';
+    return out;
+  } catch { return {}; }
+}
+
+export async function saveFit(sb: SupabaseClient, lessonId: string, slide: number, fit: string): Promise<void> {
+  const cur = await loadFits(sb, lessonId);
+  if (fit === 'fill') cur[slide] = 'fill'; else delete cur[slide];
+  const { error } = await sb.storage.from(DECK_BUCKET).upload(`${lessonId}/fits.json`, Buffer.from(JSON.stringify(cur)), { contentType: 'application/json', upsert: true });
+  if (error) throw new Error(`The picture fit could not be saved: ${error.message}`);
+}

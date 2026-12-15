@@ -828,7 +828,7 @@ export default function AdminApprovals() {
   // Build PDF on Theo's lesson deck cards: the Hub builds the slides and PDF and adds it to the lesson's Resources.
   const [deckBuild, setDeckBuild] = useState<Record<string, { state: "building" | "done" | "failed"; note: string }>>({});
   // Slide pictures on Theo's lesson deck cards: DeAnna picks the slides that get one; the Hub makes it from Theo's visual direction, or she uploads her own.
-  type DeckPicSlide = { number: number; title: string; kind: string; visual: string; picture_url: string | null; layout_applies: boolean; theo_layout: string; layout: string; layout_changed: boolean; positions: { id: string; label: string }[]; position: string; preview_html: string };
+  type DeckPicSlide = { number: number; title: string; kind: string; visual: string; picture_url: string | null; layout_applies: boolean; theo_layout: string; layout: string; layout_changed: boolean; positions: { id: string; label: string }[]; position: string; preview_html: string; picture_fit: string };
   type DeckLayoutOption = { id: string; label: string };
   const [deckPics, setDeckPics] = useState<Record<string, { open: boolean; loading: boolean; slides: DeckPicSlide[]; layouts: DeckLayoutOption[]; preview?: DeckPreviewStyle; busy: Record<number, string>; error: string }>>({});
   const [leadDirection, setLeadDirection]     = useState<Record<string, string>>({});
@@ -1053,8 +1053,8 @@ export default function AdminApprovals() {
     void loadDeckPics(approval);
   };
 
-  const deckPicAction = async (approval: Approval, slide: number, action: "make" | "upload" | "remove" | "layout" | "position", dataUrl?: string, layout?: string, position?: string): Promise<void> => {
-    const label = action === "make" ? "Making picture..." : action === "upload" || action === "layout" || action === "position" ? "Saving..." : "Removing...";
+  const deckPicAction = async (approval: Approval, slide: number, action: "make" | "upload" | "remove" | "layout" | "position" | "fit", dataUrl?: string, layout?: string, position?: string, fit?: string): Promise<void> => {
+    const label = action === "make" ? "Making picture..." : action === "upload" || action === "layout" || action === "position" || action === "fit" ? "Saving..." : "Removing...";
     setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], busy: { ...prev[approval.id].busy, [slide]: label }, error: "" } }));
     // Clears this slide's own status, so a save finishing here leaves another slide's work showing.
     const others = (busy: Record<number, string>): Record<number, string> => Object.fromEntries(Object.entries(busy).filter(([k]) => Number(k) !== slide));
@@ -1063,7 +1063,7 @@ export default function AdminApprovals() {
       const r = await fetch("/api/course-deck-picture", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${await deckPicToken()}` },
-        body: JSON.stringify({ approval_id: approval.id, slide, action, data_url: dataUrl, layout, position }),
+        body: JSON.stringify({ approval_id: approval.id, slide, action, data_url: dataUrl, layout, position, fit }),
       });
       const b = await r.json();
       if (!r.ok || !b.ok) throw new Error(b.error || "That did not work.");
@@ -3485,6 +3485,13 @@ export default function AdminApprovals() {
                                     {sl.positions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
                                   </select>
                                   {sl.layout_applies && sl.layout === "full-picture" && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", color:"rgba(10,35,66,0.6)" }}>Full picture covers the whole slide.</span>}
+                                </div>
+                                <div style={{ display:"flex", gap:"0.4rem", alignItems:"center", margin:"0 0 0.5rem", flexWrap:"wrap" as const }}>
+                                  <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#0A2342" }}>Picture fit</span>
+                                  <select aria-label={`Picture fit for slide ${sl.number}`} value={sl.picture_fit} disabled={!!busy || saving || !sl.picture_url || (sl.layout_applies && sl.layout === "full-picture")} onChange={e => deckPicAction(approval, sl.number, "fit", undefined, undefined, undefined, e.target.value)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", padding:"0.3rem 0.5rem", borderRadius:6, border:"1px solid rgba(10,35,66,0.25)", background:"#FFFFFF", color:"#0A2342" }}>
+                                    <option value="whole">Show whole picture</option>
+                                    <option value="fill">Fill the space</option>
+                                  </select>
                                 </div>
                                 <div style={{ display:"flex", gap:"0.4rem", flexWrap:"wrap" as const, alignItems:"center" }}>
                                   <button disabled={!!busy || !sl.visual} onClick={() => deckPicAction(approval, sl.number, "make")} style={{ ...btn, opacity: busy || !sl.visual ? 0.5 : 1 }}>{sl.picture_url ? "Remake picture" : "Make picture"}</button>

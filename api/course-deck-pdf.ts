@@ -9,7 +9,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { buildDeckPdf } from './_lib/courseDeckPdf.js';
-import { loadDeckCard, loadPictureDataUrls, loadLayouts, loadPositions, DECK_BUCKET } from './_lib/courseDeckPictures.js';
+import { loadDeckCard, loadPictureDataUrls, loadLayouts, loadPositions, loadFits, DECK_BUCKET } from './_lib/courseDeckPictures.js';
 
 export const config = { maxDuration: 120 };
 
@@ -34,7 +34,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const pictures = await loadPictureDataUrls(sb, lesson.id, new Set(deck.slides.map(s => s.number)));
     const layouts = await loadLayouts(sb, lesson.id);
     const positions = await loadPositions(sb, lesson.id);
-    const built = await buildDeckPdf(deck, pictures, layouts, positions);
+    const fits = await loadFits(sb, lesson.id);
+    const built = await buildDeckPdf(deck, pictures, layouts, positions, fits);
 
     const path = `${lesson.id}.pdf`;
     const { error: upErr } = await sb.storage.from(DECK_BUCKET).upload(path, built.pdf, { contentType: 'application/pdf', upsert: true });

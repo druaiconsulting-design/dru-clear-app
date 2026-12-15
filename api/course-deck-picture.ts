@@ -6,6 +6,7 @@
 //   POST {action:'remove', approval_id, slide}       -> takes the picture off that slide
 //   POST {action:'layout', approval_id, slide, layout} -> DeAnna's layout for that slide (empty = back to Theo's choice)
 //   POST {action:'position', approval_id, slide, position} -> where that slide's picture sits (right, left, top or bottom)
+//   POST {action:'fit',    approval_id, slide, fit}      -> show the whole picture, or fill its space
 // Pictures are saved in the private course-decks folder and tied to the slide number. Each made picture is logged
 // on the Usage tab. Only DeAnna's admin login can call this.
 
@@ -13,7 +14,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { logActivity } from './_lib/hubShared.js';
 import { makePicture, parseDataUrl } from './_lib/studioImages.js';
-import { loadDeckCard, listPictures, savePicture, removePicture, loadLayouts, saveLayout, loadPositions, savePosition, DECK_BUCKET } from './_lib/courseDeckPictures.js';
+import { loadDeckCard, listPictures, savePicture, removePicture, loadLayouts, saveLayout, loadPositions, savePosition, loadFits, saveFit, DECK_BUCKET } from './_lib/courseDeckPictures.js';
 import { LAYOUTS, deckPreview, normalizeLayout, normalizePosition, positionsFor } from './_lib/courseDeckPdf.js';
 
 export const config = { maxDuration: 120 };
@@ -50,9 +51,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const urlByPath = new Map(signed.map(s => [s.path, s.signedUrl]));
       const chosen = await loadLayouts(sb, lesson.id);
       const placed = await loadPositions(sb, lesson.id);
+      const fitted = await loadFits(sb, lesson.id);
       const pictureUrls: Record<number, string> = {};
       for (const [n, p] of pics) { const url = urlByPath.get(p.path); if (url) pictureUrls[n] = url; }
-      const preview = deckPreview(deck, pictureUrls, chosen, placed);
+      const preview = deckPreview(deck, pictureUrls, chosen, placed, fitted);
       res.status(200).json({
         ok: true,
         layouts: LAYOUTS,
@@ -67,6 +69,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             layout: chosen[s.number] || s.layout || 'standard',
             layout_changed: !!chosen[s.number],
             preview_html: preview.slides[i],
+            picture_fit: fitted[s.number] || 'whole',
             positions,
             position: positions.some(o => o.id === placed[s.number]) ? placed[s.number] : 'right',
           };
@@ -103,6 +106,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
+    if (action === 'fit') {
+      const wanted = String(body.fit || '');
+      if (wanted !== 'whole' && wanted !== 'fill') { res.status(400).json({ error: 'Choose show whole picture or fill the space.' }); return; }
+      await saveFit(sb, lesson.id, slideNo, wanted);
+      res.status(200).json({ ok: true });
+      return;
+    }
+
     if (action === 'upload') {
       const parsed = parseDataUrl(String(body.data_url || ''));
       if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
@@ -134,7 +145,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
-    res.status(400).json({ error: 'Choose make, upload, remove, layout or position.' });
+    res.status(400).json({ error: 'Choose make, upload, remove, layout, position or fit.' });
   } catch (e) {
     const message = (e as Error)?.message || 'That did not work.';
     console.error('[course-deck-picture] failed:', message);
