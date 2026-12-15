@@ -118,7 +118,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         `Visual direction from the presentation designer: ${direction}`,
         'Style: clean, modern editorial illustration with a calm, professional feel. Brand colors: navy #0A2342, gold #D4AF37 and magenta #C2185B on a soft light background.',
         'The picture holds no words, letters, numbers or logos, because the slide carries the text. ' + (wide
-          ? 'The frame is a very wide banner that gets trimmed along its top and bottom edges, so the whole subject sits in a horizontal band across the middle, with plain background above and below it.'
+          ? 'The frame is a very wide banner, and the scene spreads across its full width.'
           : 'The subject sits in the middle of a tall portrait frame.'),
       ].join('\n');
       const cfg = { url: SUPABASE_URL, serviceKey: SERVICE_KEY };

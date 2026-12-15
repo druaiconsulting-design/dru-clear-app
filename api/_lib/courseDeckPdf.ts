@@ -223,9 +223,10 @@ h1, h2 { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; line
 .foot { position: absolute; left: 96px; bottom: 26px; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.6; }
 .light .foot { left: 120px; }
 .cover .foot { left: 130px; }
-.art { position: absolute; background-size: cover; background-position: center; background-repeat: no-repeat; }
+.art { position: absolute; background-size: contain; background-position: center; background-repeat: no-repeat; }
 .art.right { right: 0; top: 0; bottom: 0; width: 480px; }
 .art.left { left: 0; top: 0; bottom: 0; width: 480px; }
+.light .art.left, .cover .art.left { left: 22px; }
 .art.top { left: 0; right: 0; top: 0; height: 250px; }
 .art.bottom { left: 0; right: 0; bottom: 0; height: 250px; }
 .s.has-pic.pos-right { padding-right: 560px; }
