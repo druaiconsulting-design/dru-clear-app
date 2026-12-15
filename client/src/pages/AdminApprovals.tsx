@@ -13,6 +13,8 @@ import { sortSocialPosts, CATEGORY_LABELS, PILL_LABELS, PILL_ORDER, pillCategory
 import { callApi } from "../lib/adminApi";
 import { isNewCard, useApprovedReports } from "../lib/newCards";
 import NewBadge from "../components/NewBadge";
+import { WeekButtons, WeekRow } from "../components/WeekView";
+import { isWeekViewCard, sortWeekCards, cardDay, cardWeek, dayLabel, firstLine } from "../lib/weekView";
 import TravisApprovedVideo from "../components/TravisApprovedVideo";
 import SendToTravisPanel, { type TravisChoice } from "../components/SendToTravisPanel";
 import { stampItem } from "../lib/stampItem";
@@ -806,6 +808,10 @@ export default function AdminApprovals() {
   const [crmChecked, setCrmChecked]           = useState<Record<string, number[]>>({});
   const [loading, setLoading]                 = useState(true);
   const [activeFilter, setActiveFilter]       = useState<string>("knowledge");
+  // Week View (Dec 14, 2026): the week picked, the rows opened, and the scheduled cards of recent weeks.
+  const [weekChoice, setWeekChoice]           = useState<string | null>(null);
+  const [openRows, setOpenRows]               = useState<Set<string>>(new Set());
+  const [weekScheduled, setWeekScheduled]     = useState<Approval[]>([]);
   const [schedulerOpenId, setSchedulerOpenId] = useState<string | null>(null);
   const [travisOpenId, setTravisOpenId] = useState<string | null>(null);
   const [scheduleDateChoice, setScheduleDateChoice] = useState<Record<string, "today" | "tomorrow" | string>>({});
@@ -2483,7 +2489,40 @@ export default function AdminApprovals() {
   // Press Releases, which share the tag for filing but never publish anywhere. Split by platform.
   const isSocialMediaPostCard = (a: Approval) => pillCategory(a) === "social" && !isProposalsPressCard(a);
 
+  // Scheduled cards move to Archived right away, so Week View reads them back (and keeps them after
+  // they go out), for the last eight weeks. It reads again whenever the cards on the page change.
+  useEffect(() => {
+    if (activeFilter !== "week") return;
+    let current = true;
+    const since = new Date(Date.now() - 56 * 24 * 60 * 60 * 1000).toISOString();
+    supabase.from("approvals").select("*")
+      .eq("archived", true)
+      .in("status", ["scheduled", "posted"])
+      .in("category", ["social", "community_post"])
+      .not("scheduled_post_at", "is", null)
+      .gte("created_at", since)
+      .then(({ data, error }) => {
+        if (error) { console.error("Failed to fetch scheduled cards:", error); return; }
+        if (current) setWeekScheduled((data as Approval[]) || []);
+      });
+    return () => { current = false; };
+  }, [activeFilter, approvals]);
+
+  const liveIds    = new Set(approvals.map(a => a.id));
+  const weekCards  = [...approvals, ...weekScheduled.filter(a => !liveIds.has(a.id))].filter(isWeekViewCard);
+  const weeks      = [...new Set(weekCards.map(cardWeek))].sort()
+    .map(monday => ({ monday, waiting: weekCards.filter(a => cardWeek(a) === monday && a.status === "pending").length }));
+  // Opens on the oldest week that still has cards waiting.
+  const shownWeek  = weeks.some(w => w.monday === weekChoice) ? weekChoice
+    : (weeks.find(w => w.waiting > 0) ?? weeks[weeks.length - 1])?.monday ?? null;
+  const toggleRow  = (id: string) => setOpenRows(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
   const filtered = (() => {
+    if (activeFilter === "week") return sortWeekCards(weekCards.filter(a => cardWeek(a) === shownWeek));
     if (activeFilter === "knowledge") return approvals.filter(a => !isApprovalCard(a));
     if (activeFilter === "approvals") return approvals.filter(a => isApprovalCard(a));
     if (activeFilter === "social") return sortSocialPosts(approvals.filter(isSocialMediaPostCard));
@@ -2502,6 +2541,42 @@ export default function AdminApprovals() {
   const pending       = approvals.filter(a => a.status === "pending" && isApprovalCard(a)).length;
   const knowledge     = approvals.filter(a => !isApprovalCard(a)).length;
   const approvedToday = approvals.filter(a => a.status === "approved").length;
+
+  // Under the pills a card shows as it is. In Week View it shows as a short row that opens into the
+  // card; a scheduled or sent one opens to its text, and is changed by restoring it from Archived.
+  const inWeekRow = (renderCard: (approval: Approval) => React.ReactNode) => (approval: Approval, index: number) => {
+    if (activeFilter !== "week") return renderCard(approval);
+    const filed = !liveIds.has(approval.id);
+    const day = cardDay(approval);
+    const text = isMultiPlatformCard(approval)
+      ? approval.linkedin_content ?? approval.output
+      : stripUpsellSignal(approval.edited_output || approval.output);
+    const when = approval.scheduled_post_at ? `${formatScheduledTime(approval.scheduled_post_at)} CT` : "";
+    const mark = approval.status === "pending" ? ""
+      : approval.status === "scheduled" ? `Scheduled for ${when}`
+      : approval.status === "posted" ? `✓ Posted${when ? ` · ${when}` : ""}`
+      : approval.status === "approved" ? (cardFamily(approval) === "script" ? "✓ Sent to Travis" : "✓ Posted")
+      : approval.status;
+    const open = openRows.has(approval.id);
+    return (
+      <WeekRow key={approval.id}
+        day={index === 0 || cardDay(filtered[index - 1]) !== day ? dayLabel(day) : null}
+        agent={approval.agent_name}
+        group={approval.category === "community_post" ? "Accelerator Circle" : "Social Media Post"}
+        theme={approval.week_theme ?? null}
+        line={firstLine(text)}
+        mark={mark}
+        open={open}
+        onToggle={() => toggleRow(approval.id)}>
+        {open && (filed ? (
+          <div style={{ background:"#FFFFFF", border:"1px solid rgba(10,35,66,0.12)", borderRadius:10, padding:"1rem" }}>
+            <div style={{ whiteSpace:"pre-wrap", overflowWrap:"anywhere", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", lineHeight:1.6, color:"rgba(10,35,66,0.75)" }}>{text}</div>
+            <p style={{ fontFamily:"'Inter', sans-serif", fontSize:"0.68rem", color:"rgba(10,35,66,0.5)", margin:"0.75rem 0 0" }}>To change this post, use Restore to Hub on the Archived page.</p>
+          </div>
+        ) : renderCard(approval))}
+      </WeekRow>
+    );
+  };
 
   const sectionTabStyle = (active: boolean, color: string) => ({
     fontFamily:"'Montserrat', sans-serif", fontSize:"0.65rem", fontWeight:700,
@@ -2606,10 +2681,11 @@ export default function AdminApprovals() {
         <div style={{ display:"flex", gap:"0.5rem", marginBottom:"0.75rem", flexWrap:"wrap" as const }}>
           <button onClick={() => setActiveFilter("knowledge")} style={sectionTabStyle(activeFilter === "knowledge", "#4A90D9")}>Knowledge Vault ({approvals.filter(a => !isApprovalCard(a)).length})</button>
           <button onClick={() => setActiveFilter("approvals")} style={sectionTabStyle(activeFilter === "approvals", "#C2185B")}>Approvals ({approvals.filter(a => isApprovalCard(a)).length})</button>
+          <button onClick={() => setActiveFilter("week")} style={sectionTabStyle(activeFilter === "week", "#0A2342")}>Week View</button>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div style={{ display:"flex", gap:"0.5rem", marginBottom:"1.25rem", flexWrap:"wrap" as const }}>
+        {/* Category Filter Tabs — Week View shows its week buttons here instead */}
+        <div style={{ display: activeFilter === "week" ? "none" : "flex", gap:"0.5rem", marginBottom:"1.25rem", flexWrap:"wrap" as const }}>
           {allCategories.map(cat => (
             <button key={cat} onClick={() => setActiveFilter(cat)} style={{ ...tabStyle(activeFilter === cat), display:"inline-flex", alignItems:"center", gap:"0.4rem" }}>
               <span>{PILL_LABELS[cat] || cat} ({getCategoryCount(cat)})</span>
@@ -2618,12 +2694,14 @@ export default function AdminApprovals() {
           ))}
         </div>
 
+        {activeFilter === "week" && <WeekButtons weeks={weeks} selected={shownWeek} onSelect={setWeekChoice} />}
+
         {loading && <div style={{ textAlign:"center" as const, padding:"3rem", color:"rgba(10,35,66,0.4)", fontFamily:"'Montserrat', sans-serif", fontSize:"0.75rem" }}>LOADING...</div>}
-        {!loading && filtered.length === 0 && <div style={{ textAlign:"center" as const, padding:"3rem", color:"rgba(10,35,66,0.3)", fontFamily:"'Inter', sans-serif", fontSize:"0.85rem" }}>{activeFilter === "knowledge" ? "Knowledge Vault is clear — agents are standing by" : "No items in this category"}</div>}
+        {!loading && filtered.length === 0 && <div style={{ textAlign:"center" as const, padding:"3rem", color:"rgba(10,35,66,0.3)", fontFamily:"'Inter', sans-serif", fontSize:"0.85rem" }}>{activeFilter === "knowledge" ? "Knowledge Vault is clear — agents are standing by" : activeFilter === "week" ? "No Social Media Post or Accelerator Circle cards yet" : "No items in this category"}</div>}
 
         {!loading && (
           <div style={{ display:"flex", flexDirection:"column" as const, gap:"1rem" }}>
-            {filtered.map(approval => {
+            {filtered.map(inWeekRow(approval => {
               if (approval.category === "sd_report") return <SdReportCard key={approval.id} approval={approval} photo={agentPhotoByName[approval.agent_name]} isNew={isNewCard(approval, approvedReports)} />;
               const badge         = getBadgeInfo(approval);
               const origCol       = getOriginalColumn(approval);
@@ -3552,7 +3630,7 @@ export default function AdminApprovals() {
                   </div>
                 </div>
               );
-            })}
+            }))}
           </div>
         )}
 
