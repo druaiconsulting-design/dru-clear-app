@@ -5,7 +5,7 @@
 // to the slide's number. Build PDF reads them from there.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { parseDeck, normalizeLayout } from './courseDeckPdf.js';
+import { parseDeck, normalizeLayout, normalizePosition } from './courseDeckPdf.js';
 import type { Deck } from './courseDeckPdf.js';
 
 export const DECK_BUCKET = 'course-decks';
@@ -106,4 +106,29 @@ export async function saveLayout(sb: SupabaseClient, lessonId: string, slide: nu
   if (id) cur[slide] = id; else delete cur[slide];
   const { error } = await sb.storage.from(DECK_BUCKET).upload(`${lessonId}/layouts.json`, Buffer.from(JSON.stringify(cur)), { contentType: 'application/json', upsert: true });
   if (error) throw new Error(`The layout could not be saved: ${error.message}`);
+}
+
+// DeAnna's picture positions for a lesson's slides, by slide number. A slide that has no entry has its picture on the right.
+// They are kept in one small file beside the pictures: <lesson id>/positions.json.
+export async function loadPositions(sb: SupabaseClient, lessonId: string): Promise<Record<number, string>> {
+  const { data } = await sb.storage.from(DECK_BUCKET).download(`${lessonId}/positions.json`);
+  if (!data) return {};
+  try {
+    const raw = JSON.parse(await data.text());
+    const out: Record<number, string> = {};
+    for (const [k, v] of Object.entries(raw ?? {})) {
+      const id = normalizePosition(String(v));
+      if (id && Number.isInteger(Number(k))) out[Number(k)] = id;
+    }
+    return out;
+  } catch { return {}; }
+}
+
+// Saves one slide's picture position. Right is where every slide starts, so choosing it clears the entry.
+export async function savePosition(sb: SupabaseClient, lessonId: string, slide: number, position: string): Promise<void> {
+  const cur = await loadPositions(sb, lessonId);
+  const id = normalizePosition(position);
+  if (id && id !== 'right') cur[slide] = id; else delete cur[slide];
+  const { error } = await sb.storage.from(DECK_BUCKET).upload(`${lessonId}/positions.json`, Buffer.from(JSON.stringify(cur)), { contentType: 'application/json', upsert: true });
+  if (error) throw new Error(`The picture position could not be saved: ${error.message}`);
 }

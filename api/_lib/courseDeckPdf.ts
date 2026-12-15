@@ -42,6 +42,22 @@ export function normalizeLayout(v: string): string {
   const id = String(v ?? '').toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-+|-+$/g, '');
   return LAYOUTS.some(l => l.id === id) ? id : '';
 }
+// Where a slide's picture sits. DeAnna chooses it on Theo's card; a slide with no choice keeps the right side.
+export const POSITIONS: { id: string; label: string }[] = [
+  { id: 'right', label: 'Right' },
+  { id: 'left', label: 'Left' },
+  { id: 'top', label: 'Top' },
+  { id: 'bottom', label: 'Bottom' },
+];
+export function normalizePosition(v: string): string {
+  const id = String(v ?? '').trim().toLowerCase();
+  return POSITIONS.some(p => p.id === id) ? id : '';
+}
+// The cover and the quiz slides take Right or Left. Content slides take all four.
+export function positionsFor(sl: DeckSlide, index: number): { id: string; label: string }[] {
+  const sideOnly = sl.kind !== 'content' || index === 0;
+  return sideOnly ? POSITIONS.filter(p => p.id === 'right' || p.id === 'left') : POSITIONS;
+}
 export type Deck = { heading: string; slides: DeckSlide[] };
 
 const clean = (s: string) => s.replace(/\*\*/g, '').replace(/__/g, '').replace(/^\s*#{1,6}\s*/, '').trim();
@@ -101,9 +117,10 @@ function finish(c: { number: number; rest: string; body: string[] }): DeckSlide 
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function slideHtml(sl: DeckSlide, index: number, total: number, heading: string, pic?: string, layout = 'standard'): string {
-  const art = pic ? `<div class="art" style="background-image:url(${pic})"></div>` : '';
-  const hp = pic ? ' has-pic' : '';
+function slideHtml(sl: DeckSlide, index: number, total: number, heading: string, pic?: string, layout = 'standard', position = 'right'): string {
+  const pos = positionsFor(sl, index).some(p => p.id === position) ? position : 'right';
+  const art = pic ? `<div class="art ${pos}" style="background-image:url(${pic})"></div>` : '';
+  const hp = pic ? ` has-pic pos-${pos}` : '';
   const num = `<div class="num">${index + 1}</div>`;
   const foot = `<div class="foot">DRU AI Consulting</div>${num}`;
   if (index === 0 && sl.kind === 'content') {
@@ -162,8 +179,8 @@ function slideHtml(sl: DeckSlide, index: number, total: number, heading: string,
   return `<section class="s light${hp}"><div class="side"></div><h2 class="fit-title">${esc(sl.title)}</h2><div class="rule"></div><ul class="body fit">${items}</ul>${art}${foot}</section>`;
 }
 
-export function deckHtml(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}): string {
-  const pages = deck.slides.map((s, i) => slideHtml(s, i, deck.slides.length, deck.heading, pictures[s.number], normalizeLayout(layouts[s.number] ?? '') || s.layout || 'standard')).join('\n');
+export function deckHtml(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}): string {
+  const pages = deck.slides.map((s, i) => slideHtml(s, i, deck.slides.length, deck.heading, pictures[s.number], normalizeLayout(layouts[s.number] ?? '') || s.layout || 'standard', normalizePosition(positions[s.number] ?? '') || 'right')).join('\n');
   return `<!doctype html><html><head><meta charset="utf-8">
 <style>
 @font-face { font-family: 'Playfair Display'; font-weight: 700; font-style: normal; src: url(data:font/woff2;base64,${PLAYFAIR_700_WOFF2}) format('woff2'); }
@@ -206,11 +223,30 @@ h1, h2 { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; line
 .foot { position: absolute; left: 96px; bottom: 26px; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.6; }
 .light .foot { left: 120px; }
 .cover .foot { left: 130px; }
-.art { position: absolute; right: 0; top: 0; bottom: 0; width: 480px; background-size: cover; background-position: center; background-repeat: no-repeat; }
-.has-pic { padding-right: 560px; }
+.art { position: absolute; background-size: cover; background-position: center; background-repeat: no-repeat; }
+.art.right { right: 0; top: 0; bottom: 0; width: 480px; }
+.art.left { left: 0; top: 0; bottom: 0; width: 480px; }
+.art.top { left: 0; right: 0; top: 0; height: 250px; }
+.art.bottom { left: 0; right: 0; bottom: 0; height: 250px; }
+.s.has-pic.pos-right { padding-right: 560px; }
+.s.has-pic.pos-left { padding-left: 560px; }
+.s.has-pic.pos-left .foot { left: 560px; }
+.s.has-pic.pos-right .steps, .s.has-pic.pos-left .steps { flex-wrap: wrap; align-content: flex-start; gap: 16px; }
+.s.has-pic.pos-right .step, .s.has-pic.pos-left .step { flex: 1 1 40%; min-width: 0; min-height: 0; padding: 18px 20px; }
+.s.has-pic.pos-top { padding-top: 282px; padding-bottom: 60px; }
+.s.has-pic.pos-bottom { padding-top: 42px; padding-bottom: 272px; }
+.light .side, .cover .bar { z-index: 2; }
+.s.has-pic.pos-top h2, .s.has-pic.pos-bottom h2 { font-size: 38px; }
+.s.has-pic.pos-top .rule, .s.has-pic.pos-bottom .rule { margin: 14px 0 18px; }
+.s.has-pic.pos-top .kick, .s.has-pic.pos-bottom .kick { margin-bottom: 18px; }
+.s.has-pic.pos-top .stmt, .s.has-pic.pos-bottom .stmt, .s.has-pic.pos-top .kn, .s.has-pic.pos-bottom .kn { max-height: 290px; }
+.s.has-pic.pos-top .step, .s.has-pic.pos-bottom .step { min-height: 0; padding: 14px 18px; }
+.s.has-pic.pos-top .step span, .s.has-pic.pos-bottom .step span { margin-bottom: 8px; }
+.s.has-pic.pos-top .col, .s.has-pic.pos-bottom .col { padding: 16px 24px; }
 .has-pic .choices { grid-template-columns: 1fr; }
 .cover.has-pic h1, .cover.has-pic .sub { max-width: 640px; }
-.has-pic .num { background: #0A2342; color: #D4AF37 !important; padding: 4px 10px; border-radius: 4px; right: 20px; bottom: 20px; }
+.has-pic.pos-right .num, .has-pic.pos-bottom .num { background: #0A2342; color: #D4AF37 !important; padding: 4px 10px; border-radius: 4px; right: 20px; bottom: 20px; }
+.s.has-pic.pos-bottom .foot { background: #0A2342; color: #D4AF37; opacity: 1; padding: 4px 10px; border-radius: 4px; left: 20px; bottom: 20px; }
 .fullpic { background-size: cover; background-position: center; color: #FFFFFF; padding: 0; justify-content: flex-end; }
 .fullpic .band { background: rgba(10,35,66,0.93); padding: 34px 96px 64px 96px; }
 .fullpic h2 { font-size: 44px; color: #FFFFFF; }
@@ -279,7 +315,7 @@ const FIT_SCRIPT = `(() => {
   return changed;
 })()`;
 
-export async function buildDeckPdf(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}): Promise<{ pdf: Buffer; pages: number; fontsLoaded: boolean; shrunk: number }> {
+export async function buildDeckPdf(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}): Promise<{ pdf: Buffer; pages: number; fontsLoaded: boolean; shrunk: number }> {
   const browser = await puppeteer.launch({
     args: chromium.args,
     executablePath: await chromiumPath(),
@@ -288,7 +324,7 @@ export async function buildDeckPdf(deck: Deck, pictures: Record<number, string> 
   });
   try {
     const page = await browser.newPage();
-    await page.setContent(deckHtml(deck, pictures, layouts), { waitUntil: 'load', timeout: 45000 });
+    await page.setContent(deckHtml(deck, pictures, layouts, positions), { waitUntil: 'load', timeout: 45000 });
     await page.evaluate('document.fonts.ready');
     const fontsLoaded = await page.evaluate(`document.fonts.check('700 20px "Playfair Display"') && document.fonts.check('600 20px "Inter"')`) as boolean;
     // Titles and text that run past their space step down in size until they fit.

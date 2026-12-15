@@ -827,7 +827,7 @@ export default function AdminApprovals() {
   // Build PDF on Theo's lesson deck cards: the Hub builds the slides and PDF and adds it to the lesson's Resources.
   const [deckBuild, setDeckBuild] = useState<Record<string, { state: "building" | "done" | "failed"; note: string }>>({});
   // Slide pictures on Theo's lesson deck cards: DeAnna picks the slides that get one; the Hub makes it from Theo's visual direction, or she uploads her own.
-  type DeckPicSlide = { number: number; title: string; kind: string; visual: string; picture_url: string | null; layout_applies: boolean; theo_layout: string; layout: string; layout_changed: boolean };
+  type DeckPicSlide = { number: number; title: string; kind: string; visual: string; picture_url: string | null; layout_applies: boolean; theo_layout: string; layout: string; layout_changed: boolean; positions: { id: string; label: string }[]; position: string };
   type DeckLayoutOption = { id: string; label: string };
   const [deckPics, setDeckPics] = useState<Record<string, { open: boolean; loading: boolean; slides: DeckPicSlide[]; layouts: DeckLayoutOption[]; busy: Record<number, string>; error: string }>>({});
   const [leadDirection, setLeadDirection]     = useState<Record<string, string>>({});
@@ -1024,7 +1024,7 @@ export default function AdminApprovals() {
   }, []);
 
   // Edit sits at the bottom of a card and the edit box opens at the top, so on a long card the
-  // screen moves to the box (Dec 3, 2026). Only cards with their own buttons carry this id.
+  // screen moves to the box (Dec 3, 2026). Cards with their own buttons and course cards carry this id.
   useEffect(() => {
     if (editingId) document.getElementById(`edit-box-${editingId}`)?.scrollIntoView({ block: "center" });
   }, [editingId]);
@@ -1052,15 +1052,15 @@ export default function AdminApprovals() {
     void loadDeckPics(approval);
   };
 
-  const deckPicAction = async (approval: Approval, slide: number, action: "make" | "upload" | "remove" | "layout", dataUrl?: string, layout?: string): Promise<void> => {
-    const label = action === "make" ? "Making picture..." : action === "upload" || action === "layout" ? "Saving..." : "Removing...";
+  const deckPicAction = async (approval: Approval, slide: number, action: "make" | "upload" | "remove" | "layout" | "position", dataUrl?: string, layout?: string, position?: string): Promise<void> => {
+    const label = action === "make" ? "Making picture..." : action === "upload" || action === "layout" || action === "position" ? "Saving..." : "Removing...";
     setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], busy: { ...prev[approval.id].busy, [slide]: label }, error: "" } }));
     let error = "";
     try {
       const r = await fetch("/api/course-deck-picture", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${await deckPicToken()}` },
-        body: JSON.stringify({ approval_id: approval.id, slide, action, data_url: dataUrl, layout }),
+        body: JSON.stringify({ approval_id: approval.id, slide, action, data_url: dataUrl, layout, position }),
       });
       const b = await r.json();
       if (!r.ok || !b.ok) throw new Error(b.error || "That did not work.");
@@ -2796,7 +2796,7 @@ export default function AdminApprovals() {
                         <>
                           {family === "script" ? (
                             <VideoScriptEditor key={approval.id} id={`edit-box-${approval.id}`} value={editText} captionsCard={approval.source === "amelia_video_script"} onChange={setEditText} />
-                          ) : <textarea id={family ? `edit-box-${approval.id}` : undefined} value={isMulti && editingPlatform ? editAll[activePlatformTab] : editText} onChange={e => isMulti && editingPlatform ? setEditAll(prev => ({ ...prev, [activePlatformTab]: e.target.value })) : setEditText(e.target.value)} style={{ width:"100%", minHeight:isBriefing ? 200 : 100, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none", ...(family ? { height:"50vh" } : {}) }} />}
+                          ) : <textarea id={family || courseKind ? `edit-box-${approval.id}` : undefined} value={isMulti && editingPlatform ? editAll[activePlatformTab] : editText} onChange={e => isMulti && editingPlatform ? setEditAll(prev => ({ ...prev, [activePlatformTab]: e.target.value })) : setEditText(e.target.value)} style={{ width:"100%", minHeight:isBriefing ? 200 : 100, background:"#FFFFFF", border:"1px solid rgba(212,175,55,0.4)", borderRadius:6, color:"#0A2342", fontFamily:"'Inter', sans-serif", fontSize:"0.75rem", padding:"0.5rem", lineHeight:1.6, resize:"vertical" as const, boxSizing:"border-box" as const, outline:"none", ...(family || courseKind ? { height:"50vh" } : {}) }} />}
                           {/* Video script cards open with the script alone, except Amelia Santos's, whose note goes to her video scripts. */}
                           {(family !== "script" || noteLane(approval)) && (
                             <textarea
@@ -3451,7 +3451,7 @@ export default function AdminApprovals() {
 
                     {isCourseDeckCard(approval) && deckPics[approval.id]?.open && (
                       <div style={{ marginTop:"0.75rem", padding:"0.85rem", borderRadius:8, background:"rgba(212,175,55,0.06)", border:"1px solid rgba(212,175,55,0.25)" }}>
-                        <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#0A2342", margin:"0 0 0.6rem" }}>Slides — pictures go only on the slides you pick, and each slide's layout is Theo's choice until you change it. Press Build PDF afterward.</p>
+                        <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#0A2342", margin:"0 0 0.6rem" }}>Slides — pictures go only on the slides you pick, and each slide's layout is Theo's choice until you change it. Pictures sit on the right until you pick another position. Press Build PDF afterward.</p>
                         {deckPics[approval.id].loading && <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.65rem", color:"rgba(10,35,66,0.6)", margin:0 }}>Loading slides...</p>}
                         {deckPics[approval.id].error && <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.65rem", color:"#C2185B", margin:"0 0 0.6rem" }}>⚠ {deckPics[approval.id].error}</p>}
                         {deckPics[approval.id].slides.map(sl => {
@@ -3474,6 +3474,13 @@ export default function AdminApprovals() {
                                     {sl.layout === "full-picture" && !sl.picture_url && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", color:"#C2185B" }}>Needs a picture, or it builds as Standard.</span>}
                                   </div>
                                 )}
+                                <div style={{ display:"flex", gap:"0.4rem", alignItems:"center", margin:"0 0 0.5rem", flexWrap:"wrap" as const }}>
+                                  <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#0A2342" }}>Picture position</span>
+                                  <select aria-label={`Picture position for slide ${sl.number}`} value={sl.position} disabled={!!busy || (sl.layout_applies && sl.layout === "full-picture")} onChange={e => deckPicAction(approval, sl.number, "position", undefined, undefined, e.target.value)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", padding:"0.3rem 0.5rem", borderRadius:6, border:"1px solid rgba(10,35,66,0.25)", background:"#FFFFFF", color:"#0A2342" }}>
+                                    {sl.positions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                                  </select>
+                                  {sl.layout_applies && sl.layout === "full-picture" && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", color:"rgba(10,35,66,0.6)" }}>Full picture covers the whole slide.</span>}
+                                </div>
                                 <div style={{ display:"flex", gap:"0.4rem", flexWrap:"wrap" as const, alignItems:"center" }}>
                                   <button disabled={!!busy || !sl.visual} onClick={() => deckPicAction(approval, sl.number, "make")} style={{ ...btn, opacity: busy || !sl.visual ? 0.5 : 1 }}>{sl.picture_url ? "Remake picture" : "Make picture"}</button>
                                   <label style={{ ...btn, opacity: busy ? 0.5 : 1 }}>
