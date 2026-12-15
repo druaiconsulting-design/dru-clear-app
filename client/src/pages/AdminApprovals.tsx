@@ -3451,7 +3451,7 @@ export default function AdminApprovals() {
 
                     {isCourseDeckCard(approval) && deckPics[approval.id]?.open && (
                       <div style={{ marginTop:"0.75rem", padding:"0.85rem", borderRadius:8, background:"rgba(212,175,55,0.06)", border:"1px solid rgba(212,175,55,0.25)" }}>
-                        <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#0A2342", margin:"0 0 0.6rem" }}>Slides — pictures go only on the slides you pick, and each slide's layout is Theo's choice until you change it. Pictures sit on the right until you pick another position. Press Build PDF afterward.</p>
+                        <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#0A2342", margin:"0 0 0.6rem" }}>Slides — pictures go only on the slides you pick, and each slide's layout is Theo's choice until you change it. Pictures sit on the right until you pick another position. Top and Bottom use a wide picture, so choose the position first, then press Make picture or Remake picture. Press Build PDF afterward.</p>
                         {deckPics[approval.id].loading && <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.65rem", color:"rgba(10,35,66,0.6)", margin:0 }}>Loading slides...</p>}
                         {deckPics[approval.id].error && <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.65rem", color:"#C2185B", margin:"0 0 0.6rem" }}>⚠ {deckPics[approval.id].error}</p>}
                         {deckPics[approval.id].slides.map(sl => {

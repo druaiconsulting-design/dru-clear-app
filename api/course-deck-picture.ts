@@ -23,8 +23,10 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL |
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const sb = createClient(SUPABASE_URL, SERVICE_KEY);
 
-// The picture sits in a 480 by 720 strip on the slide.
-const PICTURE_SIZE = '1024x1536';
+// Right and Left pictures sit in a tall 480 by 720 strip. Top and Bottom pictures sit in a wide 1280 by 250 strip,
+// so they are made at 3 to 1, the widest shape OpenAI allows.
+const TALL_SIZE = '1024x1536';
+const WIDE_SIZE = '1536x512';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const h = req.headers.authorization;
@@ -107,14 +109,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'make') {
       const direction = slide.visual.trim();
       if (!direction) { res.status(422).json({ error: `Slide ${slideNo} has no visual direction on the card, so there is nothing to make the picture from.` }); return; }
+      const layout = (await loadLayouts(sb, lesson.id))[slideNo] || slide.layout;
+      const position = (await loadPositions(sb, lesson.id))[slideNo];
+      const wide = (position === 'top' || position === 'bottom') && layout !== 'full-picture'
+        && positionsFor(slide, deck.slides.indexOf(slide)).some(o => o.id === position);
       const prompt = [
         `An illustration for a slide titled "${slide.title}" in a leadership course.`,
         `Visual direction from the presentation designer: ${direction}`,
         'Style: clean, modern editorial illustration with a calm, professional feel. Brand colors: navy #0A2342, gold #D4AF37 and magenta #C2185B on a soft light background.',
-        'The picture holds no words, letters, numbers or logos, because the slide carries the text. The subject sits in the middle of a tall portrait frame.',
+        'The picture holds no words, letters, numbers or logos, because the slide carries the text. ' + (wide
+          ? 'The frame is a very wide banner that gets trimmed along its top and bottom edges, so the whole subject sits in a horizontal band across the middle, with plain background above and below it.'
+          : 'The subject sits in the middle of a tall portrait frame.'),
       ].join('\n');
       const cfg = { url: SUPABASE_URL, serviceKey: SERVICE_KEY };
-      const made = await makePicture(cfg, { prompt, size: PICTURE_SIZE, quality: 'medium', refs: [], projectId: null, action: 'course slide picture', detail: `Module ${moduleNumber} Lesson ${lessonNumber} Slide ${slideNo}` });
+      const made = await makePicture(cfg, { prompt, size: wide ? WIDE_SIZE : TALL_SIZE, quality: 'medium', refs: [], projectId: null, action: 'course slide picture', detail: `Module ${moduleNumber} Lesson ${lessonNumber} Slide ${slideNo}` });
       if (!made.ok) { res.status(502).json({ error: made.error }); return; }
       await savePicture(sb, lesson.id, slideNo, made.bytes, made.mime);
       res.status(200).json({ ok: true, cost: Math.round(made.cost * 10000) / 10000 });
