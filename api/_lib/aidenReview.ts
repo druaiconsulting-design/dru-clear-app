@@ -4,11 +4,12 @@
 // The code reads GHL (read only), hands him the facts, and checks every number he writes against them.
 //
 // Aiden has his own GHL Private Integration with three read permissions (View Workflows, View Workflow
-// Logs, View Email Statistics), stored in Vercel as GHL_AIDEN_PRIVATE_INTEGRATIONS_KEY.
+// Logs, View Email Statistics), stored in Vercel as GHL_AIDENS_WEEKLY_REVIEW_INTEGATION_KEY.
 
 const GHL_API_BASE = 'https://services.leadconnectorhq.com';
 const GHL_LOCATION_ID = 'gl07I4JnbkGgW8zJprSz';
-export const AIDEN_KEY_ENV = 'GHL_AIDEN_PRIVATE_INTEGRATIONS_KEY';
+// Spelled exactly as it is saved in Vercel.
+export const AIDEN_KEY_ENV = 'GHL_AIDENS_WEEKLY_REVIEW_INTEGATION_KEY';
 
 const SEQUENCES = [
   { key: 'results', label: 'Results sequence', id: '896e8f0e-6264-4b49-8ad9-cb6b53ff7ce9' },
@@ -175,6 +176,7 @@ export async function gatherAidenFacts(now = new Date()): Promise<AidenFacts> {
   lines.push('', 'Email totals (running totals, test sends included)', ...(emailLines.length ? emailLines : ['not available']));
   if (!previous) lines.push('Week to week change: not available yet, there is no earlier report to compare against.');
 
+  if (problems.length) console.error('[aiden] GHL reads that failed:', problems.join(' | '));
   return { readable: worked > 0, text: lines.join('\n'), totals, asOf: dayLabel(now), problems };
 }
 

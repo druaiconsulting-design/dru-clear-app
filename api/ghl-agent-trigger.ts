@@ -1351,11 +1351,10 @@ async function runNaomi(): Promise<string|null> {
 async function runAiden(): Promise<string|null> {
   try {
     const [knowledge, corrections] = await Promise.all([getAgentKnowledge(), getAgentCorrections('Aiden Park', noteLaneFor('Aiden Park','daily_onboarding_readiness'))]);
-    const { report, context, problems } = await writeAidenReport(
+    const { report, context } = await writeAidenReport(
       prompt => callAnthropic(prompt, 1500, 'claude-haiku-4-5-20251001'),
       `${GENIUS_MODE}\n\n${knowledge}\n\n${VOICE_DNA}`, corrections,
     );
-    if (problems.length) console.error('[aiden] GHL reads that failed:', problems.join(' | '));
     // The task name stays as it was so DeAnna's earlier corrections to him still reach him.
     return await writeToCSQ({agent_id:'aiden',agent_name:'Aiden Park',division:'HR',task:'daily_onboarding_readiness',category:'onboarding',raw_output:report,priority:'normal',status:'pending',retry_count:0,...(context?{context}:{})});
   } catch(error){ console.error('[aiden] Error:', error); return null; }
