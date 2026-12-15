@@ -9,7 +9,7 @@ import { ImageUploadButton, VideoUploadButton } from "../components/SocialUpload
 import { cardFamily, noteLane, courseCardKind, isSending, sendCounts, type SendResults } from "../lib/cardFamily";
 import { VideoScriptBlocks, VideoScriptEditor } from "../components/VideoScriptCard";
 import { videoCardText } from "../lib/videoCard";
-import { sortSocialPosts, CATEGORY_LABELS, PILL_LABELS, PILL_ORDER, pillCategory, isProposalsPressCard } from "../lib/pills";
+import { CATEGORY_LABELS, PILL_LABELS, PILL_ORDER, pillCategory, isProposalsPressCard } from "../lib/pills";
 import { callApi } from "../lib/adminApi";
 import { isNewCard, useApprovedReports } from "../lib/newCards";
 import NewBadge from "../components/NewBadge";
@@ -2482,7 +2482,8 @@ export default function AdminApprovals() {
   const presentCategories = [...new Set(approvals.map(pillCategory))];
   const orderedCategories   = PILL_ORDER.filter(c => presentCategories.includes(c));
   const remainingCategories = presentCategories.filter(c => !PILL_ORDER.includes(c));
-  const allCategories       = [...orderedCategories, ...remainingCategories];
+  // Social Media Post cards show in Week View, so they have no pill here.
+  const allCategories       = [...orderedCategories, ...remainingCategories].filter(c => c !== "social");
 
   // "social" carries two different kinds of cards under one category value: real postable
   // LinkedIn/Facebook/Instagram content (Darius, Nia, Yara) vs. Kwame's Proposals and Ingrid's
@@ -2498,7 +2499,7 @@ export default function AdminApprovals() {
     supabase.from("approvals").select("*")
       .eq("archived", true)
       .in("status", ["scheduled", "posted"])
-      .in("category", ["social", "community_post"])
+      .eq("category", "social")
       .not("scheduled_post_at", "is", null)
       .gte("created_at", since)
       .then(({ data, error }) => {
@@ -2521,17 +2522,19 @@ export default function AdminApprovals() {
     return next;
   });
 
+  // The Approvals tab holds the cards that are not in Week View.
+  const approvalList = approvals.filter(a => isApprovalCard(a) && !isWeekViewCard(a));
+  const weekWaiting  = weekCards.filter(a => a.status === "pending").length;
+
   const filtered = (() => {
     if (activeFilter === "week") return sortWeekCards(weekCards.filter(a => cardWeek(a) === shownWeek));
     if (activeFilter === "knowledge") return approvals.filter(a => !isApprovalCard(a));
-    if (activeFilter === "approvals") return approvals.filter(a => isApprovalCard(a));
-    if (activeFilter === "social") return sortSocialPosts(approvals.filter(isSocialMediaPostCard));
+    if (activeFilter === "approvals") return approvalList;
     if (activeFilter === "proposals_press") return approvals.filter(isProposalsPressCard);
     return approvals.filter(a => pillCategory(a) === activeFilter);
   })();
 
   const getCategoryCards = (cat: string) => {
-    if (cat === "social") return approvals.filter(isSocialMediaPostCard);
     if (cat === "proposals_press") return approvals.filter(isProposalsPressCard);
     return approvals.filter(a => pillCategory(a) === cat);
   };
@@ -2680,8 +2683,8 @@ export default function AdminApprovals() {
         {/* Section Tabs */}
         <div style={{ display:"flex", gap:"0.5rem", marginBottom:"0.75rem", flexWrap:"wrap" as const }}>
           <button onClick={() => setActiveFilter("knowledge")} style={sectionTabStyle(activeFilter === "knowledge", "#4A90D9")}>Knowledge Vault ({approvals.filter(a => !isApprovalCard(a)).length})</button>
-          <button onClick={() => setActiveFilter("approvals")} style={sectionTabStyle(activeFilter === "approvals", "#C2185B")}>Approvals ({approvals.filter(a => isApprovalCard(a)).length})</button>
-          <button onClick={() => setActiveFilter("week")} style={sectionTabStyle(activeFilter === "week", "#0A2342")}>Week View</button>
+          <button onClick={() => setActiveFilter("approvals")} style={sectionTabStyle(activeFilter === "approvals", "#C2185B")}>Approvals ({approvalList.length})</button>
+          <button onClick={() => setActiveFilter("week")} style={sectionTabStyle(activeFilter === "week", "#0A2342")}>Week View ({weekWaiting})</button>
         </div>
 
         {/* Category Filter Tabs — Week View shows its week buttons here instead */}
@@ -2697,7 +2700,7 @@ export default function AdminApprovals() {
         {activeFilter === "week" && <WeekButtons weeks={weeks} selected={shownWeek} onSelect={setWeekChoice} />}
 
         {loading && <div style={{ textAlign:"center" as const, padding:"3rem", color:"rgba(10,35,66,0.4)", fontFamily:"'Montserrat', sans-serif", fontSize:"0.75rem" }}>LOADING...</div>}
-        {!loading && filtered.length === 0 && <div style={{ textAlign:"center" as const, padding:"3rem", color:"rgba(10,35,66,0.3)", fontFamily:"'Inter', sans-serif", fontSize:"0.85rem" }}>{activeFilter === "knowledge" ? "Knowledge Vault is clear — agents are standing by" : activeFilter === "week" ? "No Social Media Post or Accelerator Circle cards yet" : "No items in this category"}</div>}
+        {!loading && filtered.length === 0 && <div style={{ textAlign:"center" as const, padding:"3rem", color:"rgba(10,35,66,0.3)", fontFamily:"'Inter', sans-serif", fontSize:"0.85rem" }}>{activeFilter === "knowledge" ? "Knowledge Vault is clear — agents are standing by" : activeFilter === "week" ? "No Social Media Post cards yet" : "No items in this category"}</div>}
 
         {!loading && (
           <div style={{ display:"flex", flexDirection:"column" as const, gap:"1rem" }}>

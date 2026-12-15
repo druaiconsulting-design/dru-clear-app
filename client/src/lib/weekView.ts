@@ -1,6 +1,6 @@
-// Week View on Approvals (Dec 14, 2026): Social Media Post and Accelerator Circle cards shown one
-// week at a time, Monday to Sunday, by the day each card was made (Central time). Community
-// Connection cards do not follow a weekly theme and stay under their own pill.
+// Week View on Approvals (Dec 14, 2026): the Social Media Post cards, one week at a time, Monday to
+// Sunday, by the day each card was made (Central time). They show here alone, so each card sits in one
+// place. Community Connection and Accelerator Circle cards stay under CC Post.
 import { pillCategory, isProposalsPressCard } from "./pills";
 
 type WeekCard = {
@@ -9,7 +9,6 @@ type WeekCard = {
 };
 
 export function isWeekViewCard(a: WeekCard): boolean {
-  if (a.category === "community_post") return a.division === "Accelerator Circle";
   return pillCategory(a) === "social" && !isProposalsPressCard(a);
 }
 
@@ -33,11 +32,9 @@ const label = (day: string, options: Intl.DateTimeFormatOptions) =>
 export const weekLabel = (monday: string): string => `Week of ${label(monday, { month: "short", day: "numeric" })}`;
 export const dayLabel = (day: string): string => label(day, { weekday: "long", month: "short", day: "numeric" });
 
-// Within a day: Darius King, Ravi Gupta, Amelia Santos, Nia Robinson, the other social cards, then
-// Accelerator Circle.
+// Within a day: Darius King, Ravi Gupta, Amelia Santos, Nia Robinson, then the other social cards.
 const AGENT_ORDER = ["Darius King", "Ravi Gupta", "Amelia Santos", "Nia Robinson"];
 function rank(a: WeekCard): number {
-  if (a.category === "community_post") return AGENT_ORDER.length + 1;
   const i = AGENT_ORDER.indexOf(a.agent_name);
   return i === -1 ? AGENT_ORDER.length : i;
 }
