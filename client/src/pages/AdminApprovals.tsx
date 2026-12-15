@@ -3341,7 +3341,7 @@ export default function AdminApprovals() {
                         {qs.open ? "✕ Close" : hasConversation ? "💬 Continue Conversation" : "? Ask a Question"}
                       </button>
                     )}
-                    <div className={isSocialMediaPostCard(approval) || family === "community" ? "card-actions" : undefined} style={{ display:"flex", gap:"0.5rem", marginLeft:"auto" }}>
+                    <div className={isSocialMediaPostCard(approval) || family === "community" || family === "email" ? "card-actions" : undefined} style={{ display:"flex", gap:"0.5rem", marginLeft:"auto" }}>
                       {isKnowledge && approval.status === "pending" && editingId !== approval.id && (
                         <button onClick={() => handleRead(approval.id)} disabled={saving === approval.id}
                           style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(30,136,229,0.4)", background:"rgba(30,136,229,0.08)", color:"#1E88E5", letterSpacing:"0.06em", opacity:saving === approval.id ? 0.6 : 1 }}>
