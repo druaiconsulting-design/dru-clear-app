@@ -1034,39 +1034,82 @@ async function fetchMarketingData(): Promise<string> {
   }
 }
 
-// Instagram numbers that Make.com reads each morning and saves in social_analytics.
-// Luca and Hyun-Ji receive them next to the platform data, with every figure worked out here.
-async function fetchInstagramBlock(): Promise<string> {
-  const url = process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return 'INSTAGRAM NUMBERS: unavailable right now.';
+// Social numbers that Make.com reads each Monday and saves in social_analytics.
+// Luca and Hyun-Ji receive Instagram and Facebook together in one section next to the platform data,
+// with every figure worked out here. LinkedIn joins this section when its Make scenario exists.
+const SOCIAL_ACCOUNT_LABELS: Record<string, string> = {
+  page_follows: 'followers (total now)',
+  page_media_view: 'views over the last 7 days',
+  page_total_media_view_unique: 'unique viewers (reach) over the last 7 days',
+};
+const SOCIAL_POST_LABELS: Array<[string, string]> = [
+  ['views', 'views'], ['post_media_view', 'views'],
+  ['reach', 'reach'], ['post_total_media_view_unique', 'reach'],
+  ['likes', 'likes'], ['post_reactions', 'reactions'],
+  ['comments', 'comments'],
+  ['shares', 'shares'], ['post_shares', 'shares'],
+  ['saved', 'saves'], ['total_interactions', 'interactions'],
+];
+
+async function fetchSocialPlatformLines(platform: 'Instagram' | 'Facebook', url: string, key: string): Promise<string[]> {
+  const headers = { apikey: key, Authorization: `Bearer ${key}` };
+  const heading = platform.toUpperCase();
+  const dayShift = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10);
   try {
-    const since = new Date(Date.now() - 21 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const res = await fetch(`${url}/rest/v1/social_analytics?platform=eq.Instagram&read_on=gte.${since}&select=scope,post_id,post_label,posted_at,metric,value,period,read_on&order=read_on.desc&limit=2000`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
-    const rows: any[] = await res.json();
-    if (!res.ok || !Array.isArray(rows) || rows.length === 0) return 'INSTAGRAM NUMBERS: none recorded yet.';
-    const latest = rows[0].read_on as string;
-    const dayBefore = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10);
-    const weekEarlier = dayBefore(latest, 7);
-    const account = rows.filter(r => r.scope === 'account');
-    const metrics = [...new Set(account.map(r => r.metric as string))];
-    const lines = [`INSTAGRAM NUMBERS (read from Instagram on ${latest}; use only these numbers):`];
-    for (const m of metrics) {
+    const since = dayShift(new Date().toISOString().slice(0, 10), 21);
+    const accRes = await fetch(`${url}/rest/v1/social_analytics?platform=eq.${platform}&scope=eq.account&read_on=gte.${since}&select=metric,value,period,read_on&order=read_on.desc&limit=500`, { headers });
+    const account: any[] = await accRes.json();
+    if (!accRes.ok || !Array.isArray(account) || account.length === 0) return [`${heading}: no numbers recorded yet.`];
+    const latest = account[0].read_on as string;
+    const weekEarlier = dayShift(latest, 7);
+    const lines = [`${heading} (read on ${latest}):`];
+    for (const m of [...new Set(account.map(r => r.metric as string))]) {
       const now = account.find(r => r.metric === m && r.read_on === latest);
       if (!now) continue;
+      const label = SOCIAL_ACCOUNT_LABELS[m];
       const before = account.find(r => r.metric === m && r.read_on === weekEarlier);
-      lines.push(`${m.replace(/_/g, ' ')}: ${now.value}${now.period ? ` (${now.period})` : ''}${before ? `; read on ${weekEarlier}: ${before.value}` : '; no reading from a week earlier yet'}`);
+      lines.push(`${label || m.replace(/_/g, ' ')}: ${now.value}${!label && now.period ? ` (${now.period})` : ''}${before ? `; read on ${weekEarlier}: ${before.value}` : '; no reading from a week earlier yet'}`);
     }
-    const posts = rows.filter(r => r.scope === 'post' && r.read_on === latest && r.metric === 'views')
-      .sort((a, b) => Number(b.value) - Number(a.value)).slice(0, 5);
-    if (posts.length) {
-      lines.push('Posts with the most views:');
-      for (const r of posts) lines.push(`- ${r.post_label || r.post_id}${r.posted_at ? ` (posted ${String(r.posted_at).slice(0, 10)})` : ''}: ${r.value} views`);
+    const postRes = await fetch(`${url}/rest/v1/social_analytics?platform=eq.${platform}&scope=eq.post&read_on=eq.${latest}&select=post_id,post_label,posted_at,metric,value&limit=1000`, { headers });
+    const postRows: any[] = await postRes.json();
+    const weekStart = Date.parse(dayShift(latest, 7) + 'T00:00:00Z');
+    const posts = new Map<string, { label: string; postedAt: string; values: Record<string, number> }>();
+    for (const r of Array.isArray(postRows) ? postRows : []) {
+      if (!r.posted_at || Date.parse(r.posted_at) < weekStart) continue;
+      const p = posts.get(r.post_id) || { label: r.post_label || r.post_id, postedAt: String(r.posted_at).slice(0, 10), values: {} };
+      p.values[r.metric] = Number(r.value);
+      posts.set(r.post_id, p);
     }
-    return lines.join('\n');
+    const viewsOf = (p: { values: Record<string, number> }) => p.values.views ?? p.values.post_media_view ?? 0;
+    const listed = [...posts.values()].sort((a, b) => viewsOf(b) - viewsOf(a)).slice(0, 15);
+    if (listed.length === 0) {
+      lines.push(`No posts were published in the 7 days before ${latest}.`);
+    } else {
+      lines.push(`Posts published in the 7 days before ${latest}, most views first:`);
+      for (const p of listed) {
+        const parts: string[] = [];
+        const used = new Set<string>();
+        for (const [metric, name] of SOCIAL_POST_LABELS) {
+          if (p.values[metric] === undefined || used.has(name)) continue;
+          used.add(name);
+          parts.push(`${p.values[metric]} ${name}`);
+        }
+        lines.push(`- ${p.label} (posted ${p.postedAt}): ${parts.join(', ')}`);
+      }
+    }
+    return lines;
   } catch {
-    return 'INSTAGRAM NUMBERS: unavailable right now.';
+    return [`${heading}: unavailable right now.`];
   }
+}
+
+async function fetchSocialBlock(): Promise<string> {
+  const url = process.env.VITE_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return 'SOCIAL MEDIA NUMBERS: unavailable right now.';
+  const instagram = await fetchSocialPlatformLines('Instagram', url, key);
+  const facebook = await fetchSocialPlatformLines('Facebook', url, key);
+  return ['SOCIAL MEDIA NUMBERS (Make.com reads these each Monday; use only these numbers):', ...instagram, '', ...facebook].join('\n');
 }
 
 // ─── SEO Data Fetch (Andre) ──────────────────────────────────────────────────
@@ -1224,7 +1267,7 @@ const REAL_PRICING_FACTS = `CONFIRMED REAL PRICING — the only course/diagnosti
 
 async function runLuca(): Promise<string|null> {
   const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
-  const marketingData = (await fetchMarketingData()) + '\n\n' + (await fetchInstagramBlock());
+  const marketingData = (await fetchMarketingData()) + '\n\n' + (await fetchSocialBlock());
   const agentKnowledge = await getAgentKnowledge();
   return await runAgentToCSQ('luca','Luca Romano','Marketing','digital_marketing_briefing','digital_marketing',`${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Luca Romano, Digital Marketing Specialist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}. All objectives point to assessment.druaiconsulting.com.\n\nREAL PLATFORM DATA (use only these numbers):\n${marketingData}\n\nDATA RULES — the real numbers guide everything you write:\n1. Every number comes directly from the data provided above, stated exactly as it appears there.\n2. State the real, precise figures plainly.\n3. If assessments completed = 0 and all stats = 0, open with: \"Platform is pre-traffic. No funnel data to report yet.\" Then give one setup action we can take TODAY to start capturing real data.\n4. If there IS real data, open with a DATA SNAPSHOT block that quotes the exact numbers from above.\n\nAfter your opening (data snapshot or pre-traffic statement), write:\n**Campaign Priority** — One platform to activate or optimize this week, grounded only in what the data shows about traffic source or funnel stage. If no data, recommend the single first campaign to run and why.\n**This Week\'s Action** — One specific move with clear rationale tied only to real numbers or acknowledged gaps.\n\nDo not use \"Briefing\" or \"Brief\" as a heading. Write in first person as Luca.`,'normal',0,null,2000);
 }
@@ -1232,7 +1275,7 @@ async function runHyunJi(): Promise<string|null> {
   const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
   const dayOfWeek=new Date().toLocaleDateString('en-US',{weekday:'long',timeZone:'America/Chicago'});
   const reportType=dayOfWeek==='Monday'?'weekly_recap':'daily_operational';
-  const marketingData = (await fetchMarketingData()) + '\n\n' + (await fetchInstagramBlock());
+  const marketingData = (await fetchMarketingData()) + '\n\n' + (await fetchSocialBlock());
   const agentKnowledge = await getAgentKnowledge();
   const reportInstructions=reportType==='weekly_recap'
     ?`Weekly analytics recap using ONLY the real data provided above. What does the data actually show? What is the week-ahead priority based on real numbers? Set 3 KPI targets.`
