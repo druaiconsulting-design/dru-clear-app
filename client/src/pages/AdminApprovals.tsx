@@ -17,6 +17,7 @@ import TravisApprovedVideo from "../components/TravisApprovedVideo";
 import SendToTravisPanel, { type TravisChoice } from "../components/SendToTravisPanel";
 import { stampItem } from "../lib/stampItem";
 import { isResearchCard, withLinks } from "../lib/researchCards";
+import SlidePreview, { type DeckPreviewStyle } from "../components/SlidePreview";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -827,9 +828,9 @@ export default function AdminApprovals() {
   // Build PDF on Theo's lesson deck cards: the Hub builds the slides and PDF and adds it to the lesson's Resources.
   const [deckBuild, setDeckBuild] = useState<Record<string, { state: "building" | "done" | "failed"; note: string }>>({});
   // Slide pictures on Theo's lesson deck cards: DeAnna picks the slides that get one; the Hub makes it from Theo's visual direction, or she uploads her own.
-  type DeckPicSlide = { number: number; title: string; kind: string; visual: string; picture_url: string | null; layout_applies: boolean; theo_layout: string; layout: string; layout_changed: boolean; positions: { id: string; label: string }[]; position: string };
+  type DeckPicSlide = { number: number; title: string; kind: string; visual: string; picture_url: string | null; layout_applies: boolean; theo_layout: string; layout: string; layout_changed: boolean; positions: { id: string; label: string }[]; position: string; preview_html: string };
   type DeckLayoutOption = { id: string; label: string };
-  const [deckPics, setDeckPics] = useState<Record<string, { open: boolean; loading: boolean; slides: DeckPicSlide[]; layouts: DeckLayoutOption[]; busy: Record<number, string>; error: string }>>({});
+  const [deckPics, setDeckPics] = useState<Record<string, { open: boolean; loading: boolean; slides: DeckPicSlide[]; layouts: DeckLayoutOption[]; preview?: DeckPreviewStyle; busy: Record<number, string>; error: string }>>({});
   const [leadDirection, setLeadDirection]     = useState<Record<string, string>>({});
   const [questions, setQuestions]             = useState<Record<string, QuestionState>>({});
   // Text DeAnna gives Kwame to close a stuck grant draft (needs_your_input),
@@ -1040,7 +1041,7 @@ export default function AdminApprovals() {
       const r = await fetch(`/api/course-deck-picture?approval_id=${encodeURIComponent(approval.id)}`, { headers: { Authorization: `Bearer ${await deckPicToken()}` } });
       const b = await r.json();
       if (!r.ok || !b.ok) throw new Error(b.error || "The slides could not be loaded.");
-      setDeckPics(prev => ({ ...prev, [approval.id]: { open: true, loading: false, slides: b.slides, layouts: b.layouts ?? [], busy: {}, error: "" } }));
+      setDeckPics(prev => ({ ...prev, [approval.id]: { open: true, loading: false, slides: b.slides, layouts: b.layouts ?? [], preview: b.preview, busy: {}, error: "" } }));
     } catch (e) {
       setDeckPics(prev => ({ ...prev, [approval.id]: { open: true, loading: false, slides: [], layouts: [], busy: {}, error: (e as Error).message } }));
     }
@@ -1068,7 +1069,7 @@ export default function AdminApprovals() {
     try {
       const r = await fetch(`/api/course-deck-picture?approval_id=${encodeURIComponent(approval.id)}`, { headers: { Authorization: `Bearer ${await deckPicToken()}` } });
       const b = await r.json();
-      if (r.ok && b.ok) { setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], slides: b.slides, layouts: b.layouts ?? prev[approval.id].layouts, busy: {}, error } })); return; }
+      if (r.ok && b.ok) { setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], slides: b.slides, layouts: b.layouts ?? prev[approval.id].layouts, preview: b.preview ?? prev[approval.id].preview, busy: {}, error } })); return; }
     } catch { /* keep the list as it was */ }
     setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], busy: {}, error } }));
   };
@@ -3451,7 +3452,7 @@ export default function AdminApprovals() {
 
                     {isCourseDeckCard(approval) && deckPics[approval.id]?.open && (
                       <div style={{ marginTop:"0.75rem", padding:"0.85rem", borderRadius:8, background:"rgba(212,175,55,0.06)", border:"1px solid rgba(212,175,55,0.25)" }}>
-                        <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#0A2342", margin:"0 0 0.6rem" }}>Slides — pictures go only on the slides you pick, and each slide's layout is Theo's choice until you change it. Pictures sit on the right until you pick another position. Top and Bottom use a wide picture, so choose the position first, then press Make picture or Remake picture. Press Build PDF afterward.</p>
+                        <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" as const, color:"#0A2342", margin:"0 0 0.6rem" }}>Slides — pictures go only on the slides you pick, and each slide's layout is Theo's choice until you change it. Pictures sit on the right until you pick another position. Top and Bottom use a wide picture, so choose the position first, then press Make picture or Remake picture. Each slide shows a preview; tap it to see it larger. Press Build PDF when you like what you see.</p>
                         {deckPics[approval.id].loading && <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.65rem", color:"rgba(10,35,66,0.6)", margin:0 }}>Loading slides...</p>}
                         {deckPics[approval.id].error && <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.65rem", color:"#C2185B", margin:"0 0 0.6rem" }}>⚠ {deckPics[approval.id].error}</p>}
                         {deckPics[approval.id].slides.map(sl => {
@@ -3490,6 +3491,7 @@ export default function AdminApprovals() {
                                   {sl.picture_url && <button disabled={!!busy} onClick={() => deckPicAction(approval, sl.number, "remove")} style={{ ...btn, opacity: busy ? 0.5 : 1 }}>Remove</button>}
                                   {busy && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", color:"#B8941F", fontWeight:700 }}>{busy}</span>}
                                 </div>
+                                {deckPics[approval.id].preview && sl.preview_html && <SlidePreview style={deckPics[approval.id].preview!} html={sl.preview_html} label={`Slide ${sl.number} preview`} />}
                               </div>
                             </div>
                           );

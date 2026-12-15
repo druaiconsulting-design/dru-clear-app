@@ -179,11 +179,7 @@ function slideHtml(sl: DeckSlide, index: number, total: number, heading: string,
   return `<section class="s light${hp}"><div class="side"></div><h2 class="fit-title">${esc(sl.title)}</h2><div class="rule"></div><ul class="body fit">${items}</ul>${art}${foot}</section>`;
 }
 
-export function deckHtml(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}): string {
-  const pages = deck.slides.map((s, i) => slideHtml(s, i, deck.slides.length, deck.heading, pictures[s.number], normalizeLayout(layouts[s.number] ?? '') || s.layout || 'standard', normalizePosition(positions[s.number] ?? '') || 'right')).join('\n');
-  return `<!doctype html><html><head><meta charset="utf-8">
-<style>
-@font-face { font-family: 'Playfair Display'; font-weight: 700; font-style: normal; src: url(data:font/woff2;base64,${PLAYFAIR_700_WOFF2}) format('woff2'); }
+const DECK_CSS = `@font-face { font-family: 'Playfair Display'; font-weight: 700; font-style: normal; src: url(data:font/woff2;base64,${PLAYFAIR_700_WOFF2}) format('woff2'); }
 @font-face { font-family: 'Inter'; font-weight: 400; font-style: normal; src: url(data:font/woff2;base64,${INTER_400_WOFF2}) format('woff2'); }
 @font-face { font-family: 'Inter'; font-weight: 600; font-style: normal; src: url(data:font/woff2;base64,${INTER_600_WOFF2}) format('woff2'); }
 @page { size: 1280px 720px; margin: 0; }
@@ -287,10 +283,25 @@ h1, h2 { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; line
 .knl .num { color: #0A2342; }
 .stmtl .num, .stepsl .num, .cmpl .num { color: #D4AF37; }
 .stmtl .num { color: #FFFFFF; }
-.num { position: absolute; right: 56px; bottom: 24px; font-size: 14px; font-weight: 600; color: #D4AF37; }
+.num { position: absolute; right: 56px; bottom: 24px; font-size: 14px; font-weight: 600; color: #D4AF37; }`;
+
+function deckSections(deck: Deck, pictures: Record<number, string>, layouts: Record<number, string>, positions: Record<number, string>): string[] {
+  return deck.slides.map((s, i) => slideHtml(s, i, deck.slides.length, deck.heading, pictures[s.number], normalizeLayout(layouts[s.number] ?? '') || s.layout || 'standard', normalizePosition(positions[s.number] ?? '') || 'right'));
+}
+
+export function deckHtml(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}): string {
+  return `<!doctype html><html><head><meta charset="utf-8">
+<style>
+${DECK_CSS}
 </style></head><body>
-${pages}
+${deckSections(deck, pictures, layouts, positions).join('\n')}
 </body></html>`;
+}
+
+// The same slides as separate pieces, for the small previews in the Hub: one style sheet, one fitting script and
+// each slide's markup, so a preview is drawn the way Build PDF draws it.
+export function deckPreview(deck: Deck, pictures: Record<number, string> = {}, layouts: Record<number, string> = {}, positions: Record<number, string> = {}): { css: string; fit: string; slides: string[] } {
+  return { css: DECK_CSS, fit: FIT_SCRIPT, slides: deckSections(deck, pictures, layouts, positions) };
 }
 
 // Runs in the page. Body text steps down until it fits its space; a title steps down until it holds to two lines.

@@ -1,6 +1,6 @@
 // api/course-deck-picture.ts
 // The pictures and layouts on a lesson deck's slides, from Theo Nguyen's deck card on the Approvals page.
-//   GET  ?approval_id=…                              -> every slide on the card with its visual direction and its picture (if any)
+//   GET  ?approval_id=…                              -> every slide on the card with its visual direction, its picture (if any) and its preview
 //   POST {action:'make',   approval_id, slide}       -> the Hub makes a picture from that slide's visual direction
 //   POST {action:'upload', approval_id, slide, data_url} -> DeAnna's own picture for that slide
 //   POST {action:'remove', approval_id, slide}       -> takes the picture off that slide
@@ -14,7 +14,7 @@ import { createClient } from '@supabase/supabase-js';
 import { logActivity } from './_lib/hubShared.js';
 import { makePicture, parseDataUrl } from './_lib/studioImages.js';
 import { loadDeckCard, listPictures, savePicture, removePicture, loadLayouts, saveLayout, loadPositions, savePosition, DECK_BUCKET } from './_lib/courseDeckPictures.js';
-import { LAYOUTS, normalizeLayout, normalizePosition, positionsFor } from './_lib/courseDeckPdf.js';
+import { LAYOUTS, deckPreview, normalizeLayout, normalizePosition, positionsFor } from './_lib/courseDeckPdf.js';
 
 export const config = { maxDuration: 120 };
 
@@ -50,9 +50,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const urlByPath = new Map(signed.map(s => [s.path, s.signedUrl]));
       const chosen = await loadLayouts(sb, lesson.id);
       const placed = await loadPositions(sb, lesson.id);
+      const pictureUrls: Record<number, string> = {};
+      for (const [n, p] of pics) { const url = urlByPath.get(p.path); if (url) pictureUrls[n] = url; }
+      const preview = deckPreview(deck, pictureUrls, chosen, placed);
       res.status(200).json({
         ok: true,
         layouts: LAYOUTS,
+        preview: { css: preview.css, fit: preview.fit },
         slides: deck.slides.map((s, i) => {
           const p = pics.get(s.number);
           const positions = positionsFor(s, i);
@@ -62,6 +66,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             theo_layout: s.layout || 'standard',
             layout: chosen[s.number] || s.layout || 'standard',
             layout_changed: !!chosen[s.number],
+            preview_html: preview.slides[i],
             positions,
             position: positions.some(o => o.id === placed[s.number]) ? placed[s.number] : 'right',
           };
