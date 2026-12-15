@@ -40,6 +40,19 @@ export async function loadDeckCard(sb: SupabaseClient, approvalId: string): Prom
   return { ok: true, card: { cardText, deck, moduleNumber, lessonNumber, lesson } };
 }
 
+// Reads the newest copy of a saved file. Storage keeps a quick-access copy of a file for up to an hour, so a plain
+// download can hand back what was there before the last save. A one-time address skips that copy.
+// Gives null when the file does not exist, and stops with an error when it exists and cannot be read, so a save
+// never starts from an empty list by mistake.
+async function readNewest(sb: SupabaseClient, path: string): Promise<Response | null> {
+  const { data, error } = await sb.storage.from(DECK_BUCKET).createSignedUrl(path, 60);
+  if (error && /not.?found/i.test(error.message)) return null;
+  if (error || !data) throw new Error(`A saved slide file could not be read: ${error?.message || path}`);
+  const res = await fetch(`${data.signedUrl}&cacheNonce=${Date.now()}-${Math.random().toString(36).slice(2)}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`A saved slide file could not be read (${res.status}). Try again.`);
+  return res;
+}
+
 export const picturePrefix = (lessonId: string, slide: number) => `${lessonId}/slide-${slide}.`;
 
 // The stored pictures for a lesson, by slide number.
@@ -76,7 +89,7 @@ export async function loadPictureDataUrls(sb: SupabaseClient, lessonId: string, 
   const out: Record<number, string> = {};
   for (const [slide, f] of await listPictures(sb, lessonId)) {
     if (!validSlides.has(slide)) continue;
-    const { data } = await sb.storage.from(DECK_BUCKET).download(f.path);
+    const data = await readNewest(sb, f.path);
     if (!data) continue;
     out[slide] = `data:${f.mime};base64,${Buffer.from(await data.arrayBuffer()).toString('base64')}`;
   }
@@ -86,7 +99,7 @@ export async function loadPictureDataUrls(sb: SupabaseClient, lessonId: string, 
 // DeAnna's layout choices for a lesson's slides, by slide number. A slide that has no entry uses the layout Theo wrote.
 // They are kept in one small file beside the pictures: <lesson id>/layouts.json.
 export async function loadLayouts(sb: SupabaseClient, lessonId: string): Promise<Record<number, string>> {
-  const { data } = await sb.storage.from(DECK_BUCKET).download(`${lessonId}/layouts.json`);
+  const data = await readNewest(sb, `${lessonId}/layouts.json`);
   if (!data) return {};
   try {
     const raw = JSON.parse(await data.text());
@@ -111,7 +124,7 @@ export async function saveLayout(sb: SupabaseClient, lessonId: string, slide: nu
 // DeAnna's picture positions for a lesson's slides, by slide number. A slide that has no entry has its picture on the right.
 // They are kept in one small file beside the pictures: <lesson id>/positions.json.
 export async function loadPositions(sb: SupabaseClient, lessonId: string): Promise<Record<number, string>> {
-  const { data } = await sb.storage.from(DECK_BUCKET).download(`${lessonId}/positions.json`);
+  const data = await readNewest(sb, `${lessonId}/positions.json`);
   if (!data) return {};
   try {
     const raw = JSON.parse(await data.text());

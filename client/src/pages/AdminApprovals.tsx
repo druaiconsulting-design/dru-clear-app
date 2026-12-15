@@ -1056,6 +1056,8 @@ export default function AdminApprovals() {
   const deckPicAction = async (approval: Approval, slide: number, action: "make" | "upload" | "remove" | "layout" | "position", dataUrl?: string, layout?: string, position?: string): Promise<void> => {
     const label = action === "make" ? "Making picture..." : action === "upload" || action === "layout" || action === "position" ? "Saving..." : "Removing...";
     setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], busy: { ...prev[approval.id].busy, [slide]: label }, error: "" } }));
+    // Clears this slide's own status, so a save finishing here leaves another slide's work showing.
+    const others = (busy: Record<number, string>): Record<number, string> => Object.fromEntries(Object.entries(busy).filter(([k]) => Number(k) !== slide));
     let error = "";
     try {
       const r = await fetch("/api/course-deck-picture", {
@@ -1069,9 +1071,9 @@ export default function AdminApprovals() {
     try {
       const r = await fetch(`/api/course-deck-picture?approval_id=${encodeURIComponent(approval.id)}`, { headers: { Authorization: `Bearer ${await deckPicToken()}` } });
       const b = await r.json();
-      if (r.ok && b.ok) { setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], slides: b.slides, layouts: b.layouts ?? prev[approval.id].layouts, preview: b.preview ?? prev[approval.id].preview, busy: {}, error } })); return; }
+      if (r.ok && b.ok) { setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], slides: b.slides, layouts: b.layouts ?? prev[approval.id].layouts, preview: b.preview ?? prev[approval.id].preview, busy: others(prev[approval.id].busy), error } })); return; }
     } catch { /* keep the list as it was */ }
-    setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], busy: {}, error } }));
+    setDeckPics(prev => ({ ...prev, [approval.id]: { ...prev[approval.id], busy: others(prev[approval.id].busy), error } }));
   };
 
   const uploadDeckPic = (approval: Approval, slide: number, file: File | undefined): void => {
@@ -3457,6 +3459,8 @@ export default function AdminApprovals() {
                         {deckPics[approval.id].error && <p style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.65rem", color:"#C2185B", margin:"0 0 0.6rem" }}>⚠ {deckPics[approval.id].error}</p>}
                         {deckPics[approval.id].slides.map(sl => {
                           const busy = deckPics[approval.id].busy[sl.number];
+                          // One save at a time, so two layout or position saves cannot overwrite each other.
+                          const saving = Object.values(deckPics[approval.id].busy).includes("Saving...");
                           const btn = { fontFamily:"'Montserrat', sans-serif", fontSize:"0.58rem", fontWeight:700, padding:"0.35rem 0.75rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(10,35,66,0.25)", background:"#FFFFFF", color:"#0A2342" } as const;
                           return (
                             <div key={sl.number} style={{ display:"flex", gap:"0.75rem", alignItems:"flex-start", padding:"0.6rem 0", borderTop:"1px solid rgba(10,35,66,0.08)" }}>
@@ -3469,7 +3473,7 @@ export default function AdminApprovals() {
                                 {sl.layout_applies && (
                                   <div style={{ display:"flex", gap:"0.4rem", alignItems:"center", margin:"0 0 0.5rem", flexWrap:"wrap" as const }}>
                                     <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#0A2342" }}>Layout</span>
-                                    <select value={sl.layout} disabled={!!busy} onChange={e => deckPicAction(approval, sl.number, "layout", undefined, e.target.value === sl.theo_layout ? "" : e.target.value)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", padding:"0.3rem 0.5rem", borderRadius:6, border:"1px solid rgba(10,35,66,0.25)", background:"#FFFFFF", color:"#0A2342" }}>
+                                    <select value={sl.layout} disabled={!!busy || saving} onChange={e => deckPicAction(approval, sl.number, "layout", undefined, e.target.value === sl.theo_layout ? "" : e.target.value)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", padding:"0.3rem 0.5rem", borderRadius:6, border:"1px solid rgba(10,35,66,0.25)", background:"#FFFFFF", color:"#0A2342" }}>
                                       {deckPics[approval.id].layouts.map(o => <option key={o.id} value={o.id}>{o.label}{o.id === sl.theo_layout ? " (Theo's choice)" : ""}</option>)}
                                     </select>
                                     {sl.layout === "full-picture" && !sl.picture_url && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", color:"#C2185B" }}>Needs a picture, or it builds as Standard.</span>}
@@ -3477,7 +3481,7 @@ export default function AdminApprovals() {
                                 )}
                                 <div style={{ display:"flex", gap:"0.4rem", alignItems:"center", margin:"0 0 0.5rem", flexWrap:"wrap" as const }}>
                                   <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:700, color:"#0A2342" }}>Picture position</span>
-                                  <select aria-label={`Picture position for slide ${sl.number}`} value={sl.position} disabled={!!busy || (sl.layout_applies && sl.layout === "full-picture")} onChange={e => deckPicAction(approval, sl.number, "position", undefined, undefined, e.target.value)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", padding:"0.3rem 0.5rem", borderRadius:6, border:"1px solid rgba(10,35,66,0.25)", background:"#FFFFFF", color:"#0A2342" }}>
+                                  <select aria-label={`Picture position for slide ${sl.number}`} value={sl.position} disabled={!!busy || saving || (sl.layout_applies && sl.layout === "full-picture")} onChange={e => deckPicAction(approval, sl.number, "position", undefined, undefined, e.target.value)} style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", padding:"0.3rem 0.5rem", borderRadius:6, border:"1px solid rgba(10,35,66,0.25)", background:"#FFFFFF", color:"#0A2342" }}>
                                     {sl.positions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
                                   </select>
                                   {sl.layout_applies && sl.layout === "full-picture" && <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", color:"rgba(10,35,66,0.6)" }}>Full picture covers the whole slide.</span>}
