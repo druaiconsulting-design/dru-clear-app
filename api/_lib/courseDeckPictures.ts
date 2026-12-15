@@ -1,12 +1,12 @@
 // api/_lib/courseDeckPictures.ts
 // Pictures for the slides of a lesson's deck. DeAnna picks which slides get one on Theo's deck card:
-// the Hub makes it from Theo's visual direction for that slide, or she uploads her own. Pictures sit in the
+// the Hub makes it from the slide's title and words, or she uploads her own. Pictures sit in the
 // private course-decks folder, one file per slide: <lesson id>/slide-<number>.<jpg|png|webp>. A picture is tied
 // to the slide's number. Build PDF reads them from there.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseDeck, normalizeLayout, normalizePosition } from './courseDeckPdf.js';
-import type { Deck } from './courseDeckPdf.js';
+import type { Deck, DeckSlide } from './courseDeckPdf.js';
 
 export const DECK_BUCKET = 'course-decks';
 const COURSE_ID = 'confusion_to_confidence';
@@ -51,6 +51,19 @@ async function readNewest(sb: SupabaseClient, path: string): Promise<Response | 
   const res = await fetch(`${data.signedUrl}&cacheNonce=${Date.now()}-${Math.random().toString(36).slice(2)}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`A saved slide file could not be read (${res.status}). Try again.`);
   return res;
+}
+
+// The request the Hub sends for a slide's picture (DeAnna's wording, Dec 14, 2026): the slide's title and words,
+// in the editorial illustration style she chose. The last line shapes the picture for the space it goes in.
+export function pictureRequest(slide: DeckSlide, wide: boolean): string {
+  const words = slide.lines.map(l => l.replace(/^(left|right)\s*:\s*/i, '').replace(/[\s.;]+$/, '')).filter(Boolean).join('; ');
+  return [
+    `An editorial illustration about ${slide.title}${words ? `: ${words}` : ''}.`,
+    'A rich, layered scene with symbolic objects that show this idea in its own way. Deep navy background, warm glowing light and strong contrast. Colors: navy #0A2342, gold #D4AF37 and magenta #C2185B. The scene is pure imagery, and the slide carries all the words.',
+    wide
+      ? 'The frame is a very wide banner, and the scene spreads across its full width.'
+      : 'The subject sits in the middle of a tall portrait frame.',
+  ].join('\n');
 }
 
 export const picturePrefix = (lessonId: string, slide: number) => `${lessonId}/slide-${slide}.`;

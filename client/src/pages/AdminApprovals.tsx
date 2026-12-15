@@ -827,7 +827,7 @@ export default function AdminApprovals() {
   const logoBusy = useRef(false);
   // Build PDF on Theo's lesson deck cards: the Hub builds the slides and PDF and adds it to the lesson's Resources.
   const [deckBuild, setDeckBuild] = useState<Record<string, { state: "building" | "done" | "failed"; note: string }>>({});
-  // Slide pictures on Theo's lesson deck cards: DeAnna picks the slides that get one; the Hub makes it from Theo's visual direction, or she uploads her own.
+  // Slide pictures on Theo's lesson deck cards: DeAnna picks the slides that get one; the Hub makes it from the slide's title and words, or she uploads her own.
   type DeckPicSlide = { number: number; title: string; kind: string; visual: string; picture_url: string | null; layout_applies: boolean; theo_layout: string; layout: string; layout_changed: boolean; positions: { id: string; label: string }[]; position: string; preview_html: string; picture_fit: string };
   type DeckLayoutOption = { id: string; label: string };
   const [deckPics, setDeckPics] = useState<Record<string, { open: boolean; loading: boolean; slides: DeckPicSlide[]; layouts: DeckLayoutOption[]; preview?: DeckPreviewStyle; busy: Record<number, string>; error: string }>>({});
@@ -3494,7 +3494,7 @@ export default function AdminApprovals() {
                                   </select>
                                 </div>
                                 <div style={{ display:"flex", gap:"0.4rem", flexWrap:"wrap" as const, alignItems:"center" }}>
-                                  <button disabled={!!busy || !sl.visual} onClick={() => deckPicAction(approval, sl.number, "make")} style={{ ...btn, opacity: busy || !sl.visual ? 0.5 : 1 }}>{sl.picture_url ? "Remake picture" : "Make picture"}</button>
+                                  <button disabled={!!busy} onClick={() => deckPicAction(approval, sl.number, "make")} style={{ ...btn, opacity: busy ? 0.5 : 1 }}>{sl.picture_url ? "Remake picture" : "Make picture"}</button>
                                   <label style={{ ...btn, opacity: busy ? 0.5 : 1 }}>
                                     Upload my own
                                     <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!!busy} style={{ display:"none" }} onChange={e => { uploadDeckPic(approval, sl.number, e.target.files?.[0]); e.target.value = ""; }} />

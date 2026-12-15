@@ -1,7 +1,7 @@
 // api/course-deck-picture.ts
 // The pictures and layouts on a lesson deck's slides, from Theo Nguyen's deck card on the Approvals page.
 //   GET  ?approval_id=…                              -> every slide on the card with its visual direction, its picture (if any) and its preview
-//   POST {action:'make',   approval_id, slide}       -> the Hub makes a picture from that slide's visual direction
+//   POST {action:'make',   approval_id, slide}       -> the Hub makes a picture from that slide's title and words
 //   POST {action:'upload', approval_id, slide, data_url} -> DeAnna's own picture for that slide
 //   POST {action:'remove', approval_id, slide}       -> takes the picture off that slide
 //   POST {action:'layout', approval_id, slide, layout} -> DeAnna's layout for that slide (empty = back to Theo's choice)
@@ -14,7 +14,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { logActivity } from './_lib/hubShared.js';
 import { makePicture, parseDataUrl } from './_lib/studioImages.js';
-import { loadDeckCard, listPictures, savePicture, removePicture, loadLayouts, saveLayout, loadPositions, savePosition, loadFits, saveFit, DECK_BUCKET } from './_lib/courseDeckPictures.js';
+import { loadDeckCard, listPictures, savePicture, removePicture, loadLayouts, saveLayout, loadPositions, savePosition, loadFits, saveFit, pictureRequest, DECK_BUCKET } from './_lib/courseDeckPictures.js';
 import { LAYOUTS, deckPreview, normalizeLayout, normalizePosition, positionsFor } from './_lib/courseDeckPdf.js';
 
 export const config = { maxDuration: 120 };
@@ -123,20 +123,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (action === 'make') {
-      const direction = slide.visual.trim();
-      if (!direction) { res.status(422).json({ error: `Slide ${slideNo} has no visual direction on the card, so there is nothing to make the picture from.` }); return; }
       const layout = (await loadLayouts(sb, lesson.id))[slideNo] || slide.layout;
       const position = (await loadPositions(sb, lesson.id))[slideNo];
       const wide = (position === 'top' || position === 'bottom') && layout !== 'full-picture'
         && positionsFor(slide, deck.slides.indexOf(slide)).some(o => o.id === position);
-      const prompt = [
-        `An illustration for a slide titled "${slide.title}" in a leadership course.`,
-        `Visual direction from the presentation designer: ${direction}`,
-        'Style: clean, modern editorial illustration with a calm, professional feel. Brand colors: navy #0A2342, gold #D4AF37 and magenta #C2185B on a soft light background.',
-        'The picture holds no words, letters, numbers or logos, because the slide carries the text. ' + (wide
-          ? 'The frame is a very wide banner, and the scene spreads across its full width.'
-          : 'The subject sits in the middle of a tall portrait frame.'),
-      ].join('\n');
+      const prompt = pictureRequest(slide, wide);
       const cfg = { url: SUPABASE_URL, serviceKey: SERVICE_KEY };
       const made = await makePicture(cfg, { prompt, size: wide ? WIDE_SIZE : TALL_SIZE, quality: 'medium', refs: [], projectId: null, action: 'course slide picture', detail: `Module ${moduleNumber} Lesson ${lessonNumber} Slide ${slideNo}` });
       if (!made.ok) { res.status(502).json({ error: made.error }); return; }
