@@ -341,3 +341,12 @@
     user-select: none;
   }
 }
+
+/* Approvals cards on a phone (Dec 14, 2026): each link box sits under its label, and the card buttons
+   on Social Media Post and CC Post cards sit four to a row, so nothing runs past the card. */
+@media (max-width: 767px) {
+  .media-row { flex-direction: column; align-items: stretch !important; gap: 0.25rem !important; }
+  .media-row > input { flex: none !important; width: 100%; min-width: 0; box-sizing: border-box; }
+  .card-actions { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+  .card-actions > button { min-width: 0; padding-left: 0.2rem !important; padding-right: 0.2rem !important; }
+}

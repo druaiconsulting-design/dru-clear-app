@@ -3015,7 +3015,7 @@ export default function AdminApprovals() {
                       <div style={{ background:"rgba(10,35,66,0.02)", border:"1px solid rgba(10,35,66,0.08)", borderRadius:8, padding:"0.75rem 1rem" }}>
                         <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, marginBottom:"0.625rem", margin:"0 0 0.625rem" }}>Media · Optional</p>
                         <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.4rem" }}>
-                          <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
+                          <div className="media-row" style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
                             <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(10,35,66,0.45)", minWidth:100, flexShrink:0 }}>Bunny MP4 URL{isMulti ? " (LinkedIn + FB)" : ""}</span>
                             <input
                               type="text"
@@ -3029,7 +3029,7 @@ export default function AdminApprovals() {
                             <VideoUploadButton accent="#0A2342" title={(approval.agent_name || "Social") + " video " + new Date().toISOString().slice(0,10)} onUrl={url => setMediaUrl(approval.id, 'video_url', url)} />
                           </div>
                           {isMulti && (<>
-                            <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
+                            <div className="media-row" style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
                               <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(194,24,91,0.7)", minWidth:100, flexShrink:0 }}>IG Reel URL (9:16)</span>
                               <input
                                 type="text"
@@ -3044,7 +3044,7 @@ export default function AdminApprovals() {
                           </div>
                           </>)}
                           {(isMulti || approval.platform === 'Facebook') && (<>
-                            <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
+                            <div className="media-row" style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
                               <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(24,119,242,0.8)", minWidth:100, flexShrink:0 }}>FB Reel · 9:16 vertical only · 1080×1920</span>
                               <input
                                 type="text"
@@ -3058,7 +3058,7 @@ export default function AdminApprovals() {
                             <VideoUploadButton accent="#1877F2" title={(approval.agent_name || "Social") + " video " + new Date().toISOString().slice(0,10)} onUrl={url => setMediaUrl(approval.id, 'facebook_reel_url', url)} />
                           </div>
                           </>)}
-                          <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
+                          <div className="media-row" style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
                             <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(10,35,66,0.45)", minWidth:100, flexShrink:0 }}>Image URL</span>
                             <input
                               type="text"
@@ -3086,7 +3086,7 @@ export default function AdminApprovals() {
                       <div style={{ background:"rgba(10,35,66,0.02)", border:"1px solid rgba(10,35,66,0.08)", borderRadius:8, padding:"0.75rem 1rem" }}>
                         <p style={{ fontFamily:"'Montserrat', sans-serif", color:"rgba(212,175,55,0.8)", fontSize:"0.58rem", fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase" as const, margin:"0 0 0.625rem" }}>Media · Optional</p>
                         <div style={{ display:"flex", flexDirection:"column" as const, gap:"0.4rem" }}>
-                          <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
+                          <div className="media-row" style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
                             <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(10,35,66,0.45)", minWidth:100, flexShrink:0 }}>Video URL</span>
                             <input
                               type="text"
@@ -3099,7 +3099,7 @@ export default function AdminApprovals() {
                           <div style={{ marginBottom:"0.2rem" }}>
                             <VideoUploadButton accent="#0A2342" title={(approval.agent_name || "Community") + " video " + new Date().toISOString().slice(0,10)} onUrl={url => setMediaUrl(approval.id, 'video_url', url)} />
                           </div>
-                          <div style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
+                          <div className="media-row" style={{ display:"flex", alignItems:"center", gap:"0.625rem" }}>
                             <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.6rem", fontWeight:600, color:"rgba(10,35,66,0.45)", minWidth:100, flexShrink:0 }}>Image URL</span>
                             <input
                               type="text"
@@ -3341,7 +3341,7 @@ export default function AdminApprovals() {
                         {qs.open ? "✕ Close" : hasConversation ? "💬 Continue Conversation" : "? Ask a Question"}
                       </button>
                     )}
-                    <div style={{ display:"flex", gap:"0.5rem", marginLeft:"auto" }}>
+                    <div className={isSocialMediaPostCard(approval) || family === "community" ? "card-actions" : undefined} style={{ display:"flex", gap:"0.5rem", marginLeft:"auto" }}>
                       {isKnowledge && approval.status === "pending" && editingId !== approval.id && (
                         <button onClick={() => handleRead(approval.id)} disabled={saving === approval.id}
                           style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, padding:"0.45rem 1.25rem", borderRadius:6, cursor:"pointer", border:"1px solid rgba(30,136,229,0.4)", background:"rgba(30,136,229,0.08)", color:"#1E88E5", letterSpacing:"0.06em", opacity:saving === approval.id ? 0.6 : 1 }}>
