@@ -5,6 +5,8 @@
 //   {"posted":true}            the post went up
 //   post_failed: <reason>      the platform refused it
 //   anything else / no answer  not confirmed
+// A LinkedIn post goes to DeAnna's profile and to the DRU AI Consulting Page as two separate calls
+// (linkedin_target is 'profile' or 'page'), so each one is confirmed, and retried, on its own.
 // Results are saved on the approvals row (post_results). The card is marked approved (or posted,
 // when it was scheduled) when every selected platform confirms, and Darius King's and Nia Robinson's
 // posts then move to Archived. Otherwise it goes back to pending. Publishing again skips what
@@ -48,11 +50,18 @@ export function unitsFor(platform: Platform, body: any): Unit[] {
     const text = body.linkedin_content || body.content || ''
     if (!clean(text)) return [unit('text', 'post', {}, 'There is no LinkedIn text on this card.')]
     const base = { linkedin_content: text, post_content: text }
-    const units: Unit[] = []
-    if (image) units.push(unit('photo', 'photo post', { ...base, image_url: image }))
-    if (video) units.push(unit('video', 'video post', { ...base, video_url: video }))
-    if (!units.length) units.push(unit('text', 'text post', base))
-    return units
+    const posts: { kind: string; label: string; fields: Record<string, string> }[] = []
+    if (image) posts.push({ kind: 'photo', label: 'photo post', fields: { ...base, image_url: image } })
+    if (video) posts.push({ kind: 'video', label: 'video post', fields: { ...base, video_url: video } })
+    if (!posts.length) posts.push({ kind: 'text', label: 'text post', fields: base })
+    // The profile key is the one used before the Page was added, so earlier results still count.
+    return posts.flatMap(({ kind, label, fields }) => {
+      const what = posts.length > 1 ? ` ${label}` : ''
+      return [
+        unit(kind, `profile${what}`, { ...fields, linkedin_target: 'profile' }),
+        unit(`${kind}_page`, `Page${what}`, { ...fields, linkedin_target: 'page' }),
+      ]
+    })
   }
 
   if (platform === 'Facebook') {
@@ -110,7 +119,9 @@ async function sendToMake(url: string, payload: Record<string, unknown>): Promis
 // One line per platform, built from the results of its posts.
 function platformEntry(units: Unit[], items: Record<string, Entry>): Entry {
   const found = units.map(u => ({ u, r: items[u.key] }))
-  if (found.every(f => f.r?.state === 'posted')) return entry('posted')
+  if (found.every(f => f.r?.state === 'posted')) {
+    return entry('posted', units.some(u => u.fields.linkedin_target === 'page') ? 'profile and Page' : '')
+  }
   const state: State = found.some(f => f.r?.state === 'failed') ? 'failed'
     : found.some(f => f.r?.state === 'sending') ? 'sending' : 'unconfirmed'
   const detail = units.length === 1

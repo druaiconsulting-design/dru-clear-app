@@ -79,7 +79,7 @@ function PostResultsBox({ approval }: { approval: Approval }) {
         {rows.map(([platform, r]) => {
           const state = r.state === "sending" && !busy ? "unconfirmed" : r.state;
           const color = state === "posted" ? "#2E7D32" : state === "failed" ? "#C2185B" : "#8A6D0B";
-          const line = state === "posted" ? `✓ ${platform}: posted`
+          const line = state === "posted" ? `✓ ${platform}: posted${r.detail ? ` (${r.detail})` : ""}`
             : state === "sending" ? `… ${platform}: posting`
             : state === "failed" ? `✕ ${platform}: failed. ${r.detail}`
             : `? ${platform}: not confirmed. Check the ${platform} page before publishing again. ${r.detail}`;
@@ -2998,7 +2998,7 @@ export default function AdminApprovals() {
                                 onChange={() => togglePlatform(approval.id, platform)}
                                 style={{ accentColor: PLATFORM_COLORS[platform], width:14, height:14 }}
                               />
-                              <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, color: checked ? PLATFORM_COLORS[platform] : "rgba(10,35,66,0.3)", transition:"color 0.15s" }}>{platform}</span>
+                              <span style={{ fontFamily:"'Montserrat', sans-serif", fontSize:"0.62rem", fontWeight:700, color: checked ? PLATFORM_COLORS[platform] : "rgba(10,35,66,0.3)", transition:"color 0.15s" }}>{platform === 'LinkedIn' ? 'LinkedIn (profile + Page)' : platform}</span>
                             </label>
                           );
                         })}
