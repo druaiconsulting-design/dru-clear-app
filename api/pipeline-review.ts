@@ -118,6 +118,23 @@ async function runPipelineReview(): Promise<{ reviewed: number; new_issues: numb
 
   for (const item of items) {
     try {
+      // Ravi designs the social post graphics. DeAnna decided (Dec 20, 2026) that nothing from his work
+      // belongs in Business Outlook Corrections, so his items are marked reviewed with no issues and Raymond never reads them.
+      if (item.agent_id === 'ravi') {
+        await updateCSQ(item.id, {
+          raymond_reviewed: true,
+          raymond_notes: '',
+          raymond_priority: 'normal',
+          raymond_action: 'no_issue',
+          travis_notes: '',
+          priya_notes: '',
+          pipeline_approved_at: new Date().toISOString(),
+          status: 'pipeline_approved',
+          priority: 'normal',
+        });
+        console.log(`[pipeline-review] Approved: ${item.agent_name} (design work, not reviewed for Business Outlook Corrections)`);
+        continue;
+      }
       const paragraphs = stripAudit(item.raw_output ?? '').split(/\n{2,}/).map(p => p.trim()).filter(p => p.length > 0).slice(0, 60);
       const numbered = paragraphs.map((p, i) => `[${i + 1}] ${p}`).join('\n\n').slice(0, 20000);
       const past = await getPastIssues(item.agent_name);
