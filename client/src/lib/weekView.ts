@@ -39,10 +39,10 @@ function rank(a: WeekCard): number {
   return i === -1 ? AGENT_ORDER.length : i;
 }
 
-// Monday first, Sunday last.
+// Newest day on top: Sunday first, Monday last.
 export function sortWeekCards<T extends WeekCard>(cards: T[]): T[] {
   return [...cards].sort((a, b) =>
-    cardDay(a).localeCompare(cardDay(b)) ||
+    cardDay(b).localeCompare(cardDay(a)) ||
     rank(a) - rank(b) ||
     a.created_at.localeCompare(b.created_at));
 }

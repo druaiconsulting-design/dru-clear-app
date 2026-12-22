@@ -2511,11 +2511,11 @@ export default function AdminApprovals() {
 
   const liveIds    = new Set(approvals.map(a => a.id));
   const weekCards  = [...approvals, ...weekScheduled.filter(a => !liveIds.has(a.id))].filter(isWeekViewCard);
-  const weeks      = [...new Set(weekCards.map(cardWeek))].sort()
+  const weeks      = [...new Set(weekCards.map(cardWeek))].sort().reverse()
     .map(monday => ({ monday, waiting: weekCards.filter(a => cardWeek(a) === monday && a.status === "pending").length }));
   // Opens on the oldest week that still has cards waiting.
   const shownWeek  = weeks.some(w => w.monday === weekChoice) ? weekChoice
-    : (weeks.find(w => w.waiting > 0) ?? weeks[weeks.length - 1])?.monday ?? null;
+    : ([...weeks].reverse().find(w => w.waiting > 0) ?? weeks[0])?.monday ?? null;
   const toggleRow  = (id: string) => setOpenRows(prev => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
