@@ -1,5 +1,6 @@
 import { useState } from "react";
 import AdminLayout from "../components/AdminLayout";
+import { PdfUploadButton } from "../components/SocialUploadButtons";
 import { supabase } from "../lib/supabase";
 
 export default function AdminWeekly() {
@@ -9,6 +10,7 @@ export default function AdminWeekly() {
   const [publishing,  setPublishing]  = useState(false);
   const [published,   setPublished]   = useState(false);
   const [error,       setError]       = useState("");
+  const [uploadKey,   setUploadKey]   = useState(0); // clears the upload note after publishing
 
   const handlePublish = async () => {
     if (!pdfTitle.trim() || !pdfWeekOf.trim() || !pdfUrl.trim()) {
@@ -50,6 +52,7 @@ export default function AdminWeekly() {
       }
 
       setPublished(true);
+      setUploadKey(k => k + 1);
       setPdfTitle(""); setPdfWeekOf(""); setPdfUrl("");
       setTimeout(() => setPublished(false), 5000);
     } catch (err) {
@@ -73,7 +76,7 @@ export default function AdminWeekly() {
         {/* Header */}
         <div style={{ marginBottom: "2rem" }}>
           <h1 style={{ fontFamily: "'Playfair Display', serif", color: "#0A2342", fontSize: "2rem", fontWeight: 700, lineHeight: 1.2, marginBottom: "0.25rem" }}>
-            Bi-Weekly Resources PDF
+            Bi-Weekly ACC PDF
           </h1>
           <p style={{ color: "rgba(10,35,66,0.45)", fontFamily: "'Inter', sans-serif", fontSize: "0.8rem" }}>
             Publish bi-weekly framework PDFs visible to Accelerator members on the Resources page
@@ -89,7 +92,7 @@ export default function AdminWeekly() {
             </p>
           </div>
           <p style={{ fontFamily: "'Inter', sans-serif", color: "rgba(10,35,66,0.45)", fontSize: "0.72rem", marginBottom: "1.5rem", lineHeight: 1.5 }}>
-            Upload the PDF to the <code style={{ background: "rgba(10,35,66,0.06)", padding: "1px 5px", borderRadius: 3 }}>acc-weekly-pdfs</code> bucket, use "Get URL" (pick an expiry — 1 year recommended) on the file, paste that URL below, then publish.
+            Upload the PDF with the button under PDF URL. The link fills in and works for one year. Then publish.
           </p>
 
           <div style={{ display: "flex", flexDirection: "column" as const, gap: "0.875rem", marginBottom: "1.25rem" }}>
@@ -107,9 +110,12 @@ export default function AdminWeekly() {
             </div>
             <div>
               <label style={{ fontFamily: "'Montserrat', sans-serif", fontSize: "0.65rem", fontWeight: 700, color: "rgba(10,35,66,0.5)", letterSpacing: "0.08em", textTransform: "uppercase" as const, display: "block", marginBottom: "0.35rem" }}>PDF URL</label>
-              <input type="text" placeholder="Paste URL from Supabase Storage → Get URL" value={pdfUrl}
+              <input type="text" placeholder="Upload a PDF below, or paste a link" value={pdfUrl}
                 onChange={e => { setPdfUrl(e.target.value); setError(""); }}
                 style={inputStyle} />
+              <div style={{ marginTop: "0.5rem" }}>
+                <PdfUploadButton key={uploadKey} accent="#1E88E5" onUrl={url => { setPdfUrl(url); setError(""); }} />
+              </div>
             </div>
           </div>
 
@@ -137,7 +143,7 @@ export default function AdminWeekly() {
             <li>The most recent row (by last updated) appears as the current bi-weekly PDF on the members Resources page</li>
             <li>Older, different-titled rows stay in the table as Archive — they're never deleted automatically</li>
             <li>Accelerator members only — Navigator and free-tier members won't see this on their Resources page</li>
-            <li>The pasted URL has an expiry set when you generate it — pick "1 year" so it doesn't quietly break; you'll need to re-publish with a fresh URL once it does</li>
+            <li>A link made by the Upload PDF button stops working after one year. To renew it, upload the PDF again and publish with the same title</li>
           </ul>
         </div>
 

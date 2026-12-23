@@ -1,13 +1,15 @@
 // Upload buttons for the Media box on social post cards in Approvals.
 // ImageUploadButton: saves a photo (as a JPEG) in the public social-images bucket and returns its https address.
 // VideoUploadButton: uploads a video straight to the Social Bunny library, waits for Bunny to finish
-// preparing it, then returns the play_720p.mp4 address.
+// preparing it, then returns the play_720p.mp4 address (library "members": the private embed address).
+// PdfUploadButton: saves a PDF in the private acc-weekly-pdfs bucket and returns a one-year link.
 import { useEffect, useRef, useState } from "react";
 import * as tus from "tus-js-client";
 import { supabase } from "../lib/supabase";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_JPEG_BYTES = 8 * 1024 * 1024; // Instagram's photo limit
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const MAX_SIDE = 4096;                  // keeps large photos within what phone browsers can draw
 
 // Instagram takes JPEG photos only. Anything else (and any JPEG over 8 MB) is redrawn as a JPEG
@@ -116,7 +118,7 @@ export function ImageUploadButton({ onUrl, accent = "#0A2342" }: { onUrl: (url: 
 
 type VideoPhase = "idle" | "uploading" | "preparing" | "no_mp4" | "ready" | "error";
 
-export function VideoUploadButton({ onUrl, title, accent = "#0A2342" }: { onUrl: (url: string) => void; title: string; accent?: string }) {
+export function VideoUploadButton({ onUrl, title, accent = "#0A2342", library = "social" }: { onUrl: (url: string) => void; title: string; accent?: string; library?: "social" | "members" }) {
   const input = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
   const timer = useRef<number | null>(null);
@@ -130,7 +132,7 @@ export function VideoUploadButton({ onUrl, title, accent = "#0A2342" }: { onUrl:
   async function checkStatus(attempt = 0) {
     if (!alive.current) return;
     try {
-      const s = await callUpload({ action: "video_status", video_id: videoId.current });
+      const s = await callUpload({ action: "video_status", video_id: videoId.current, library });
       if (!alive.current) return;
       if (s.state === "ready") {
         onUrl(s.url);
@@ -158,7 +160,7 @@ export function VideoUploadButton({ onUrl, title, accent = "#0A2342" }: { onUrl:
     setPct(0);
     setNote("");
     try {
-      const c = await callUpload({ action: "video_create", title: title || file.name });
+      const c = await callUpload({ action: "video_create", title: title || file.name, library });
       videoId.current = c.video_id;
       const upload = new tus.Upload(file, {
         endpoint: "https://video.bunnycdn.com/tusupload",
@@ -207,6 +209,43 @@ export function VideoUploadButton({ onUrl, title, accent = "#0A2342" }: { onUrl:
           <div style={{ width: `${pct}%`, height: "100%", background: accent, transition: "width 0.3s" }} />
         </div>
       )}
+    </div>
+  );
+}
+
+export function PdfUploadButton({ onUrl, accent = "#0A2342" }: { onUrl: (url: string) => void; accent?: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    if (file.type !== "application/pdf") { setNote({ text: "Choose a PDF file.", error: true }); return; }
+    if (file.size > MAX_PDF_BYTES) { setNote({ text: "That PDF is over 25 MB. Choose a smaller one.", error: true }); return; }
+    setBusy(true);
+    setNote({ text: "Uploading PDF…", error: false });
+    try {
+      const up = await callUpload({ action: "pdf_url", filename: file.name });
+      const put = await supabase.storage.from("acc-weekly-pdfs").uploadToSignedUrl(up.path, up.token, file, { contentType: "application/pdf" });
+      if (put.error) throw new Error(put.error.message || "The PDF could not be saved.");
+      const link = await callUpload({ action: "pdf_link", path: up.path });
+      onUrl(link.url);
+      setNote({ text: `${file.name} uploaded. The link is in the box and works for one year.`, error: false });
+    } catch (e: any) {
+      setNote({ text: e?.message || "The PDF could not be uploaded.", error: true });
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" as const }}>
+      <input ref={input} type="file" accept="application/pdf" style={{ display: "none" }} onChange={e => pick(e.target.files?.[0])} />
+      <button type="button" disabled={busy} onClick={() => input.current?.click()} style={buttonStyle(accent, busy)}>
+        {busy ? "Uploading…" : "Upload PDF"}
+      </button>
+      {note && <span style={noteStyle(note.error ? "#C2185B" : "rgba(10,35,66,0.6)")}>{note.text}</span>}
     </div>
   );
 }

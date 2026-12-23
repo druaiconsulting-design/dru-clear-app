@@ -323,7 +323,7 @@ function Router() {
     return <AdminCourses />;
   }
   if (path === "/admin-resources" || path === "/admin-resources/") {
-    setTitle("Bi-Weekly Resources PDF · DRU CLEAR™");
+    setTitle("Bi-Weekly ACC PDF · DRU CLEAR™");
     if (!isLoggedIn || !isAdmin) return <AdminLogin />;
     return <AdminWeekly />;
   }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import AdminLayout from "../components/AdminLayout";
+import { ImageUploadButton, VideoUploadButton } from "../components/SocialUploadButtons";
 import { supabase } from "../lib/supabase";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -64,6 +65,10 @@ export default function AdminLab() {
   const [commPublished,  setCommPublished]  = useState(false);
   const [commError,      setCommError]      = useState("");
 
+  // Clears the upload notes on a form after it publishes.
+  const [labUploads,  setLabUploads]  = useState(0);
+  const [commUploads, setCommUploads] = useState(0);
+
   // ── Monthly publish handler ────────────────────────────────────────────────
   const handlePublish = async () => {
     if (!labTitle.trim() || !labMonth.trim() || !labVideoUrl.trim()) {
@@ -88,12 +93,13 @@ export default function AdminLab() {
           trigger_type: "lab_video_published",
           video_title:  labTitle.trim(),
           month_year:   labMonth.trim(),
-          lab_url:      "https://app.druaiconsulting.com/lab",
+          lab_url:      "https://members.druaiconsulting.com/videos",
           tier:         "accelerator",
         }),
       });
 
       setPublished(true);
+      setLabUploads(k => k + 1);
       setLabTitle(""); setLabMonth(""); setLabText(""); setLabVideoUrl(""); setLabThumbUrl("");
       setTimeout(() => setPublished(false), 5000);
     } catch (err) {
@@ -123,6 +129,7 @@ export default function AdminLab() {
       if (dbError) throw dbError;
 
       setCommPublished(true);
+      setCommUploads(k => k + 1);
       setCommTitle(""); setCommText(""); setCommVideoUrl(""); setCommThumbUrl(""); setCommTarget("open");
       setTimeout(() => setCommPublished(false), 5000);
     } catch (err) {
@@ -181,10 +188,9 @@ export default function AdminLab() {
           </div>
 
           {/* ══ MONTHLY FIELDS ══ */}
-          {videoType === "monthly" && (
-            <>
+          <div style={{ display: videoType === "monthly" ? "block" : "none" }}>
               <p style={{ fontFamily: "'Inter', sans-serif", color: "rgba(10,35,66,0.45)", fontSize: "0.72rem", marginBottom: "1.25rem", lineHeight: 1.5 }}>
-                Upload your video to Bunny Stream first, then paste the embed URL below. Accelerator members are notified automatically via GHL.
+                Upload your video below, or paste a Bunny embed link. Accelerator members are notified automatically via GHL.
               </p>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "0.875rem", marginBottom: "1.25rem" }}>
@@ -214,18 +220,24 @@ export default function AdminLab() {
 
                 <div>
                   <label style={labelStyle}>Bunny Embed URL</label>
-                  <input type="text" placeholder="Paste Bunny Stream embed URL"
+                  <input type="text" placeholder="Upload below, or paste a Bunny embed link"
                     value={labVideoUrl} onChange={e => { setLabVideoUrl(e.target.value); setError(""); }}
                     style={inputStyle} />
+                  <div style={{ marginTop: "0.5rem" }}>
+                    <VideoUploadButton key={labUploads} library="members" title={labTitle} onUrl={url => { setLabVideoUrl(url); setError(""); }} />
+                  </div>
                 </div>
 
                 <div>
                   <label style={labelStyle}>Thumbnail URL (optional)</label>
-                  <input type="text" placeholder="Paste Bunny Stream Thumbnail URL"
+                  <input type="text" placeholder="Upload below, or paste a thumbnail link"
                     value={labThumbUrl} onChange={e => setLabThumbUrl(e.target.value)}
                     style={inputStyle} />
+                  <div style={{ marginTop: "0.5rem" }}>
+                    <ImageUploadButton key={labUploads} onUrl={setLabThumbUrl} />
+                  </div>
                   {labThumbUrl.trim() && (
-                    <img src={labThumbUrl.trim()} alt="Thumbnail preview"
+                    <img key={labThumbUrl} src={labThumbUrl.trim()} alt="Thumbnail preview"
                       style={{ marginTop: "0.5rem", width: 160, aspectRatio: "16/9", objectFit: "cover", borderRadius: 6, border: "1px solid rgba(10,35,66,0.15)" }}
                       onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                   )}
@@ -249,14 +261,12 @@ export default function AdminLab() {
                 }}>
                 {publishing ? "Publishing..." : published ? "✓ Published — Accelerator Members Notified" : "Publish + Notify Accelerator Members"}
               </button>
-            </>
-          )}
+          </div>
 
           {/* ══ COMMUNITY FIELDS ══ */}
-          {videoType === "community" && (
-            <>
+          <div style={{ display: videoType === "community" ? "block" : "none" }}>
               <p style={{ fontFamily: "'Inter', sans-serif", color: "rgba(10,35,66,0.45)", fontSize: "0.72rem", marginBottom: "1.25rem", lineHeight: 1.5 }}>
-                Post a video directly to the community feed. Choose which community to post to below.
+                Post a video directly to the community feed. Upload it below, or paste a Bunny embed link, and choose which community to post to.
               </p>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "0.875rem", marginBottom: "1.25rem" }}>
@@ -281,18 +291,24 @@ export default function AdminLab() {
 
                 <div>
                   <label style={labelStyle}>Bunny Embed URL</label>
-                  <input type="text" placeholder="Paste Bunny Stream embed URL"
+                  <input type="text" placeholder="Upload below, or paste a Bunny embed link"
                     value={commVideoUrl} onChange={e => { setCommVideoUrl(e.target.value); setCommError(""); }}
                     style={inputStyle} />
+                  <div style={{ marginTop: "0.5rem" }}>
+                    <VideoUploadButton key={commUploads} library="members" title={commTitle} onUrl={url => { setCommVideoUrl(url); setCommError(""); }} />
+                  </div>
                 </div>
 
                 <div>
                   <label style={labelStyle}>Thumbnail URL (optional)</label>
-                  <input type="text" placeholder="Paste Bunny Stream Thumbnail URL"
+                  <input type="text" placeholder="Upload below, or paste a thumbnail link"
                     value={commThumbUrl} onChange={e => setCommThumbUrl(e.target.value)}
                     style={inputStyle} />
+                  <div style={{ marginTop: "0.5rem" }}>
+                    <ImageUploadButton key={commUploads} onUrl={setCommThumbUrl} />
+                  </div>
                   {commThumbUrl.trim() && (
-                    <img src={commThumbUrl.trim()} alt="Thumbnail preview"
+                    <img key={commThumbUrl} src={commThumbUrl.trim()} alt="Thumbnail preview"
                       style={{ marginTop: "0.5rem", width: 160, aspectRatio: "16/9", objectFit: "cover", borderRadius: 6, border: "1px solid rgba(10,35,66,0.15)" }}
                       onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                   )}
@@ -347,8 +363,7 @@ export default function AdminLab() {
                   ? `✓ Posted to ${commTarget === "accelerator" ? "Accelerator Circle" : "Open Community"}`
                   : `Post to ${commTarget === "accelerator" ? "Accelerator Circle" : "Open Community"}`}
               </button>
-            </>
-          )}
+          </div>
 
         </div>
 

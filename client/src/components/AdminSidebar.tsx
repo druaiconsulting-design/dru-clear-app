@@ -65,7 +65,7 @@ const SECTIONS: Section[] = [
     heading: 'RESOURCES',
     items: [
       { icon: '🎬', label: "DeAnna's Leadership Lab", path: '/admin-lab' },
-      { icon: '📄', label: 'Bi-Weekly Resources PDF', path: '/admin-resources' },
+      { icon: '📄', label: 'Bi-Weekly ACC PDF',       path: '/admin-resources' },
       { icon: '📋', label: 'Onboarding Checklist',    path: '/admin-onboarding' },
       { icon: '🧰', label: 'AI Arsenal',               path: '/admin-ai-arsenal' },
     ],
