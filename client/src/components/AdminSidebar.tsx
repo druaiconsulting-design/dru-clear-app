@@ -8,6 +8,7 @@ interface AdminSidebarProps {
 }
 
 interface NavItem {
+  wrap?: boolean   // a long name shows on two lines instead of being cut off
   icon: string
   label: string
   path: string
@@ -76,6 +77,7 @@ const SECTIONS: Section[] = [
       { icon: '🧩', label: 'Frameworks ↗',  path: 'https://frameworks.druaiconsulting.com/', external: true },
       { icon: '🎓', label: 'Courses ↗',     path: 'https://courses.druaiconsulting.com/',    external: true },
       { icon: '🌐', label: 'Website ↗',     path: 'https://druaiconsulting.com/',            external: true },
+      { icon: '🎯', label: 'Marketing Assessment Landing Page ↗', path: 'https://druaiconsulting.com/ai-ready', external: true, wrap: true },
     ],
   },
 ]
@@ -148,7 +150,7 @@ export default function AdminSidebar({ collapsed, currentPath, mobileOpen = fals
           position: 'relative',
         }}>
         <span style={{ fontSize: 15, flexShrink: 0 }}>{item.icon}</span>
-        {showText && <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>}
+        {showText && <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: item.wrap ? 'normal' : undefined }}>{item.label}</span>}
         {item.badge === 'support' && supportCount > 0 && (
           <span
             aria-label={`${supportCount} support tickets waiting`}
