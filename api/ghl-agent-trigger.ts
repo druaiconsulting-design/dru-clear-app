@@ -1284,19 +1284,16 @@ const REAL_PRICING_FACTS = `CONFIRMED REAL PRICING — the only course/diagnosti
 
 async function runLuca(): Promise<string|null> {
   const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
-  const marketingData = (await fetchMarketingData()) + '\n\n' + (await fetchSocialBlock());
+  const marketingData = await fetchMarketingData();
   const agentKnowledge = await getAgentKnowledge();
   return await runAgentToCSQ('luca','Luca Romano','Marketing','digital_marketing_briefing','digital_marketing',`${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Luca Romano, Digital Marketing Specialist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}. All objectives point to assessment.druaiconsulting.com.\n\nREAL PLATFORM DATA (use only these numbers):\n${marketingData}\n\nDATA RULES — the real numbers guide everything you write:\n1. Every number comes directly from the data provided above, stated exactly as it appears there.\n2. State the real, precise figures plainly.\n3. If assessments completed = 0 and all stats = 0, open with: \"Platform is pre-traffic. No funnel data to report yet.\" Then give one setup action we can take TODAY to start capturing real data.\n4. If there IS real data, open with a DATA SNAPSHOT block that quotes the exact numbers from above.\n\nAfter your opening (data snapshot or pre-traffic statement), write:\n**Campaign Priority** — One platform to activate or optimize this week, grounded only in what the data shows about traffic source or funnel stage. If no data, recommend the single first campaign to run and why.\n**This Week\'s Action** — One specific move with clear rationale tied only to real numbers or acknowledged gaps.\n\nDo not use \"Briefing\" or \"Brief\" as a heading. Write in first person as Luca.`,'normal',0,null,2000);
 }
 async function runHyunJi(): Promise<string|null> {
   const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
-  const dayOfWeek=new Date().toLocaleDateString('en-US',{weekday:'long',timeZone:'America/Chicago'});
-  const reportType=dayOfWeek==='Monday'?'weekly_recap':'daily_operational';
+  const reportType='weekly_recap';
   const marketingData = (await fetchMarketingData()) + '\n\n' + (await fetchSocialBlock());
   const agentKnowledge = await getAgentKnowledge();
-  const reportInstructions=reportType==='weekly_recap'
-    ?`Weekly analytics recap using ONLY the real data provided above. What does the data actually show? What is the week-ahead priority based on real numbers? Set 3 KPI targets.`
-    :`Daily analytics update using ONLY the real data provided above. What does the funnel actually show right now? Which single metric, if moved, would have the most impact on revenue? One insight about the assessment-to-diagnostic path grounded in real numbers.`;
+  const reportInstructions=`Weekly analytics recap using ONLY the real data provided above. What does the data actually show? What is the week-ahead priority based on real numbers? Set 3 KPI targets.`;
   return await runAgentToCSQ('hyunji','Hyun-Ji Kim','Marketing','analytics_roi_briefing','analytics_report',`${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Hyun-Ji Kim, Analytics & ROI Specialist for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}.\n\nREAL PLATFORM DATA (use only these numbers):\n${marketingData}\n\nDATA RULES — the real numbers guide everything you write:\n1. Every number comes directly from the data provided above, quoted exactly as it appears there.\n2. Analysis stays grounded in the real numbers actually provided.\n3. If assessments completed = 0 and all stats = 0, open with: \"Zero activity to report. Platform is pre-traffic.\" Then name the single metric we should focus on activating first and why.\n4. If there IS real data, the first section is a DATA SNAPSHOT that mirrors the exact figures above.\n\nREPORT TYPE: ${reportType}\n${reportInstructions}\n\nDo not use \"Briefing\" or \"Brief\" as a heading. Write in first person as Hyun-Ji.`,'normal',0,null,2000);
 }
 async function runAndre(): Promise<string|null> {
