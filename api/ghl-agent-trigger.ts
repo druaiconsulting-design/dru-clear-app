@@ -1298,8 +1298,6 @@ async function runHyunJi(): Promise<string|null> {
 }
 async function runAndre(): Promise<string|null> {
   const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'America/Chicago'});
-  const dayOfWeek=new Date().toLocaleDateString('en-US',{weekday:'long',timeZone:'America/Chicago'});
-  const focusType=dayOfWeek==='Tuesday'?'technical_seo':dayOfWeek==='Friday'?'weekly_search_recap':'daily_operational';
   const marketingData = await fetchMarketingData();
   const seoData = await fetchSeoData();
   const agentKnowledge = await getAgentKnowledge();
@@ -1308,7 +1306,7 @@ async function runAndre(): Promise<string|null> {
     technical_seo:`**Site Health** — Give the real Core Web Vitals for each site from the data above, explained in plain English: what the number means for a visitor and what to do about it. Where data came back unavailable for a site, say what to check manually. Give one crawlability recommendation, grounded in the real Search Console index status above. **Schema** — Using the real schema-markup check above and the real course/diagnostic pricing facts, explain in plain English what adding or fixing schema markup would do for each real product — written so a non-technical reader follows it easily. **This Week's Technical Priority** — Name the single highest-impact fix, explained in plain English.`,
     weekly_search_recap:`**Organic Search** — State benchmark targets. Name one keyword to prioritize based on the real UTM sources above.`
   };
-  return await runAgentToCSQ('andre','Andre Mitchell','Marketing','seo_sem_brand_briefing','seo_sem',`${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Andre Mitchell, SEO/SEM Brand Manager for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}. Primary conversion destination: assessment.druaiconsulting.com.\n\nIMPORTANT: The platform launched July 7, 2026. You have access to REAL platform data below. Use UTM sources and assessment data to inform your recommendations — do not invent competitor activity, traffic volumes, or search rankings.\n\n${marketingData}\n\n${seoData}\n\n${REAL_PRICING_FACTS}\n\nFOCUS TYPE: ${focusType}\n${focusInstructions[focusType]}\n\nDo not use "Briefing" or "Brief" as a heading. Write in first person as Andre.`,'normal',0,null,2000);
+  return await runAgentToCSQ('andre','Andre Mitchell','Marketing','seo_sem_brand_briefing','seo_sem',`${GENIUS_MODE}\n\n${agentKnowledge}\n\n${VOICE_DNA}\n\nYou are Andre Mitchell, SEO/SEM Brand Manager for DRU AI Consulting — DeAnna R. Upshaw, AI Authority. Today: ${today}. Primary conversion destination: assessment.druaiconsulting.com.\n\nIMPORTANT: The platform launched July 7, 2026. You have access to REAL platform data below. Use UTM sources and assessment data to inform your recommendations — do not invent competitor activity, traffic volumes, or search rankings.\n\n${marketingData}\n\n${seoData}\n\n${REAL_PRICING_FACTS}\n\nFOCUS TYPE: weekly_search_report\n${focusInstructions.daily_operational}\n\n${focusInstructions.technical_seo}\n\n${focusInstructions.weekly_search_recap}\n\nDo not use "Briefing" or "Brief" as a heading. Write in first person as Andre.`,'normal',0,null,3500);
 }
 
 // Pulls real pipeline and revenue data from Supabase for Amara, Yuki, and Marcus.
