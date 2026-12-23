@@ -1,3 +1,4 @@
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { useSupportCount } from '../lib/useSupportCount'
 
 interface AdminSidebarProps {
@@ -88,6 +89,9 @@ function isActive(itemPath: string, currentPath: string): boolean {
   return currentPath === itemPath || currentPath.startsWith(itemPath + '/')
 }
 
+// Remembers, across the page load, that the menu was in use, so the arrows keep working.
+const KEEP_FOCUS = 'dru-sidebar-focus'
+
 export default function AdminSidebar({ collapsed, currentPath, mobileOpen = false, onMobileClose }: AdminSidebarProps) {
   const supportCount = useSupportCount()
   const SIDEBAR_W   = 264
@@ -100,9 +104,52 @@ export default function AdminSidebar({ collapsed, currentPath, mobileOpen = fals
   const w        = isMobile ? SIDEBAR_W : (collapsed ? COLLAPSED_W : SIDEBAR_W)
   const showText = isMobile ? true : !collapsed
 
+  const menuRef = useRef<HTMLElement>(null)
+
+  const menuItems = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button[data-path]') ?? [])
+
+  // After a page is opened from the menu, put the highlight back on that page's item.
+  useEffect(() => {
+    let keep = false
+    try { keep = sessionStorage.getItem(KEEP_FOCUS) === '1'; sessionStorage.removeItem(KEEP_FOCUS) } catch { /* storage blocked */ }
+    if (!keep || isMobile) return
+    const current = menuItems().find(b => isActive(b.dataset.path!, currentPath))
+    current?.focus({ preventScroll: true })
+    current?.scrollIntoView({ block: 'nearest' })
+  }, [])
+
+  // Up and Down move the highlight. Enter opens the item (a button does that by itself).
+  const onMenuKeyDown = (e: KeyboardEvent) => {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const items = menuItems()
+    if (!items.length) return
+    e.preventDefault()
+    let at = items.indexOf(document.activeElement as HTMLButtonElement)
+    let next: number
+    if (at === -1) {
+      // The menu itself was clicked: start from the current page's item.
+      at = items.findIndex(b => isActive(b.dataset.path!, currentPath))
+      next = at === -1 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)
+    } else {
+      next = at + (e.key === 'ArrowDown' ? 1 : -1)
+    }
+    const target = items[Math.max(0, Math.min(items.length - 1, next))]
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'nearest' })
+  }
+
+  const focusStyle = (
+    <style>{`
+      .dru-side-item:focus { outline: 2px solid #D4AF37; outline-offset: -2px; background: rgba(212,175,55,0.22) !important; }
+    `}</style>
+  )
+
   const navigate = (path: string, external?: boolean) => {
     if (external) window.open(path, '_blank', 'noopener,noreferrer')
-    else window.location.href = path
+    else {
+      try { sessionStorage.setItem(KEEP_FOCUS, '1') } catch { /* storage blocked */ }
+      window.location.href = path
+    }
     if (isMobile && onMobileClose) onMobileClose()
   }
 
@@ -111,6 +158,8 @@ export default function AdminSidebar({ collapsed, currentPath, mobileOpen = fals
     return (
       <button
         key={item.path + item.label}
+        className="dru-side-item"
+        data-path={item.path}
         onClick={() => navigate(item.path, item.external)}
         title={showText ? undefined : item.label}
         onMouseEnter={(e) => {
@@ -185,7 +234,8 @@ export default function AdminSidebar({ collapsed, currentPath, mobileOpen = fals
           />
         )}
         {/* Drawer */}
-        <aside style={{
+        <aside ref={menuRef} tabIndex={-1} onKeyDown={onMenuKeyDown} style={{
+          outline: 'none',
           position: 'fixed',
           top: 'var(--topnav-h, 64px)' as any,
           left: mobileOpen ? 0 : -SIDEBAR_W - 10,
@@ -200,6 +250,7 @@ export default function AdminSidebar({ collapsed, currentPath, mobileOpen = fals
           transition: 'left 0.25s ease',
           zIndex: 50,
         }}>
+          {focusStyle}
           <nav style={{ flex: 1, padding: '8px' }}>
             {SECTIONS.map((section) => (
               <div key={section.heading} style={{ marginBottom: 6 }}>
@@ -220,7 +271,8 @@ export default function AdminSidebar({ collapsed, currentPath, mobileOpen = fals
 
   // ── Desktop sidebar ────────────────────────────────────────────────────────
   return (
-    <aside style={{
+    <aside ref={menuRef} tabIndex={-1} onKeyDown={onMenuKeyDown} style={{
+      outline: 'none',
       position: 'fixed',
       top: 'var(--topnav-h, 120px)' as any,
       left: 0,
@@ -236,6 +288,7 @@ export default function AdminSidebar({ collapsed, currentPath, mobileOpen = fals
       zIndex: 40,
       flexShrink: 0,
     }}>
+      {focusStyle}
       <nav style={{ flex: 1, padding: '8px' }}>
         {SECTIONS.map((section) => (
           <div key={section.heading} style={{ marginBottom: 6 }}>
