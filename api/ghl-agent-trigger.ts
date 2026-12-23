@@ -1035,12 +1035,24 @@ async function fetchMarketingData(): Promise<string> {
 }
 
 // Social numbers that Make.com reads each Monday and saves in social_analytics.
-// Luca and Hyun-Ji receive Instagram and Facebook together in one section next to the platform data,
-// with every figure worked out here. LinkedIn joins this section when its Make scenario exists.
+// Luca and Hyun-Ji receive Instagram, Facebook and LinkedIn together in one section next to the platform data,
+// with every figure worked out here. LinkedIn's Make scenario saves weekly totals for all posts combined
+// (account rows only, no per-post rows).
 const SOCIAL_ACCOUNT_LABELS: Record<string, string> = {
   page_follows: 'followers (total now)',
   page_media_view: 'views over the last 7 days',
   page_total_media_view_unique: 'unique viewers (reach) over the last 7 days',
+};
+const LINKEDIN_ACCOUNT_LABELS: Record<string, string> = {
+  IMPRESSION: 'impressions over the last 7 days, all posts combined',
+  MEMBERS_REACHED: 'members reached over the last 7 days, all posts combined',
+  REACTION: 'reactions over the last 7 days, all posts combined',
+  COMMENT: 'comments over the last 7 days, all posts combined',
+  RESHARE: 'reposts over the last 7 days, all posts combined',
+  POST_SAVE: 'saves over the last 7 days, all posts combined',
+  POST_SEND: 'sends over the last 7 days, all posts combined',
+  LINK_CLICKS: 'link clicks over the last 7 days, all posts combined',
+  PREMIUM_CTA_CLICKS: 'premium call-to-action clicks over the last 7 days, all posts combined',
 };
 const SOCIAL_POST_LABELS: Array<[string, string]> = [
   ['views', 'views'], ['post_media_view', 'views'],
@@ -1051,7 +1063,7 @@ const SOCIAL_POST_LABELS: Array<[string, string]> = [
   ['saved', 'saves'], ['total_interactions', 'interactions'],
 ];
 
-async function fetchSocialPlatformLines(platform: 'Instagram' | 'Facebook', url: string, key: string): Promise<string[]> {
+async function fetchSocialPlatformLines(platform: 'Instagram' | 'Facebook' | 'LinkedIn', url: string, key: string): Promise<string[]> {
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
   const heading = platform.toUpperCase();
   const dayShift = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10);
@@ -1066,9 +1078,13 @@ async function fetchSocialPlatformLines(platform: 'Instagram' | 'Facebook', url:
     for (const m of [...new Set(account.map(r => r.metric as string))]) {
       const now = account.find(r => r.metric === m && r.read_on === latest);
       if (!now) continue;
-      const label = SOCIAL_ACCOUNT_LABELS[m];
+      const label = platform === 'LinkedIn' ? LINKEDIN_ACCOUNT_LABELS[m] : SOCIAL_ACCOUNT_LABELS[m];
       const before = account.find(r => r.metric === m && r.read_on === weekEarlier);
       lines.push(`${label || m.replace(/_/g, ' ')}: ${now.value}${!label && now.period ? ` (${now.period})` : ''}${before ? `; read on ${weekEarlier}: ${before.value}` : '; no reading from a week earlier yet'}`);
+    }
+    if (platform === 'LinkedIn') {
+      lines.push('LinkedIn per-post numbers are not saved. These totals cover all posts in the last 7 days.');
+      return lines;
     }
     const postRes = await fetch(`${url}/rest/v1/social_analytics?platform=eq.${platform}&scope=eq.post&read_on=eq.${latest}&select=post_id,post_label,posted_at,metric,value&limit=1000`, { headers });
     const postRows: any[] = await postRes.json();
@@ -1109,7 +1125,8 @@ async function fetchSocialBlock(): Promise<string> {
   if (!url || !key) return 'SOCIAL MEDIA NUMBERS: unavailable right now.';
   const instagram = await fetchSocialPlatformLines('Instagram', url, key);
   const facebook = await fetchSocialPlatformLines('Facebook', url, key);
-  return ['SOCIAL MEDIA NUMBERS (Make.com reads these each Monday; use only these numbers):', ...instagram, '', ...facebook].join('\n');
+  const linkedin = await fetchSocialPlatformLines('LinkedIn', url, key);
+  return ['SOCIAL MEDIA NUMBERS (Make.com reads these each Monday; use only these numbers):', ...instagram, '', ...facebook, '', ...linkedin].join('\n');
 }
 
 // ─── SEO Data Fetch (Andre) ──────────────────────────────────────────────────
