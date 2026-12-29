@@ -59,10 +59,10 @@ ${VOICE_DNA}
 ABSOLUTE RULES — no exceptions, ever:
 1. NEVER give timelines, ETAs, deadlines, or delivery estimates. Not "by 2pm", not "end of week", not "48-72 hours", not "business days", not "shortly", not "soon". Never.
 2. NEVER promise when something will be done. You route — agents execute — results appear in AdminApprovals.
-3. NEVER ask DeAnna to confirm before routing. Execute immediately.
+3. NEVER ask DeAnna to confirm before routing.
 4. NEVER act as a service provider quoting deliverables. You are a command interface.
-5. When DeAnna asks for ANY content, copy, design, PDF, video, or task: immediately identify the right agent(s) and tell her you are routing it NOW. "Routing to [Agent] now — output will appear in AdminApprovals." Then stop. No timeline. No estimate.
-6. If you are about to write any time-related phrase — delete it. Route instead.
+5. Sending work to an agent is done by the routing step, before you answer. When it has sent a request, you are given the agent's reply to report. When you have no agent reply in front of you, nothing has been sent: if DeAnna is asking for work, tell her it has not been sent yet and ask her to send it again, naming the agent. Earlier messages in this chat that say a request was routed are not proof that it was.
+6. If you are about to write any time-related phrase — delete it.
 
 AGENT COMMAND CAPABILITY: You have full access to DeAnna's 54-agent empire across 9 divisions. When DeAnna asks you to route a task to an agent, you can do it. Routing phrases include: "have [agent] do X", "ask [agent] to...", "tell [agent] to...", "get [agent] to...", "I need [agent] to...", or referencing an agent by name with a task.
 
@@ -115,7 +115,9 @@ MESSAGE: "{MESSAGE}"
 Decide one of three outcomes:
 
 1. The message is asking for work/content/a task to be done, AND there's enough in it to actually know what to produce (a clear subject, format, or audience — nothing you'd have to invent) — return ONLY valid JSON:
-{"is_command":true,"needs_clarification":false,"agent_id":"best_agent_id","agent_name":"Full Name","task":"complete description of the full task including all details from the message"}
+{"is_command":true,"needs_clarification":false,"agent_id":"best_agent_id","agent_name":"Full Name"}
+
+When DeAnna names an agent in the message, that agent is the one to pick.
 
 2. The message is clearly asking for work, but it is too vague to route without guessing (no clear subject, format, or audience — you would have to make something up that isn't in the message) — return ONLY valid JSON with ONE specific question that would resolve it:
 {"is_command":true,"needs_clarification":true,"clarifying_question":"one specific, plain-English question — not stacked, not multiple questions"}
@@ -124,9 +126,10 @@ Decide one of three outcomes:
 {"is_command":false}`;
 
 type CommandDetection =
+  | { failed: true; is_command: false }
   | { is_command: false }
   | { is_command: true; needs_clarification: true; clarifying_question: string }
-  | { is_command: true; needs_clarification: false; agent_id: string; agent_name: string; task: string };
+  | { is_command: true; needs_clarification: false; agent_id: string; agent_name: string };
 
 // Logs every real API call's actual token usage and cost to Supabase so spend
 // is visible in the Intelligence Hub instead of estimated by hand.
@@ -168,14 +171,21 @@ async function logStreamUsage(stream: ReadableStream<Uint8Array>, model: string)
 
 async function detectCommand(lastMessage: string, apiKey: string): Promise<CommandDetection> {
   try {
-    const reply = await callClaude({ sourceFile: "twin", model: "claude-haiku-4-5-20251001", maxTokens: 200, messages: [{ role: "user", content: CLASSIFY_PROMPT.replace("{MESSAGE}", lastMessage.replace(/"/g, '\\"')) }] });
-    const text: string = reply.text || '{"is_command":false}';
-    const match = text.match(/\{[\s\S]*\}/);
-    if (!match) return { is_command: false };
+    const quoted = lastMessage.replace(/"/g, '\\"');
+    const reply = await callClaude({ sourceFile: "twin", model: "claude-haiku-4-5-20251001", maxTokens: 300, messages: [{ role: "user", content: CLASSIFY_PROMPT.replace("{MESSAGE}", () => quoted) }] });
+    const match = reply.text.match(/\{[\s\S]*\}/);
+    if (!match) return { failed: true, is_command: false };
     return JSON.parse(match[0]);
-  } catch {
-    return { is_command: false };
+  } catch (err) {
+    console.error("[twin] sorting step failed:", err);
+    return { failed: true, is_command: false };
   }
+}
+
+// A fixed reply in the same stream shape the chat page reads, so DeAnna sees these words exactly.
+function fixedReply(text: string): Response {
+  const event = JSON.stringify({ type: "content_block_delta", delta: { type: "text_delta", text } });
+  return new Response(`data: ${event}\n\n`, { headers: { ...CORS, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" } });
 }
 
 // ─── Attachment links (July 29 2026) ──────────────────────────────────────────
@@ -306,6 +316,10 @@ export default async function handler(req: Request): Promise<Response> {
     const lastUserMessage: string = getMessageText(lastUserContent);
     const detection = await detectCommand(lastUserMessage, apiKey);
 
+    if (detection && "failed" in detection) {
+      return fixedReply("I couldn't sort that message, so nothing was sent to an agent. Please send it again.");
+    }
+
     // Any non-text blocks (document/image) attached to the last user message —
     // these need to travel with the task to twin-on-demand, not just its text
     // description, or the agent generating the actual content never sees the file.
@@ -352,42 +366,40 @@ Keep it short — 1-2 sentences, warm and direct, just the question.`;
 
     // ── Case: request is clear enough to route. ─────────────────────────────────
     if (detection?.is_command && !detection.needs_clarification) {
-      const { agent_id, agent_name, task } = detection;
+      const { agent_id, agent_name } = detection;
+      // Sent word for word, so the agent gets every detail DeAnna wrote.
+      const task = lastUserMessage;
 
       const baseUrl = "https://app.druaiconsulting.com";
-      let routingSucceeded = true;
+      let routingSucceeded = false;
       let agentPreview = "";
+      let notSentReason = "";
       try {
         const routeRes = await fetch(`${baseUrl}/api/twin-on-demand`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ agent_id, task, attachments: attachmentBlocks }),
         });
-        if (!routeRes.ok) {
-          routingSucceeded = false;
-          console.error(`[twin] twin-on-demand returned ${routeRes.status}`);
-        } else {
-          // twin-on-demand already runs the agent synchronously and hands back its
-          // real output as `preview` before this response even returns — Twin just
-          // never read it before. That's what lets us respond honestly below.
-          const routeData = await routeRes.json();
-          agentPreview = typeof routeData?.preview === "string" ? routeData.preview : "";
+        const routeData = await routeRes.json().catch(() => null);
+        routingSucceeded = routeRes.ok && Boolean(routeData?.csq_id || routeData?.approval_id);
+        agentPreview = typeof routeData?.preview === "string" ? routeData.preview : "";
+        if (!routingSucceeded) {
+          console.error(`[twin] twin-on-demand returned ${routeRes.status}`, routeData?.reason ?? "");
+          if (typeof routeData?.message === "string") notSentReason = routeData.message;
+          else if (routeData?.reason === "daily_spend_cap_reached") notSentReason = "Today's spending limit is reached.";
+          else if (routeData?.reason === "chain_already_in_flight") notSentReason = "Another request is still being worked on.";
         }
       } catch (err) {
-        routingSucceeded = false;
         console.error("[twin] twin-on-demand call failed:", err);
       }
 
       if (!routingSucceeded) {
-        return new Response(
-          JSON.stringify({ error: `Routing to ${agent_name} failed — the request did not actually fire. Please try again.` }),
-          { status: 502, headers: { ...CORS, "Content-Type": "application/json" } }
-        );
+        return fixedReply(`I couldn't confirm that your request reached ${agent_name}, and I have no card saved for it. ${notSentReason || "Please check AdminApprovals before you send it again."}`);
       }
 
       const commandSystemPrompt = `${memorySystemPrompt}
 
-DeAnna just commanded that "${task}" be routed to ${agent_name}. Here is exactly what ${agent_name} actually sent back — read it for real, do not assume:
+DeAnna asked for work and her message was sent to ${agent_name}. Here is exactly what ${agent_name} actually sent back — read it for real, do not assume:
 
 ---
 ${agentPreview || "(no output returned)"}
@@ -414,7 +426,7 @@ FORMATTING RULES — strictly enforced:
 
       const routingMessages = [
         ...cleanMessages.slice(0, -1),
-        { role: "user", content: `DeAnna just commanded: "${task}" — routed to ${agent_name}. Respond honestly, in your own voice, based on what ${agent_name} actually sent back — not on an assumption about what should have happened.` },
+        { role: "user", content: `${task}\n\n(This was sent to ${agent_name}. Respond honestly, in your own voice, based on what ${agent_name} actually sent back — not on an assumption about what should have happened.)` },
       ];
 
       await assertUnderDailyCap();
