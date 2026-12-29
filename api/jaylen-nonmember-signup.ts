@@ -1,22 +1,20 @@
 // api/jaylen-nonmember-signup.ts
-// Fires from druaiconsulting-website's newsletter form (index.html), alongside its existing
-// direct GHL webhook call. That existing call already creates the GHL contact and applies
-// newsletter/lead-clear-win/website-lead tags — untouched, still does exactly that.
+// The one door for every newsletter signup form (website, subscribe page) and for the SMS answer
+// given on the assessment's first screen.
 //
-// This endpoint does the two things that call didn't: adds the `non-member` tag, and starts
-// the row in jaylen_sequence_progress that the daily sequence check reads from (see
-// runJaylen() in ghl-agent-trigger.ts).
+// Website and subscribe page: the email box must be ticked (consent_email). The SMS box is
+// optional, and its answer is saved on the GHL contact either way.
+//   - Already a member: newsletter_subscribed is turned on. No non-member emails.
+//   - New non-member: saved to non_members (the weekly newsletter reads that) and sent to the
+//     GHL "Non-Members Newletter" workflow, which sends the five welcome emails by itself.
 //
-// Nov 26, 2026 addition — a person who already has a member profile (free, Navigator or
-// Accelerator) and subscribes on the website is not a non-member. Their website yes turns on
-// newsletter_subscribed on their profile, their tier stays as it is, and they are not added to
-// non_members, not given the non-member tag, and not started on the welcome series — so they
-// receive only their own tier's edition, never two.
+// Assessment first screen (consent_only): saves the SMS answer on the contact and nothing else.
 //
 // Uses GHL_PRIVATE_INTEGRATIONS_KEY (contacts.readonly + contacts.write + conversations/message.write).
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createClient } from '@supabase/supabase-js';
+import { handleCors, smsConsentField } from './_lib/signupShared.js';
 
 export const config = { maxDuration: 30 };
 
@@ -29,15 +27,25 @@ const GHL_API_BASE = 'https://services.leadconnectorhq.com';
 const GHL_LOCATION_ID = 'gl07I4JnbkGgW8zJprSz';
 const GHL_VERSION = '2021-07-28';
 
+// Inbound webhook that starts the GHL "Non-Members Newletter" workflow.
+const WELCOME_WORKFLOW_WEBHOOK = 'https://services.leadconnectorhq.com/hooks/gl07I4JnbkGgW8zJprSz/webhook-trigger/abc01a91-40f0-4136-936e-d1e146b4732a';
+
 // GHL's official upsert endpoint — one call finds-or-creates by email using GHL's own
 // duplicate-detection logic (the same logic that produced "This location does not allow
 // duplicated contacts" when this file tried to create a contact that already existed).
 // Replaces the separate search+create dance entirely — https://marketplace.gohighlevel.com/docs/ghl/contacts/upsert-contact
-async function upsertGHLContact(email: string, firstName: string, lastName: string, apiKey: string, phone?: string): Promise<string | null> {
+async function upsertGHLContact(email: string, firstName: string, lastName: string, apiKey: string, phone: string | null, smsConsent: boolean): Promise<string | null> {
   const res = await fetch(`${GHL_API_BASE}/contacts/upsert`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, Version: GHL_VERSION },
-    body: JSON.stringify({ locationId: GHL_LOCATION_ID, email, firstName, lastName, ...(phone ? { phone } : {}) }),
+    body: JSON.stringify({
+      locationId: GHL_LOCATION_ID,
+      email,
+      ...(firstName ? { firstName } : {}),
+      ...(lastName ? { lastName } : {}),
+      ...(phone ? { phone } : {}),
+      customFields: [smsConsentField(smsConsent)],
+    }),
   });
   if (!res.ok) {
     console.error(`[jaylen-nonmember-signup] Upsert contact failed: ${res.status} ${await res.text()}`);
@@ -69,24 +77,38 @@ function normalizePhone(raw: unknown): string | null {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (handleCors(req, res)) return;
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
 
   const { email, first_name, last_name } = req.body ?? {};
-  // Social subscribe form (Nov 26, 2026): the link in a post ends with the platform name, and the form passes
-  // it along. It becomes a "from-<platform>" tag on the person's GHL record. Letters, numbers and dashes only.
+  // The link in a social post ends with the platform name, and the subscribe page passes it along.
+  // It becomes a "from-<platform>" tag on the person's GHL record. Letters, numbers and dashes only.
   const rawSource = typeof req.body?.source === 'string' ? req.body.source : '';
   const source = rawSource.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30);
   if (!email || typeof email !== 'string') { res.status(400).json({ error: 'email is required' }); return; }
   const normalizedEmail = email.toLowerCase().trim();
+  const firstName = typeof first_name === 'string' ? first_name.trim() : '';
+  const lastName = typeof last_name === 'string' ? last_name.trim() : '';
+  const phone = normalizePhone(req.body?.phone);
+  const smsConsent = req.body?.consent_sms === true;
 
   const apiKey = process.env.GHL_PRIVATE_INTEGRATIONS_KEY;
   if (!apiKey) { res.status(500).json({ error: 'GHL_PRIVATE_INTEGRATIONS_KEY not set' }); return; }
 
   try {
-    // Already a member? Their website yes goes onto their member profile and nothing else changes.
+    // Assessment first screen: keep the SMS answer and stop there.
+    if (req.body?.consent_only === true) {
+      const contactId = await upsertGHLContact(normalizedEmail, firstName, lastName, apiKey, phone, smsConsent);
+      res.status(contactId ? 200 : 502).json({ success: !!contactId });
+      return;
+    }
+
+    if (req.body?.consent_email !== true) { res.status(400).json({ success: false, needConsent: true }); return; }
+    if (!phone) { res.status(200).json({ success: false, needPhone: true }); return; }
+
     const { data: member, error: memberLookupError } = await supabase
       .from('profiles')
-      .select('id, tier')
+      .select('id')
       .eq('email', normalizedEmail)
       .maybeSingle();
     if (memberLookupError) {
@@ -94,75 +116,67 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       res.status(500).json({ error: 'Member lookup failed' });
       return;
     }
+
+    const contactId = await upsertGHLContact(normalizedEmail, firstName, lastName, apiKey, phone, smsConsent);
+    if (!contactId) { res.status(502).json({ error: 'Could not save contact' }); return; }
+
+    // Already a member: their yes goes onto their member profile and nothing else changes.
     if (member) {
-      const { error: carryError } = await supabase
-        .from('profiles')
-        .update({ newsletter_subscribed: true })
-        .eq('id', member.id);
-      if (carryError) {
-        console.error(`[jaylen-nonmember-signup] Could not turn on newsletter for member ${normalizedEmail}:`, carryError);
-        res.status(500).json({ error: 'Could not update member profile' });
+      const { error: flagError } = await supabase.from('profiles').update({ newsletter_subscribed: true }).eq('email', normalizedEmail);
+      if (flagError) {
+        console.error(`[jaylen-nonmember-signup] Could not turn on newsletter for member ${normalizedEmail}:`, flagError);
+        res.status(500).json({ error: 'Could not save subscription' });
         return;
       }
-      // A member who subscribes from a social post gets the platform tag on their GHL record (best effort).
-      if (source) {
-        const memberContactId = await upsertGHLContact(normalizedEmail, first_name ?? '', last_name ?? '', apiKey);
-        if (memberContactId) await addTags(memberContactId, [`from-${source}`], apiKey);
-      }
-      console.log(`[jaylen-nonmember-signup] ${normalizedEmail} is already a ${member.tier} member — newsletter turned on, not added to non-member list`);
-      res.status(200).json({ success: true, email: normalizedEmail, existingMember: true, tier: member.tier });
+      if (source) await addTags(contactId, [`from-${source}`], apiKey);
+      res.status(200).json({ success: true, existingMember: true });
       return;
     }
 
-    // From the social form, a non-member must give a phone number before anything is saved. The form asks for it
-    // after the first press of Subscribe. The website path (no source) is unchanged.
-    let phone: string | undefined;
-    if (source) {
-      const normalizedPhone = normalizePhone(req.body?.phone);
-      if (!normalizedPhone) {
-        res.status(200).json({ success: false, needPhone: true });
-        return;
-      }
-      phone = normalizedPhone;
-    }
-
-    const contactId = await upsertGHLContact(normalizedEmail, first_name ?? '', last_name ?? '', apiKey, phone);
-    if (!contactId) {
-      console.error(`[jaylen-nonmember-signup] Could not upsert GHL contact for ${normalizedEmail}`);
-      res.status(500).json({ error: 'Could not upsert GHL contact' });
+    const { data: already, error: lookupError } = await supabase.from('non_members').select('email').eq('email', normalizedEmail).maybeSingle();
+    if (lookupError) {
+      console.error(`[jaylen-nonmember-signup] non_members lookup failed for ${normalizedEmail}:`, lookupError);
+      res.status(500).json({ error: 'Could not save subscription' });
       return;
     }
 
-    // From the social form: also the newsletter tag and the platform tag. The website form's own direct GHL
-    // call already applies the newsletter tag there, so the website path (no source) stays exactly as it was.
-    const tagOk = await addTags(contactId, source ? ['non-member', 'newsletter', `from-${source}`] : ['non-member'], apiKey);
+    await addTags(contactId, ['non-member', 'newsletter', ...(source ? [`from-${source}`] : [])], apiKey);
 
-    // Record in non_members — this is what dispatch actually reads from now, not a GHL
-    // tag search. Upsert since a re-signup shouldn't create a duplicate.
+    // Welcome emails go to people signing up for the first time, so nobody gets them twice.
+    if (!already) {
+      const hook = await fetch(WELCOME_WORKFLOW_WEBHOOK, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          first_name: firstName,
+          last_name: lastName,
+          phone,
+          source: source || 'newsletter_signup',
+          signup_date: new Date().toISOString(),
+        }),
+      });
+      if (!hook.ok) {
+        console.error(`[jaylen-nonmember-signup] Welcome workflow did not start for ${normalizedEmail}: ${hook.status}`);
+        res.status(502).json({ error: 'Could not start welcome emails' });
+        return;
+      }
+    }
+
+    // non_members is what the weekly newsletter reads.
     const { error: nonMemberError } = await supabase
       .from('non_members')
       .upsert(
-        { email: normalizedEmail, first_name: first_name ?? null, ghl_contact_id: contactId, tagged_at: new Date().toISOString() },
+        { email: normalizedEmail, first_name: firstName || null, ghl_contact_id: contactId },
         { onConflict: 'email' }
       );
-    if (nonMemberError) console.error(`[jaylen-nonmember-signup] non_members upsert failed for ${normalizedEmail}:`, nonMemberError);
-
-    // Start (or restart, if they somehow re-signed-up) the sequence tracking row.
-    const { error: upsertError } = await supabase
-      .from('jaylen_sequence_progress')
-      .upsert(
-        { email: normalizedEmail, ghl_contact_id: contactId, first_name: first_name ?? null, signup_date: new Date().toISOString().slice(0, 10), current_email_number: 0, sequence_complete: false },
-        { onConflict: 'email' }
-      );
-
-    if (upsertError) {
-      console.error(`[jaylen-nonmember-signup] Supabase upsert failed for ${normalizedEmail}:`, upsertError);
-      res.status(500).json({ error: 'Failed to start sequence tracking' });
+    if (nonMemberError) {
+      console.error(`[jaylen-nonmember-signup] non_members upsert failed for ${normalizedEmail}:`, nonMemberError);
+      res.status(500).json({ error: 'Could not save subscription' });
       return;
     }
 
-    console.log(`[jaylen-nonmember-signup] ${normalizedEmail} → non-member tagged (${tagOk}), sequence started`);
-    res.status(200).json({ success: true, email: normalizedEmail, contactId });
+    res.status(200).json({ success: true });
   } catch (err) {
     console.error('[jaylen-nonmember-signup] Fatal error:', err);
     res.status(500).json({ error: String(err) });

@@ -15,6 +15,7 @@
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createClient } from '@supabase/supabase-js';
+import { handleCors } from './_lib/signupShared.js';
 export const config = { maxDuration: 30 };
 
 const supabase = createClient(
@@ -94,6 +95,7 @@ async function closeOutNonMemberStatus(email: string, contactId: string, apiKey:
     await supabase.from('non_members').update({ converted_at: new Date().toISOString() }).eq('email', email);
     await supabase.from('jaylen_sequence_progress').update({ sequence_complete: true }).eq('email', email);
     await removeTags(contactId, ['non-member'], apiKey);
+    await addTags(contactId, ['newsletter-assessment-completed'], apiKey); // ends the GHL welcome emails
     console.log(`[ghl-tag-freetier] ${email} converted from non-member — sequence stopped, non-member tag removed`);
   } catch (err) {
     console.error(`[ghl-tag-freetier] Non-member close-out error for ${email}:`, err);
@@ -101,6 +103,7 @@ async function closeOutNonMemberStatus(email: string, contactId: string, apiKey:
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (handleCors(req, res)) return;
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
 
   const { email } = req.body ?? {};
@@ -120,6 +123,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const ok = await addTags(contactId, ['free-tier'], apiKey);
     await closeOutNonMemberStatus(normalizedEmail, contactId, apiKey);
+
+    // Newsletter box ticked on the assessment: saved here too, so a person who already had an
+    // account gets it (account creation alone only sets it for a new account).
+    if (req.body?.newsletterSubscribed === true) {
+      const { error: flagError } = await supabase.from('profiles').update({ newsletter_subscribed: true }).eq('email', normalizedEmail);
+      if (flagError) console.error(`[ghl-tag-freetier] Could not turn on newsletter for ${normalizedEmail}:`, flagError);
+    }
 
     console.log(`[ghl-tag-freetier] ${normalizedEmail} → free-tier tag ${ok ? 'added' : 'FAILED'}`);
     res.status(200).json({ success: ok, email: normalizedEmail, contactId });
