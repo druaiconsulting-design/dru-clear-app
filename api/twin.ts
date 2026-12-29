@@ -188,6 +188,26 @@ function fixedReply(text: string): Response {
   return new Response(`data: ${event}\n\n`, { headers: { ...CORS, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" } });
 }
 
+// The agent DeAnna names ("ask Darius to...", "have Darius King...", "Darius King, ...") is read
+// here in the code, so the sorting step cannot swap in a different one. Names come from the roster above.
+const ROSTER = [...DEFAULT_SYSTEM.matchAll(/(\w+)→([A-Z][A-Za-z' -]+?)\s*\(/g)].map(m => ({ agent_id: m[1], agent_name: m[2] }));
+
+function namedAgent(message: string): { agent_id: string; agent_name: string } | null {
+  let best: { agent_id: string; agent_name: string; at: number; length: number } | null = null;
+  for (const a of ROSTER) {
+    const first = a.agent_name.split(" ")[0];
+    // "Isaiah" alone means Isaiah Carter; Isaiah Webb is named in full.
+    // Also two letters typed in the wrong order, such as "Daruis".
+    const swapped = first.length < 5 ? [] : [...first].slice(1).map((_, i) => first.slice(0, i) + first[i + 1] + first[i] + first.slice(i + 2));
+    const names = a.agent_id === "isaiah_webb" ? a.agent_name : [a.agent_name, first, ...swapped].join("|");
+    const found = new RegExp(`(?:\\b(?:ask|have|tell|get|need)\\s+(?:agent\\s+)?(${names})\\b|^\\s*(${names})\\s*[,:])`, "i").exec(message);
+    if (!found) continue;
+    const length = (found[1] ?? found[2]).length;
+    if (!best || found.index < best.at || (found.index === best.at && length > best.length)) best = { ...a, at: found.index, length };
+  }
+  return best ? { agent_id: best.agent_id, agent_name: best.agent_name } : null;
+}
+
 // ─── Attachment links (July 29 2026) ──────────────────────────────────────────
 // DeAnna uploads a file to the private 'twin-attachments' Supabase Storage bucket
 // herself and pastes a signed URL into her message instead of using an in-chat
@@ -314,7 +334,11 @@ export default async function handler(req: Request): Promise<Response> {
     const lastUserContent: MessageContent =
       [...cleanMessages].reverse().find((m) => m.role === "user")?.content ?? "";
     const lastUserMessage: string = getMessageText(lastUserContent);
-    const detection = await detectCommand(lastUserMessage, apiKey);
+    let detection = await detectCommand(lastUserMessage, apiKey);
+    const named = namedAgent(lastUserMessage);
+    if (named && ("failed" in detection || (detection.is_command && !detection.needs_clarification))) {
+      detection = { is_command: true, needs_clarification: false, ...named };
+    }
 
     if (detection && "failed" in detection) {
       return fixedReply("I couldn't sort that message, so nothing was sent to an agent. Please send it again.");
