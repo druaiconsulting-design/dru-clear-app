@@ -132,7 +132,7 @@ const AGENT_CATEGORIES: Record<string, string> = {
 type ContentBlockItem = { type: string; text?: string; [key: string]: unknown };
 
 // Agents whose on-demand chat replies also run on Sonnet, matching their daily-cron depth.
-const SONNET_AGENTS = new Set(["sasha", "tariq", "marcus", "renata", "serena", "zara", "simone", "amelia"]);
+const SONNET_AGENTS = new Set(["sasha", "tariq", "marcus", "renata", "serena", "zara", "simone", "amelia", "darius"]);
 
 async function callAnthropic(content: string | ContentBlockItem[], maxTokens = 2000, model = "claude-haiku-4-5-20251001"): Promise<string> {
   const reply = await callClaude({ sourceFile: 'twin-on-demand', model, maxTokens, messages: [{ role: 'user', content }] });
