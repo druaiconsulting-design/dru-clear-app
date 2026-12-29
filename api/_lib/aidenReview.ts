@@ -31,6 +31,7 @@ export interface AidenFacts {
   readable: boolean;   // at least one GHL read worked
   text: string;        // the facts as Aiden sees them
   totals: EmailTotals[];
+  emailLines: string[]; // the email numbers, one line per email, as the report shows them
   asOf: string;
   problems: string[];  // what GHL refused, in GHL's own words
 }
@@ -177,7 +178,7 @@ export async function gatherAidenFacts(now = new Date()): Promise<AidenFacts> {
   if (!previous) lines.push('Week to week change: not available yet, there is no earlier report to compare against.');
 
   if (problems.length) console.error('[aiden] GHL reads that failed:', problems.join(' | '));
-  return { readable: worked > 0, text: lines.join('\n'), totals, asOf: dayLabel(now), problems };
+  return { readable: worked > 0, text: lines.join('\n'), totals, emailLines, asOf: dayLabel(now), problems };
 }
 
 // Numbers as they are written, without list markers, commas or a trailing ".0".
@@ -191,6 +192,11 @@ export function unbackedNumbers(reply: string, sources: string): string[] {
   return [...new Set(numbersIn(reply).filter(n => !known.has(n)))];
 }
 
+// True when a line states an email figure. The app writes those itself, so Aiden's points leave them out.
+export function statesEmailFigure(line: string): boolean {
+  return /\d/.test(line) && /%|\b(sends?|sent|deliver\w*|open(s|ed|ing)?|click\w*|CTR)\b/i.test(line);
+}
+
 // The weekly report. ask is the model call; corrections is what DeAnna has told Aiden before.
 export async function writeAidenReport(
   ask: (prompt: string) => Promise<string>, knowledge: string, corrections: string, now = new Date(),
@@ -200,19 +206,22 @@ export async function writeAidenReport(
     return { report: `I could not read GHL this week, so I have no facts to report.\n\nWhat GHL said:\n- ${[...new Set(facts.problems.map(p => p.replace(/^[^:]+: /, '')))].join('\n- ')}`, problems: facts.problems };
   }
 
-  const prompt = `${knowledge}\n\n${AIDEN_ROLE} Today: ${dayLabel(now)}.\nYour job is a weekly look at the client onboarding flow as it is set up in GHL, telling DeAnna what went well and where she can grow.\n${NUMBER_RULES}\n\n${facts.text}${corrections}\n\nWrite two sections, headed "What went well" and "Where you can grow". Under each heading, write short points that each start with "- ". Where the facts hold nothing for a section, say that in a point of its own. Format: 200 words or fewer, plain text, in first person as Aiden.`;
+  const prompt = `${knowledge}\n\n${AIDEN_ROLE} Today: ${dayLabel(now)}.\nYour job is a weekly look at the client onboarding flow as it is set up in GHL, telling DeAnna what went well and where she can grow.\n${NUMBER_RULES}\nThe app prints every email total above your report, so your points describe emails in words. Each point states what GHL shows.\n\n${facts.text}${corrections}\n\nWrite two sections, headed "What went well" and "Where you can grow". Under each heading, write short points that each start with "- ". Where the facts hold nothing for a section, say that in a point of its own. Format: 200 words or fewer, plain text, in first person as Aiden.`;
 
+  const wrong = (line: string) => unbackedNumbers(line, facts.text).length > 0 || statesEmailFigure(line);
   let report = (await ask(prompt)).trim();
-  let extra = unbackedNumbers(report, facts.text);
-  if (report && extra.length > 0) {
-    report = (await ask(`${prompt}\n\nYour last draft used these numbers, which are missing from the GHL facts: ${extra.join(', ')}. Write it again using numbers copied from the facts.`)).trim();
-    extra = unbackedNumbers(report, facts.text);
+  if (report && report.split('\n').some(wrong)) {
+    const bad = report.split('\n').filter(wrong).join('\n');
+    report = (await ask(`${prompt}\n\nThese lines of your last draft hold an email figure or a number that is missing from the GHL facts:\n${bad}\nWrite it again, describing emails in words and copying every other number from the facts.`)).trim();
   }
-  if (extra.length > 0) {
-    const kept = report.split('\n').filter(line => unbackedNumbers(line, facts.text).length === 0);
-    report = `${kept.join('\n').trim()}\n\nA point was removed because its number is not in GHL.`;
+  const kept = report.split('\n').filter(line => !wrong(line));
+  if (kept.length < report.split('\n').length) {
+    report = `${kept.join('\n').trim()}\n\nA point was removed because the app could not match its number to GHL.`;
   }
   if (!report) return { report: '', problems: facts.problems };
+
+  const numbers = facts.emailLines.length ? facts.emailLines.join('\n') : '- not available';
+  report = `Email numbers from GHL (running totals, test sends included; percentages are out of delivered)\n${numbers}\n\n${report}`;
 
   const context = facts.totals.length ? JSON.stringify({ aiden_totals: { date: facts.asOf, rows: facts.totals } }) : undefined;
   return { report, context, problems: facts.problems };
