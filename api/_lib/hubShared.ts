@@ -60,15 +60,18 @@ export function safeName(name: string): string {
 export async function uploadToShelf(
   cfg: { url: string; serviceKey: string },
   path: string,
-  bytes: Buffer,
-  mime: string
+  bytes: Buffer | ReadableStream<Uint8Array>,
+  mime: string,
+  length?: number // size of a streamed file, when the sender tells us
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const encoded = path.split('/').map(encodeURIComponent).join('/')
   const r = await fetch(`${cfg.url}/storage/v1/object/${BUCKET}/${encoded}`, {
     method: 'POST',
-    headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}`, 'Content-Type': mime, 'x-upsert': 'false' },
+    headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}`, 'Content-Type': mime, 'x-upsert': 'false', ...(length ? { 'Content-Length': String(length) } : {}) },
     body: bytes as any,
-  })
+    // Needed by Node to send a file in pieces as it arrives.
+    ...(Buffer.isBuffer(bytes) ? {} : { duplex: 'half' }),
+  } as RequestInit)
   if (r.ok) return { ok: true }
   let msg = `Video Que storage refused the file (${r.status}).`
   try { const b: any = await r.json(); msg = b?.message || b?.error || msg } catch { /* keep default */ }

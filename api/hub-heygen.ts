@@ -253,10 +253,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         const file = await fetch(d.video_url)
-        if (!file.ok) { await revert(`Could not download the finished video from HeyGen (${file.status}). It will be tried again.`); continue }
-        const bytes = Buffer.from(await file.arrayBuffer())
+        if (!file.ok || !file.body) { await revert(`Could not download the finished video from HeyGen (${file.status}). It will be tried again.`); continue }
+        // Passed to storage in pieces: holding a whole 1080p video in memory shut the function down.
+        let size = 0
+        const counted = file.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, out) { size += chunk.byteLength; out.enqueue(chunk) },
+        }))
         const path = `${new Date().getFullYear()}/${crypto.randomUUID()}-${safeName(item.title)}.mp4`
-        const up = await uploadToShelf(cfg, path, bytes, 'video/mp4')
+        const up = await uploadToShelf(cfg, path, counted, 'video/mp4', Number(file.headers.get('content-length')) || undefined)
         if (!up.ok) { await revert(up.error + ' It will be tried again.'); continue }
 
         await fetch(`${cfg.url}/rest/v1/video_hub_items?id=eq.${item.id}`, {
@@ -266,7 +270,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             status: watermarkChoice(item.watermark) ? 'stamping' : 'ready',
             storage_path: path,
             file_name: `${safeName(item.title)}.mp4`,
-            file_size_bytes: bytes.length,
+            file_size_bytes: size,
             mime_type: 'video/mp4',
             length_seconds: typeof d.duration === 'number' ? Math.round(d.duration) : null,
             error_detail: null,
